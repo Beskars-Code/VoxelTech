@@ -1,0 +1,19 @@
+# Unreal build output and caches
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# Generated IDE files (regenerate from the .uproject)
+.vs/
+.idea/
+*.sln
+*.suo
+*.vsconfig
+*.code-workspace
+
+# SpacetimeDB module build output and local database data
+spacetimedb/target/
+.spacetime-data/

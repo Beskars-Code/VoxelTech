@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.6",
+	"Category": "",
+	"Description": "Project VoxelTech",
+	"Modules": [
+		{
+			"Name": "VoxelTech",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "SpacetimeDbSdk",
+			"Enabled": true
+		}
+	]
+}
