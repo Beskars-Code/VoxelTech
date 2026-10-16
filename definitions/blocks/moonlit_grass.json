@@ -1,0 +1,38 @@
+{
+  "id": "voxeltech:moonlit_grass",
+  "name": "Moonlit Grass",
+  "random_rotation": true,
+  "blends_with": ["voxeltech:grass_block", "voxeltech:podzol"],
+  "model": {
+    "colors": {
+      "dirt_dark": "#5e4129",
+      "dirt": "#765335",
+      "dirt_light": "#8c6643",
+      "moon_dark": "#1b5f70",
+      "moon": "#257f92",
+      "moon_light": "#329cad",
+      "moon_glint": "#5cc4cf"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "dirt" } },
+      { "noise": { "colors": ["dirt_dark", "dirt", "dirt_light"], "scale": 2.5, "seed": 21 } },
+      { "coat": { "face": "top", "color": "moon", "depth": [3, 8], "scale": 3, "seed": 5001 } },
+      { "noise": { "colors": ["moon_dark", "moon", "moon_light"], "scale": 2, "seed": 5002, "only": ["moon"] } },
+      { "spots": { "colors": ["moon_glint"], "amount": 0.03, "scale": 1, "seed": 5003, "only": ["moon_dark", "moon", "moon_light"] } }
+    ]
+  },
+  "details": {
+    "colors": {
+      "blade_dark": "#1b5f70",
+      "blade": "#257f92",
+      "blade_light": "#329cad",
+      "blade_tip": "#5cc4cf"
+    },
+    "steps": [
+      { "bumps": { "height": 1, "scale": 2, "seed": 5004, "faces": ["top"] } },
+      { "patches": { "colors": ["blade_dark", "blade", "blade_light"], "height": [1, 3], "amount": 0.35, "scale": 1.5, "seed": 5005, "faces": ["top"] } },
+      { "patches": { "colors": ["blade", "blade_light", "blade_tip"], "height": [3, 6], "amount": 0.1, "scale": 1, "seed": 5006, "faces": ["top"] } },
+      { "bumps": { "height": 1, "scale": 3, "seed": 34, "faces": ["north", "south", "east", "west"] } }
+    ]
+  }
+}

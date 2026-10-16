@@ -1,0 +1,29 @@
+{
+  "id": "voxeltech:magma",
+  "name": "Magma",
+  "light": { "level": 7, "color": "#ff7a2e", "glow": ["crack_edge", "crack", "crack_core"], "flicker": 0.06 },
+  "blends_with": ["voxeltech:basalt"],
+  "model": {
+    "colors": {
+      "deep": "#1c1a1a",
+      "dark": "#272424",
+      "rock": "#312d2c",
+      "light": "#3c3735",
+      "crack_edge": "#b8320c",
+      "crack": "#f06a12",
+      "crack_core": "#ffb340"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "rock" } },
+      { "noise": { "colors": ["deep", "dark", "rock", "light", "crack", "rock", "dark", "deep"], "scale": 5, "seed": 5071 } },
+      { "spots": { "colors": ["crack_edge"], "amount": 0.2, "scale": 1, "seed": 5075, "only": ["crack"] } },
+      { "spots": { "colors": ["crack_core"], "amount": 0.3, "scale": 1, "seed": 5072, "only": ["crack"] } },
+      { "noise": { "colors": ["dark", "rock", "light"], "scale": 1.5, "seed": 5073, "only": ["rock"] } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 1, "scale": 2, "seed": 5074 } }
+    ]
+  }
+}

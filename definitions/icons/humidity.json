@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:humidity",
+  "pixels": [
+    ".....K.....",
+    "....KWK....",
+    "...KWWWK...",
+    "...KWWWK...",
+    "..KWWWWWK..",
+    ".KWWWWWWWK.",
+    ".KBBBBBBBK.",
+    ".KBLBBBBBK.",
+    ".KBBBBBBDK.",
+    "..KBBBDDK..",
+    "...KKKKK..."
+  ],
+  "palette": { "B": "#4A9BE0", "D": "#2F6FB0", "K": "#2B3440", "L": "#BFE3FF", "W": "#DDE6EE" }
+}

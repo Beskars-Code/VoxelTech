@@ -1,0 +1,42 @@
+{
+  "id": "voxeltech:atoll_beach",
+  "name": "Atoll Beach",
+  "place": "shore",
+  "temperature": 0.9,
+  "humidity": 0.7,
+  "landform": "voxeltech:atolls",
+  "surface": "voxeltech:white_sand",
+  "soil": "voxeltech:white_sand",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 13,
+      "chance": 0.3,
+      "kinds": [
+        "voxeltech:palm_tree",
+        "voxeltech:palm_bush"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:sugar_cane"
+      ],
+      "chance": 0.01,
+      "height": [
+        2,
+        3
+      ],
+      "clumps": 0.8
+    }
+  ],
+  "map_color": "#fbf1d0",
+  "weather": {
+    "wind": 1.3,
+    "precipitation": 1.1
+  }
+}

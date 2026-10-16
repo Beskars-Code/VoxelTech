@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:fallen_willow_log",
+  "name": "Fallen Willow Log",
+  "weight": 2,
+  "shape": {
+    "fallen_log": {
+      "log": "voxeltech:log/willow",
+      "length": [
+        4,
+        7
+      ]
+    }
+  }
+}

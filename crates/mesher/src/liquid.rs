@@ -3,7 +3,7 @@
 //! draws these with the liquid material and gives them no collision.
 
 use crate::direction::DIRECTIONS;
-use crate::mesh_data::MeshData;
+use crate::mesh_data::{MeshData, WHOLE_FACE};
 use crate::section::Section;
 
 pub(crate) fn mesh_liquid(section: &Section) -> MeshData {
@@ -20,7 +20,7 @@ pub(crate) fn mesh_liquid(section: &Section) -> MeshData {
             let plane = corner[direction.axis] + f32::from(u8::from(direction.positive));
             let u = [corner[u_axis], corner[u_axis] + 1.0];
             let v = [corner[v_axis], corner[v_axis] + 1.0];
-            mesh.add_quad(direction, plane, u, v, shape.face_color(direction), shape.tile(direction));
+            mesh.add_quad(direction, plane, [u, v], WHOLE_FACE, shape.face_color(direction), shape.tile(direction));
         }
     }
     mesh

@@ -31,8 +31,11 @@ It makes:
 - /Game/Effects/M_VoxelEffect: effect particles (definitions/effects). One batch per
   shape (a leaf, a chunk, a single voxel); each copy is placed, scaled, turned and tinted
   from its three texels in the particle texture the game fills every frame
-  (crates/bridge/src/effects.rs), its voxels keeping their colors (vertex colors), and fades
+  (crates/bridge/src/effects.rs), its voxels keeping their colors (vertex colors). Solid
+  particles stay sharp and fade
   by dropping pixels by a noise that changes every frame.
+- /Game/Effects/M_VoxelEffectSeeThrough: the same for see-through particles (smoke),
+  blended (translucent) instead of solid.
 """
 
 import os
@@ -56,6 +59,7 @@ GLOW_MODEL_MATERIAL_NAME = "M_VoxelGlowModel"
 GLOW_STRENGTH = 3.0
 EFFECT_MATERIAL_FOLDER = "/Game/Effects"
 EFFECT_MATERIAL_NAME = "M_VoxelEffect"
+EFFECT_SEE_THROUGH_MATERIAL_NAME = "M_VoxelEffectSeeThrough"
 LEAVES_MATERIAL_NAME = "M_VoxelLeaves"
 DETAILS_MATERIAL_NAME = "M_VoxelDetails"
 MAP_PATH = "/Game/Maps/Terra"
@@ -70,8 +74,9 @@ MAP_TEMPLATE = "/Engine/Maps/Templates/Template_Default"
 # side stops on it. Farther away it fakes the relief from the tile atlas
 # (parallax occlusion mapping), or for see-through blocks samples the tile and
 # cuts out its gaps. Shadows use the flat faces (with see-through gaps): rays
-# from the light would need their own march. Unreal's X, Y, Z are the block's
-# x, z and height.
+# from the light would need their own march. A face's block is the one half a
+# block behind it; leaves march from where their face rests without the wind,
+# so their voxels sway with it. Unreal's X, Y, Z are the block's x, z and height.
 SURFACE_HLSL = """
 HitNormal = Normal;
 Depth = 0.0;
@@ -112,7 +117,7 @@ if (distance > MarchDistance)
 float3 d = float3(toPixel.x, toPixel.z, toPixel.y) / distance;
 float3 n = float3(Normal.x, Normal.z, Normal.y);
 float3 p = float3(LocalPos.x, LocalPos.z, LocalPos.y);
-float3 blockMin = floor((p - n * 0.5) / 100.0) * 100.0;
+float3 blockMin = floor((p - n * 50.0) / 100.0) * 100.0;
 float3 o = clamp((p - blockMin) * (31.0 / 100.0), 0.001, 30.999);
 int3 v = int3(floor(o));
 int3 stepDir = int3(d.x >= 0.0 ? 1 : -1, d.y >= 0.0 ? 1 : -1, d.z >= 0.0 ? 1 : -1);
@@ -210,18 +215,26 @@ struct VoxelBlend
         }
         return tile;
     }
+    // On one axis, the flush neighbor's tile past this face's high or low edge,
+    // `away` faces over (0 when the point is past neither edge).
+    float PastEdge(float away, float high, float low)
+    {
+        if (away == 0.0) { return 0.0; }
+        return away > 0.0 ? high : low;
+    }
     // The tile of a point of the face's plane (uv 0 to 1 on this face): past
     // an edge a flush neighbor's (-1 where no face continues the surface).
-    // Farther (diagonally, or past a neighbor) nothing is known, so the ground
-    // is taken to go on like `last`, the tile the caller saw before.
+    // Farther (diagonally, or past a neighbor) nothing is known: the ground is
+    // taken to go on like `last`, the tile the caller saw before, only where a
+    // face continues past each edge crossed; elsewhere it ends (-1).
     float Owner(float2 uv, float own, float4 beside, int blends, float2 plane, float last)
     {
         float2 away = floor(uv);
         if (all(away == 0.0)) { return Choose(uv, own, beside, blends, plane); }
-        if (abs(away.x) + abs(away.y) > 1.0) { return last; }
-        if (away.x > 0.0) { return beside.x; }
-        if (away.x < 0.0) { return beside.y; }
-        return away.y > 0.0 ? beside.z : beside.w;
+        float pastU = PastEdge(away.x, beside.x, beside.y);
+        float pastV = PastEdge(away.y, beside.z, beside.w);
+        if (abs(away.x) + abs(away.y) > 1.0) { return min(pastU, pastV) >= 0.0 ? last : -1.0; }
+        return away.x != 0.0 ? pastU : pastV;
     }
     // Where uv (0 to 1) falls in a tile of the atlas. Tile numbers arrive as
     // interpolated vertex data, a little off a whole number: rounded first, or
@@ -283,12 +296,16 @@ return texel.rgb * blend.Tint(plane);
 # several blocks wide, laid over the world: each texel reads its place in it
 # from its block's position. Texels past the face's edges read the flush
 # neighbor's details, so bumps run on across blocks; farther on, the ray
-# assumes the ground goes on like the last block it crossed. Details fade
-# toward DetailDistance and cast no shadows.
+# assumes the ground goes on like the last block it crossed, where flush faces
+# continue past every edge it crossed, and finds nothing elsewhere. Past an
+# outer edge the shell reaches on by its height (crates/mesher/src/flat.rs),
+# empty there, so it meets the shell around the corner. Details fade toward
+# DetailDistance and cast no shadows.
 DETAILS_HLSL = BLEND_HLSL + """
 Mask = 0.0;
 Offset = 0.0;
 NormalTS = float3(0.0, 0.0, 1.0);
+Glow = float3(0.0, 0.0, 0.0);
 #if defined(SHADOW_DEPTH_SHADER) && SHADOW_DEPTH_SHADER
 return float3(0.0, 0.0, 0.0);
 #endif
@@ -321,7 +338,10 @@ for (int i = 0; i < 96; i++)
         float2 inPattern = spot - PatternTexels * floor(spot / PatternTexels);
         float2 patternUV = (inPattern + 0.5) / PatternTexels;
         float4 texel = Details.SampleLevel(DetailsSampler, blend.TileUV(tile, patternUV, TilesPerRow, TileRows, TileFill), 0);
-        float detail = min(texel.a * (255.0 / 248.0), 1.0) * fade;
+        // Alpha packs the height in voxels (0 to 8) times 28 plus a glow level (0 to 27).
+        float packed = round(texel.a * 255.0);
+        float height = floor(packed / 28.0);
+        float detail = height / 8.0 * fade;
         if (detail > 1.0 - exitDrop)
         {
             bool onWall = i > 0 && detail >= 1.0 - drop;
@@ -329,7 +349,9 @@ for (int i = 0; i < 96; i++)
             Mask = 1.0;
             Offset = hitDrop * shell / view.z;
             NormalTS = onWall ? wall : float3(0.0, 0.0, 1.0);
-            return texel.rgb * blend.Tint(plane + (start + dir * hitDrop) / 31.0 - LocalUV);
+            float3 color = texel.rgb * blend.Tint(plane + (start + dir * hitDrop) / 31.0 - LocalUV);
+            Glow = color * ((packed - height * 28.0) / 27.0) * GlowStrength;
+            return color;
         }
     }
     if (exitDrop >= 1.0)
@@ -421,7 +443,7 @@ def glow_strength(node):
 
 
 def create_details_material():
-    """Raised details on the shells above faces: masked, with a pixel depth offset and per-voxel normals."""
+    """Raised details on the shells above faces: masked, with a pixel depth offset, per-voxel normals and glow."""
     path, material = new_material(DETAILS_MATERIAL_NAME)
     material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     material.set_editor_property("opacity_mask_clip_value", 0.5)
@@ -432,6 +454,7 @@ def create_details_material():
     inputs["DetailDistance"] = node(unreal.MaterialExpressionScalarParameter, -1200, 940, parameter_name="DetailDistance", default_value=5000.0)
     inputs["PatternTexels"] = node(unreal.MaterialExpressionScalarParameter, -1500, 940, parameter_name="PatternTexels", default_value=124.0)
     inputs["Depth"] = node(unreal.MaterialExpressionPixelDepth, -1200, 1020)
+    inputs["GlowStrength"] = glow_strength(node)
     camera_vector = node(unreal.MaterialExpressionCameraVectorWS, -1500, 1100)
     inputs["ViewTS"] = node(unreal.MaterialExpressionTransform, -1200, 1100,
                             transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
@@ -440,15 +463,16 @@ def create_details_material():
     details = custom_node(material, DETAILS_HLSL, "VoxelDetails", unreal.CustomMaterialOutputType.CMOT_FLOAT3, inputs, -600, 0)
     outputs = []
     for output_name, output_type in [("Mask", unreal.CustomMaterialOutputType.CMOT_FLOAT1), ("Offset", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
-                                     ("NormalTS", unreal.CustomMaterialOutputType.CMOT_FLOAT3)]:
+                                     ("NormalTS", unreal.CustomMaterialOutputType.CMOT_FLOAT3), ("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3)]:
         output = unreal.CustomOutput()
         output.set_editor_property("output_name", output_name)
         output.set_editor_property("output_type", output_type)
         outputs.append(output)
     details.set_editor_property("additional_outputs", outputs)
     attributes = node(unreal.MaterialExpressionMakeMaterialAttributes, -250, 0)
-    for output, pin in [("", "BaseColor"), ("NormalTS", "Normal"), ("Mask", "OpacityMask"), ("Offset", "PixelDepthOffset")]:
-        edit.connect_material_expressions(details, output, attributes, pin)
+    for output, pin in [("", "BaseColor"), ("NormalTS", "Normal"), ("Mask", "OpacityMask"), ("Offset", "PixelDepthOffset"), ("Glow", "EmissiveColor")]:
+        if not edit.connect_material_expressions(details, output, attributes, pin):
+            raise RuntimeError(f"Cannot connect the details material's {output or 'color'} to {pin}")
     edit.connect_material_expressions(node(unreal.MaterialExpressionConstant, -450, 400, r=0.85), "", attributes, "Roughness")
     edit.connect_material_property(attributes, "", unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES)
     edit.recompile_material(material)
@@ -488,8 +512,11 @@ def create_terrain_material(name, see_through):
                             transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
                             transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_TANGENT)
     edit.connect_material_expressions(camera_vector, "", inputs["ViewTS"], "")
-    for key, source_kind, y in [("LocalPos", unreal.MaterialExpressionWorldPosition, 620), ("CameraLocal", unreal.MaterialExpressionCameraPositionWS, 700)]:
-        source = node(source_kind, -1500, y)
+    # Leaves march from where their face rests, without the wind's offset, so their voxels sway with it.
+    rest = {"world_position_shader_offset": unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS} if see_through else {}
+    for key, source_kind, properties, y in [("LocalPos", unreal.MaterialExpressionWorldPosition, rest, 620),
+                                            ("CameraLocal", unreal.MaterialExpressionCameraPositionWS, {}, 700)]:
+        source = node(source_kind, -1500, y, **properties)
         inputs[key] = node(unreal.MaterialExpressionTransformPosition, -1200, y,
                            transform_source_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD,
                            transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
@@ -738,7 +765,7 @@ def flicker(material, node):
 
 # Effect particles: crates/bridge/src/effects.rs writes three texels per particle, 64 particles per row
 # (AVoxelEffectsActor): place relative to the actor and size, sRGB color and opacity, the rotation
-# quaternion's x, y, z (w is the positive rest) and glow. Each cube's vertices carry its particle's column and
+# quaternion's x, y, z (w is the positive rest) and glow. Each copy of a shape carries its particle's column and
 # row in UV0 (small whole numbers, exact in the mesh's 16-bit UVs).
 PARTICLE_TEXELS_HLSL = """
 int2 at = int2((int)round(Cell.x) * 3, (int)round(Cell.y));
@@ -757,11 +784,12 @@ TurnedNormal = Normal + 2.0 * cross(q, cross(q, Normal) + w * Normal);
 return place.xyz + turned - LocalPos;
 """
 
-# Pixel shader: the particle's linear color (its shape's voxel color, Voxel, tinted by the particle's) and glow. A fading particle keeps fewer of its pixels, picked by
-# a noise that changes every frame (Mask above 0.5 keeps the pixel), which temporal anti-aliasing blends into
-# see-through smoke; so particles never need sorting.
+# Pixel shader: the particle's linear color (its shape's voxel color, Voxel, tinted by the particle's), its glow,
+# and how see-through it is: Opacity for the blended material (smoke), Mask for the solid one, where a fading
+# particle keeps fewer of its pixels, picked by a noise that changes every frame (above 0.5 keeps the pixel).
 PARTICLE_LOOK_HLSL = PARTICLE_TEXELS_HLSL + """
 float4 look = Particles.Load(int3(at + int2(1, 0), 0));
+Opacity = look.a;
 Mask = look.a + 0.5 - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8);
 Glow = Particles.Load(int3(at + int2(2, 0), 0)).a;
 return pow(look.rgb, 2.2) * pow(Voxel.rgb, 2.2);
@@ -779,15 +807,21 @@ def custom_outputs(node, outputs):
     node.set_editor_property("additional_outputs", pins)
 
 
-def create_effect_material():
-    """Effect particles: cubes placed, turned and colored from the particle texture; glow is emissive, and
-    fading drops pixels by a noise (masked), so particles never need sorting."""
-    path, material = new_material(EFFECT_MATERIAL_NAME, EFFECT_MATERIAL_FOLDER)
-    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
-    material.set_editor_property("two_sided", True)
+def create_effect_material(name, see_through):
+    """Effect particles: copies of a shape placed, turned and tinted from the particle texture; glow is emissive.
+    Solid ones fade by dropping pixels by a noise (masked), so they never need sorting; see-through ones (smoke)
+    are blended (translucent), lit by the translucency volume."""
+    path, material = new_material(name, EFFECT_MATERIAL_FOLDER)
+    if see_through:
+        material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        material.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
+    else:
+        material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        material.set_editor_property("two_sided", True)
+        material.set_editor_property("opacity_mask_clip_value", 0.5)
+        # Particles move in the vertex shader with no motion vectors: tell temporal anti-aliasing not to smear them.
+        material.set_editor_property("has_pixel_animation", True)
     material.set_editor_property("tangent_space_normal", False)
-    # Particles move in the vertex shader with no motion vectors: tell temporal anti-aliasing not to smear them.
-    material.set_editor_property("has_pixel_animation", True)
     edit, node = material_nodes(material)
     default_texture = unreal.load_asset("/Engine/EngineResources/DefaultTexture.DefaultTexture")
     particles = node(unreal.MaterialExpressionTextureObjectParameter, -1500, 0, parameter_name="Particles", texture=default_texture)
@@ -806,14 +840,17 @@ def create_effect_material():
     edit.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
     look = custom_node(material, PARTICLE_LOOK_HLSL, "ParticleLook", unreal.CustomMaterialOutputType.CMOT_FLOAT3,
                        {"Particles": particles, "Cell": cell, "Voxel": node(unreal.MaterialExpressionVertexColor, -1400, -150)}, -900, 0)
-    custom_outputs(look, {"Mask": unreal.CustomMaterialOutputType.CMOT_FLOAT1, "Glow": unreal.CustomMaterialOutputType.CMOT_FLOAT1})
+    custom_outputs(look, {"Mask": unreal.CustomMaterialOutputType.CMOT_FLOAT1, "Opacity": unreal.CustomMaterialOutputType.CMOT_FLOAT1,
+                          "Glow": unreal.CustomMaterialOutputType.CMOT_FLOAT1})
     edit.connect_material_property(look, "", unreal.MaterialProperty.MP_BASE_COLOR)
     emissive = node(unreal.MaterialExpressionMultiply, -500, 100)
     edit.connect_material_expressions(look, "", emissive, "A")
     edit.connect_material_expressions(look, "Glow", emissive, "B")
     edit.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    material.set_editor_property("opacity_mask_clip_value", 0.5)
-    edit.connect_material_property(look, "Mask", unreal.MaterialProperty.MP_OPACITY_MASK)
+    if see_through:
+        edit.connect_material_property(look, "Opacity", unreal.MaterialProperty.MP_OPACITY)
+    else:
+        edit.connect_material_property(look, "Mask", unreal.MaterialProperty.MP_OPACITY_MASK)
     finish_material(material, path)
 
 
@@ -846,7 +883,8 @@ try:
     create_entity_material()
     create_plant_material()
     create_glow_model_material()
-    create_effect_material()
+    create_effect_material(EFFECT_MATERIAL_NAME, see_through=False)
+    create_effect_material(EFFECT_SEE_THROUGH_MATERIAL_NAME, see_through=True)
     create_map()
 finally:
     unreal.SystemLibrary.quit_editor()

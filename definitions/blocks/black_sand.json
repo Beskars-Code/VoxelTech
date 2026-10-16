@@ -1,0 +1,28 @@
+{
+  "id": "voxeltech:black_sand",
+  "name": "Black Sand",
+  "random_rotation": true,
+  "blends_with": ["voxeltech:basalt", "voxeltech:gravel"],
+  "model": {
+    "colors": {
+      "deep": "#18181b",
+      "dark": "#212124",
+      "base": "#2a2a2e",
+      "light": "#353539",
+      "grain": "#46464b",
+      "glint": "#b9c2cc"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["deep", "dark", "base", "base", "light"], "scale": 1.5, "seed": 5041 } },
+      { "spots": { "colors": ["grain"], "amount": 0.06, "scale": 1, "seed": 5042 } },
+      { "spots": { "colors": ["glint"], "amount": 0.008, "scale": 1, "seed": 5043 } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 1, "scale": 5, "seed": 5044, "faces": ["top"] } },
+      { "bumps": { "height": 1, "scale": 4, "seed": 5045, "faces": ["north", "south", "east", "west"] } }
+    ]
+  }
+}

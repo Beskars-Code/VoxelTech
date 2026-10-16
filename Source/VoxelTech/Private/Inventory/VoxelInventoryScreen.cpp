@@ -3,7 +3,7 @@
 #include "Bookmarks/VoxelBookmarksSubsystem.h"
 #include "Building/VoxelBuildingComponent.h"
 #include "Crafting/SVoxelCraftingPanel.h"
-#include "Crafting/SVoxelQueuePanel.h"
+#include "Crafting/SVoxelQueueColumn.h"
 #include "Crafting/VoxelCraftingSubsystem.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
@@ -11,7 +11,9 @@
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "History/VoxelHistorySubsystem.h"
 #include "Inventory/SVoxelItemBrowser.h"
+#include "Inventory/SVoxelWorldStrip.h"
 #include "Items/VoxelItemsSubsystem.h"
+#include "Player/SVoxelStatBars.h"
 #include "Player/VoxelAbilitiesSubsystem.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/SVoxelItemSlot.h"
@@ -62,7 +64,7 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildContent()
 {
 	const float Gap = FVoxelTheme::Px(FVoxelTheme::GapPixels);
 	const TSharedRef<SWidget> Middle = BuildMiddle();
-	// The sides share what the middle leaves, so the middle sits in the center of the screen, with the Queue panel
+	// The sides share what the middle leaves, so the middle sits in the center of the screen, with the queue
 	// hanging off its right and the player's side on the left. The item browser runs down the right edge, over the
 	// right side. The sides keep their margins inside their own boxes: padding on a fill slot would take from its
 	// share and push the middle off center.
@@ -112,33 +114,29 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildContent()
 TSharedRef<SWidget> FVoxelInventoryScreen::BuildLeft()
 {
 	const float Gap = FVoxelTheme::Px(FVoxelTheme::GapPixels);
-	return SNew(SVerticalBox)
-		// Room for the world information strip, to come.
-		+ SVerticalBox::Slot().AutoHeight()
+	return SNew(SOverlay)
+		// The world strip at the top of the screen, like the item browser's top.
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0.f, FVoxelTheme::Px(FVoxelTheme::SideMarginPixels), 0.f, 0.f)
 		[
-			SNew(SBox)
+			SNew(SVoxelWorldStrip).World(World)
 		]
-		+ SVerticalBox::Slot().FillHeight(1.f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+		// The player in the middle of the screen's height, like the middle column.
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[
+			SNew(SVoxelPlayerPreview).World(World).Items(Items)
+		]
+		// The bars across the left side, and the equipment on the screen's bottom edge like the item browser.
+		+ SOverlay::Slot().VAlign(VAlign_Bottom)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Gap)
 			[
-				SNew(SVoxelPlayerPreview).World(World).Items(Items)
+				SNew(SVoxelStatBars).World(World)
 			]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, Gap)
+			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(STextBlock).Text(LOCTEXT("Turn", "Drag to turn")).TextStyle(&FVoxelTheme::SmallText()).ColorAndOpacity(FVoxelTheme::FaintText())
+				BuildEquipment()
 			]
-		]
-		// Room for the stat bars across the left side, to come.
-		+ SVerticalBox::Slot().AutoHeight()
-		[
-			SNew(SBox)
-		]
-		// On the screen's bottom edge, like the item browser.
-		+ SVerticalBox::Slot().AutoHeight()
-		[
-			BuildEquipment()
 		];
 }
 
@@ -168,7 +166,6 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildEquipment()
 	}
 	// Keeps room for a few rows of slots, so the panel does not grow as wearables are added.
 	return SNew(SVoxelPanel)
-		.Title(LOCTEXT("Equipment", "Equipment"))
 		[
 			SNew(SBox)
 			.HeightOverride(FVoxelTheme::Px(FVoxelTheme::SlotPixels) * FVoxelTheme::EquipmentRows)
@@ -197,7 +194,8 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildMiddle()
 {
 	const TOptional<uint64> Grid = Items.IsValid() ? Items->FindContainer(EContainerKindType::CraftingGrid) : TOptional<uint64>();
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, FVoxelTheme::Px(FVoxelTheme::GapPixels))
+		// As wide as what it holds, centered over the backpack.
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, FVoxelTheme::Px(FVoxelTheme::GapPixels))
 		[
 			SNew(SVoxelCraftingPanel)
 			.World(World)
@@ -210,7 +208,6 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildMiddle()
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(SVoxelPanel)
-			.Title(LOCTEXT("Backpack", "Backpack"))
 			[
 				BuildCarried()
 			]
@@ -219,7 +216,6 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildMiddle()
 
 TSharedRef<SWidget> FVoxelInventoryScreen::BuildCarried()
 {
-	const float Gap = FVoxelTheme::Px(FVoxelTheme::GapPixels);
 	const TOptional<uint64> Backpack = Items.IsValid() ? Items->FindContainer(EContainerKindType::Backpack) : TOptional<uint64>();
 	const TOptional<uint64> Hotbar = Belt();
 	const TWeakObjectPtr<UVoxelBuildingComponent> WeakBuilding = Building;
@@ -233,11 +229,8 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildCarried()
 			.OnSlotHovered(FOnVoxelSlotHovered::CreateSP(this, &FVoxelInventoryScreen::PointAtSlot, Backpack))
 			.OnSlotUnhovered(FOnVoxelSlotHovered::CreateSP(this, &FVoxelInventoryScreen::LeaveSlot))
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, FVoxelTheme::Px(FVoxelTheme::GroupGapPixels), 0.f, Gap)
-		[
-			SNew(STextBlock).Text(LOCTEXT("Belt", "Belt")).TextStyle(&FVoxelTheme::TitleText())
-		]
-		+ SVerticalBox::Slot().AutoHeight()
+		// The belt sits a little apart under the backpack.
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, FVoxelTheme::Px(FVoxelTheme::GroupGapPixels), 0.f, 0.f)
 		[
 			SNew(SVoxelSlotGrid)
 			.Items(Items)
@@ -253,16 +246,16 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildCarried()
 TSharedRef<SWidget> FVoxelInventoryScreen::BuildQueue(const TSharedRef<SWidget>& Middle)
 {
 	const TWeakPtr<SWidget> WeakMiddle = Middle;
-	// As tall as the middle, from the top of Crafting to the bottom of Backpack.
+	// As tall as the middle, so the crafts start level with the top of the crafting panel.
 	return SNew(SBox)
-		.WidthOverride(FVoxelTheme::Px(FVoxelTheme::QueuePanelWidthPixels))
+		.VAlign(VAlign_Top)
 		.HeightOverride_Lambda([WeakMiddle]()
 		{
 			const TSharedPtr<SWidget> Shown = WeakMiddle.Pin();
 			return Shown ? FOptionalSize(static_cast<float>(Shown->GetDesiredSize().Y)) : FOptionalSize();
 		})
 		[
-			SNew(SVoxelQueuePanel)
+			SNew(SVoxelQueueColumn)
 			.World(World)
 			.Items(Items)
 			.OnHovered(FOnVoxelItemPicked::CreateSP(this, &FVoxelInventoryScreen::PointAtItem))

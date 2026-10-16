@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:maple_bush",
+  "name": "Maple Bush",
+  "weight": 3,
+  "shape": {
+    "bush": {
+      "leaves": "voxeltech:leaves/maple_orange",
+      "radius": [
+        1,
+        2
+      ]
+    }
+  }
+}

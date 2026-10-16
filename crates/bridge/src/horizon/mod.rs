@@ -1,5 +1,6 @@
 //! The distant world's immutable generator and bounded tile meshes.
 
+mod canopy;
 mod features;
 mod mesh;
 mod source;
@@ -9,7 +10,7 @@ use std::ffi::{CString, c_char};
 use std::ptr;
 
 use crate::{VtDefinitionFile, VtPaletteEntry, VtSectionMeshes, VtTerrain, parse_files, slice, text, to_vt_mesh, vt_mesh_free};
-use source::{Column, GRID, Horizon};
+use source::{GRID, Horizon, SECTION, Strip};
 use surface::SIDE;
 
 pub const MAX_LEVEL: u8 = 13;
@@ -23,13 +24,11 @@ pub struct VtHorizonInfo {
 }
 
 #[repr(C)]
-pub struct VtHorizonColumn {
+pub struct VtHorizonStrip {
     x: i32,
     z: i32,
-    solid_height: i32,
-    liquid_height: i32,
-    solid: u16,
-    liquid: u16,
+    level: i32,
+    blocks: [u16; SECTION],
 }
 
 #[repr(C)]
@@ -91,8 +90,9 @@ pub unsafe extern "C" fn vt_horizon_info(horizon: *const VtHorizon) -> VtHorizon
 }
 
 /// # Safety
-/// `horizon` is live. Columns remain live for this call and number at most
-/// 17 * 17. Level is 0..=13. Tile coordinates index 15 * 2^level blocks.
+/// `horizon` is live. Strips remain live for this call and number at most
+/// 17 * 17 times the world's section levels. Level is 0..=13. Tile coordinates
+/// index 15 * 2^level blocks.
 /// The immutable horizon can be meshed by several workers simultaneously.
 /// `parent_tops` is null, or points to the parent tile's 16 * 16 column tops.
 #[unsafe(no_mangle)]
@@ -101,22 +101,16 @@ pub unsafe extern "C" fn vt_horizon_mesh(
     tile_x: i32,
     tile_z: i32,
     level: u8,
-    columns: *const VtHorizonColumn,
-    column_count: usize,
+    strips: *const VtHorizonStrip,
+    strip_count: usize,
     parent_tops: *const f32,
 ) -> VtHorizonTile {
     let horizon = unsafe { &(*horizon).0 };
-    let columns = unsafe { slice(columns, column_count.min((GRID * GRID) as usize)) };
-    let columns: Vec<_> = columns.iter().map(|s| Column {
-        x: i64::from(s.x),
-        z: i64::from(s.z),
-        solid_height: s.solid_height,
-        liquid_height: s.liquid_height,
-        solid: s.solid,
-        liquid: s.liquid,
-    }).collect();
+    let limit = (GRID * GRID) as usize * (horizon.height as usize).div_ceil(SECTION);
+    let strips = unsafe { slice(strips, strip_count.min(limit)) };
+    let strips: Vec<_> = strips.iter().map(|s| Strip { x: i64::from(s.x), z: i64::from(s.z), level: s.level, blocks: s.blocks }).collect();
     let parent = (!parent_tops.is_null()).then(|| unsafe { slice(parent_tops, SIDE * SIDE) });
-    let (solid, liquid, surface) = horizon.mesh(tile_x, tile_z, level.min(MAX_LEVEL), &columns, parent);
+    let (solid, liquid, surface) = horizon.mesh(tile_x, tile_z, level.min(MAX_LEVEL), &strips, parent);
     let bounds = mesh_bounds(&solid, &liquid);
     let bounds = if bounds[0] > bounds[1] { [0.0, 0.0] } else { bounds };
     let surface = Box::new(surface);

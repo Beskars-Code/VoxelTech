@@ -70,7 +70,15 @@ foreach ($horizon in 0, 1) {
 }
 ```
 
-Check `Saved/Logs/Horizon_1.log` for `Horizon: generator ready` before its FPS chart starts. If preparation is still running, increase `-VoxelPlaytestSettle` and repeat the comparison. Report both FPS averages and frame times. Inspect the enabled image for distant land, water, narrow spires and tree silhouettes, without large feature slabs, holes or overlapping detailed terrain. Default settings are whole-world coverage (`voxel.Horizon.Distance 0`), 4-pixel projected cells, 384 m detailed distance, 4 workers, 2 uploads per frame and 512 MiB tile mesh residency. Far cells are block columns with flat colors: expect crisp steps, not smooth slopes, and a bumpy canopy over far forests. `Tools/horizon_compare.ps1` captures the quality settings side by side (stage 1 is the previous default, stage 3 the current one) and writes FPS, GPU and thread times per stage to `Saved/Diagnostics/<prefix>.json`.
+Check `Saved/Logs/Horizon_1.log` for `Horizon: generator ready` before its FPS chart starts. If preparation is still running, increase `-VoxelPlaytestSettle` and repeat the comparison. Report both FPS averages and frame times. Inspect the enabled image for distant land, water, narrow spires and tree silhouettes, without large feature slabs, holes or overlapping detailed terrain. Default settings remain whole-world coverage (`voxel.Horizon.Distance 0`), a 4-pixel projected-cell target, 384 m detailed distance, 4 workers, 2 uploads per frame and a 512 MiB charged tile mesh limit. The desired cut uses at most 75% of that budget (384 MiB), preserving room for overlapping replacements; the pixel target can remain unmet at the budget limit. `Tools/horizon_compare.ps1` captures the quality settings side by side (stage 1 is the previous default, stage 3 the current one) and writes FPS, GPU and thread times per stage to `Saved/Diagnostics/<prefix>.json`.
+
+Far terrain keeps its true ground and water heights. Above 16 m sample spacing, forest crowns form a separate closed layer using rolled crown-only vertical bounds, clipped above ground, with an underside and no morph displacement. Water-bearing, elevated ice and edited samples exclude that layer. At 16 m and below, occupied feature bins retain the existing trees, rocks and narrow features. Aggregate crown footprints still follow coarse cells, so broad rooftops can remain when the cut cannot refine. Early fallback slopes or strips can remain during loading; a settled view does not prove the loading frames are clean. Cache version 7 invalidates prior geometry, so the first run rebuilds those tiles before a warm-cache comparison.
+
+Far terrain reads only the generator and the sections players edited, never the near terrain's rows. Unedited land must look the same whatever the player has loaded. To check an edit, build a tall marker with `/setblock` lines on land near spawn (see AGENTS.md) and capture it from beyond the detailed radius (384 m), for example with `-VoxelPlaytestCamera` 1 km away: the marker must stand in the far terrain. Send the same lines with air afterwards; the section stays edited, so its strip keeps hiding predicted trees in that cell.
+
+The persistent tile charge is `2 * canonical array bytes + 8192`, covering retained canonical data and requested GPU streams after removal of the full render CPU copy. Buffer diagnostics (`LogVoxelTerrain Verbose`) report per-section canonical allocation, requested GPU buffer bytes and retained upload bytes; distinguish 16-bit and 32-bit index sizes when comparing them. These figures do not measure physical GPU residency or bound temporary worker results, upload packing, queued old proxies and RHI reinitialization overlap. The unchanged 512 MiB limit and 75% desired-cut reserve are tile accounting policies, not a whole-process memory cap. Buffer-size evidence alone establishes neither image quality nor FPS, and canopy geometry adds work independently of buffer-copy savings.
+
+For an isolated diagnostic while memory is constrained, add `-AbortOnOtherUnreal -MinCommitHeadroomGiB 12` to `Tools/playtest_capture.ps1`. These opt-in guards check admission immediately before launch and stop only the verified owned game if another Unreal process appears or system commit headroom falls below the threshold. The mutex remains held through cleanup, and the reason is saved in `Saved/Diagnostics/CaptureGuard_<Name>.json`. To isolate horizon buffers, use local `voxel.Horizon.DetailDistance 60` (the supported minimum) without changing the default 384 m radius. This changes the near-terrain workload, so its timings are diagnostic rather than a default-quality comparison.
 
 For the expanded detailed ring, add `stat RayTracingGeometry` to the capture's `-Commands` and inspect both `Requested Memory` (geometry the manager wants resident) and `Resident Memory` (currently allocated geometry) after settling. Compare them with `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` (400 MiB by default), a separate budget from the horizon's 512 MiB tile mesh residency. Requested memory above the pool can cause eviction even when resident memory looks bounded. The same values are recorded as `RayTracingGeometry/RequestedSizeMB` and `RayTracingGeometry/TotalResidentSizeMB` in CSV captures. Terrain participates in ray tracing within 128 m of component bounds while raster detail still reaches 384 m. Terrain refreshes this participation every 0.5 seconds even while the horizon is disabled or not ready, and immediately after mesh uploads. Check nearby lighting and the range boundary; procedural meshes still build their initial ray-tracing geometry.
 
@@ -119,7 +127,7 @@ Effects (`docs/effects.md`) are only for show, so the checks are definition chec
 1. `cargo run -q --manifest-path crates/Cargo.toml -p blocktool -- validate` passes, and fails on a copy of `definitions/` (in `Saved/Diagnostics`, checked with `--definitions <dir>`, deleted afterwards) with a block naming a missing effect, an effect mixing `per_second` and `burst` emitters, and a block with a misspelled trigger key (`"brake"`).
 2. `cargo run -q --manifest-path crates/Cargo.toml -p blocktool -- preview <effect id>` for every changed effect: look at `Saved/BlockPreviews/effect_<id>.png`.
 3. No code names an effect ID: `voxeltech:` effect IDs appear only in `definitions/`, docs and help text.
-4. In the game, build a test scene with `/setblock` at absolute coordinates on spots that hold air (around spawn the ground's top is at height 252; `67 252 64` is air, `66 252 64` holds a grass tuft), and look at it from fixed cameras with `-Shots`, not from the player's view: the behind camera sits about 3 blocks west of spawn, so a block placed there blocks the view. Add `log LogVoxelEffects Verbose` to `-Commands` to log the particle count every 5 seconds:
+4. In the game, build a test scene with `/setblock` at absolute coordinates on spots that hold air (near x 64, z 64, 256 blocks from spawn, the ground's top is at height 252; `worldview --column <x>,<z>` prints any column; `67 252 64` is air, `66 252 64` holds a grass tuft), and look at it from fixed cameras with `-Shots`, not from the player's view: the behind camera sits about 3 blocks west of spawn, so a block placed there blocks the view. Add `log LogVoxelEffects Verbose` to `-Commands` to log the particle count every 5 seconds:
 
 ```powershell
 $leaves = (63..65 | ForEach-Object { $x = $_; 67..69 | ForEach-Object { "/setblock $x 256 $_ leaves/oak" } }) -join "|"
@@ -133,6 +141,25 @@ powershell -File Tools\playtest_capture.ps1 -Name fx_cleared -Commands "log LogV
 6. Leaves fall from the underside of leaf blocks and land on the ground below; none may hang in the air or sit on top of their own block.
 7. Frame times: measure the scene once uncapped (no `t.MaxFPS`) when nothing else uses the GPU, against the same capture with `voxel.Effects.Draw 0`; the target stays 144 fps.
 
-## 8. Docs
+## 8. Biomes, landforms and rivers
+
+For a change to `definitions/biomes/`, `definitions/landforms/`, `definitions/features/` or `crates/worldgen/src/generate/` (`docs/biomes.md`), with the seed of the server's world:
+
+```powershell
+cargo build -q --release --manifest-path crates/Cargo.toml -p blocktool -p worldview -p meshstat
+crates\target\release\blocktool.exe validate
+crates\target\release\blocktool.exe preview <changed feature ids>       # look at Saved/BlockPreviews/feature_*.png
+crates\target\release\worldview.exe --seed <seed> --out Saved\WorldView_a --at <x>,<z> --at <x2>,<z2>
+crates\target\release\worldview.exe --seed <seed> --out Saved\WorldView_b --at <x2>,<z2> --at <x>,<z>
+(Measure-Command { crates\target\release\meshstat.exe --radius 0 }).TotalSeconds   # three times
+```
+
+1. Every biome the change adds or tunes has a share in the whole-world line `worldview` prints, and none takes over (a new one above about 7% needs a reason). `--find "<biome name>"` gives a spot; `--at` there shows it close up (`terrain`, `biomes`, `landforms`, `landscape` layers), and `--column <x>,<z>` prints the ground and water of single columns (a wall, a canyon floor, a pool).
+2. Repeatable in any order (Rules 4 and 7): the two runs draw the same views in opposite orders, and every PNG of a view hashes the same in both (`Get-FileHash`; compare `at1_*` of one run with the matching `at2_*` of the other).
+3. No whole-world pass grows: `meshstat --radius 0` (the plan, then one chunk) stays about 2 s at 300,000 blocks.
+4. Around `worldgen --rebuild` (after publish and `sync_content`), sections players edited stay as they were: `powershell -File Tools\snapshot_sections.ps1 -Action Capture -EditedOnly` before, `-Action Compare -EditedOnly` after.
+5. In the game, look from high up at a few changed biomes in one run (`Tools\playtest_capture.ps1 -Shots`, a `/tp` per spot with two or three empty shots after it so the land streams in; `worldgen --follow` must run). A fixed camera far from the player sees only the horizon there.
+
+## 9. Docs
 
 The commands in AGENTS.md and HOWTOSTART.md must work as written.

@@ -1,0 +1,58 @@
+{
+  "id": "voxeltech:volcanic_peaks",
+  "name": "Volcanic Peaks",
+  "place": "land",
+  "temperature": 0.85,
+  "humidity": 0.4,
+  "variety": 0.5,
+  "landform": "voxeltech:volcanoes",
+  "surface": "voxeltech:basalt",
+  "surface_patches": [
+    {
+      "block": "voxeltech:black_sand",
+      "amount": 0.35,
+      "size": 10
+    },
+    {
+      "block": "voxeltech:magma",
+      "amount": 0.06,
+      "size": 3
+    }
+  ],
+  "soil": "voxeltech:basalt",
+  "soil_depth": [
+    2,
+    4
+  ],
+  "strata": {
+    "bands": [
+      "voxeltech:basalt"
+    ],
+    "band_height": 1,
+    "depth": 60
+  },
+  "features": [
+    {
+      "spacing": 31,
+      "chance": 0.3,
+      "kinds": [
+        "voxeltech:magma_boulder",
+        "voxeltech:basalt_boulder"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:grass_tuft/ember"
+      ],
+      "chance": 0.04,
+      "clumps": 0.7
+    }
+  ],
+  "map_color": "#3a2522",
+  "weather": {
+    "wind": 1.4,
+    "precipitation": 0.6
+  }
+}

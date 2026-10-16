@@ -27,12 +27,13 @@ use image::Image;
 use layers::{Context, Kind, LAYERS};
 use sample::{Sample, View};
 
-const USAGE: &str = "usage: worldview [--seed <n>] [--world <id>] [--definitions <dir>] [--out <dir>] [--at <x>,<z> ...] [--find <biome>]
+const USAGE: &str = "usage: worldview [--seed <n>] [--world <id>] [--definitions <dir>] [--out <dir>] [--at <x>,<z> ...] [--find <biome>] [--column <x>,<z> ...]
 
 Draws the world's generation into <out>/index.html (default Saved/WorldView).
 --seed defaults to 1. Use the seed worldgen prints to see the server's world.
 --at adds a 1 km view around a block position; repeat it for more views.
---find prints the dry spot of a biome (such as Beach) nearest to spawn and the way to the nearest water, then stops.";
+--find prints the dry spot of a biome (such as Beach) nearest to spawn and the way to the nearest water, then stops.
+--column prints a column's top block, first air, water and biome (repeat it for more), then stops.";
 
 /// Map size in pixels for every view.
 const PIXELS: usize = 1024;
@@ -46,6 +47,8 @@ struct Options {
     at: Vec<(i64, i64)>,
     /// Print where this biome is nearest to spawn instead of drawing maps.
     find: Option<String>,
+    /// Print these columns instead of drawing maps.
+    columns: Vec<(i64, i64)>,
 }
 
 fn main() -> ExitCode {
@@ -60,7 +63,7 @@ fn main() -> ExitCode {
 
 fn parse_options(args: Vec<String>) -> Result<Options, String> {
     let mut options =
-        Options { seed: 1, world: None, definitions_dir: "definitions".into(), out_dir: "Saved/WorldView".into(), at: Vec::new(), find: None };
+        Options { seed: 1, world: None, definitions_dir: "definitions".into(), out_dir: "Saved/WorldView".into(), at: Vec::new(), find: None, columns: Vec::new() };
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let value = args.next().ok_or(USAGE)?;
@@ -78,6 +81,7 @@ fn apply_option(options: &mut Options, name: &str, value: String) -> Option<()> 
         "--out" => options.out_dir = value.into(),
         "--at" => options.at.push(parse_spot(&value)?),
         "--find" => options.find = Some(value),
+        "--column" => options.columns.push(parse_spot(&value)?),
         _ => return None,
     }
     Some(())
@@ -102,6 +106,14 @@ fn run(options: &Options) -> Result<(), String> {
         println!("{}", find::find(&plan, plan.find_spawn(), biome)?);
         return Ok(());
     }
+    if !options.columns.is_empty() {
+        for &(x, z) in &options.columns {
+            let column = plan.column(x, z);
+            let water = column.water.map_or(String::new(), |level| format!(", water up to y={level}"));
+            println!("{x}, {z}: top block y={}, first air y={}{water}, {}", column.top, column.top + 1, plan.biomes()[column.biome].name);
+        }
+        return Ok(());
+    }
     let mesher = Mesher::new(&content, entries.iter().map(|(id, number)| (*number, id.clone())));
     let colors = BlockColors::new(&mesher, entries.len() as u16);
     std::fs::create_dir_all(&options.out_dir).map_err(|err| format!("{}: {err}", options.out_dir.display()))?;
@@ -121,6 +133,7 @@ fn run(options: &Options) -> Result<(), String> {
         "height": plan.height(),
         "spawn": [spawn.0, spawn.1],
         "biomes": plan.biomes().iter().map(|kind| json!({ "name": kind.name, "color": hex(kind.map_color) })).collect::<Vec<_>>(),
+        "landforms": plan.landforms().into_iter().map(|(name, color)| json!({ "name": name, "color": hex(color) })).collect::<Vec<_>>(),
         "views": views,
     });
     let data_scripts: Vec<String> = views.iter().filter_map(|view| view["data"].as_str().map(str::to_string)).collect();

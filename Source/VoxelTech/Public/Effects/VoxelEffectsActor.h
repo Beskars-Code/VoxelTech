@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "Terrain/VoxelTerrainCore.h"
+#include "Effects/VoxelEffectsCore.h"
 #include "VoxelEffectsActor.generated.h"
 
 class UMaterialInstanceDynamic;
@@ -12,7 +12,8 @@ class UTexture2D;
 
 /**
  * Draws every effect particle, one batch per shape (a leaf, a chunk, a puff, a single voxel): each batch is
- * copies of its shape's voxel mesh, each copy placed, sized, turned and tinted by the GPU (M_VoxelEffect) from
+ * copies of its shape's voxel mesh, each copy placed, sized, turned and tinted by the GPU (M_VoxelEffect, or
+ * M_VoxelEffectSeeThrough for see-through shapes such as smoke, blended rather than solid) from
  * its particle's three texels in a small float texture that the effects fill every frame. A batch starts small
  * and doubles when more of its particles live; unused copies have size 0, and a batch with none is hidden.
  * Follows the camera, so positions stay small.
@@ -25,12 +26,14 @@ class VOXELTECH_API AVoxelEffectsActor : public AActor
 public:
 	/** The most particles of one shape: the effects library's cap (crates/effects MOST_PER_SHAPE). */
 	static constexpr int32 MostPerShape = 1024;
+	/** The most shapes it draws: each copy's texture row (16 per shape) must stay exact in the mesh's 16-bit UVs. */
+	static constexpr int32 MostShapes = 2048 / (MostPerShape / 64);
 
 	AVoxelEffectsActor();
 
-	/** Builds a batch per shape (meshes in centimeters at their voxels' own size) and the particle texture,
-	 *  drawn with Material (M_VoxelEffect). */
-	void Setup(UMaterialInterface* Material, TArray<FVoxelSectionMesh> InShapes);
+	/** Builds a batch per shape and the particle texture: solid shapes drawn with Solid (M_VoxelEffect), see-through
+	 *  ones with SeeThrough (M_VoxelEffectSeeThrough). */
+	void Setup(UMaterialInterface* Solid, UMaterialInterface* SeeThrough, TArray<FVoxelEffectShape> InShapes);
 
 	/** Moves to the camera's block (Unreal centimeters) and returns where it now stands. */
 	FVector Follow(const FVector& Camera);
@@ -56,9 +59,12 @@ private:
 	TObjectPtr<UTexture2D> Particles;
 
 	UPROPERTY()
-	TObjectPtr<UMaterialInstanceDynamic> Material;
+	TObjectPtr<UMaterialInstanceDynamic> SolidMaterial;
 
-	TArray<FVoxelSectionMesh> Shapes;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SeeThroughMaterial;
+
+	TArray<FVoxelEffectShape> Shapes;
 	TArray<float> Data;
 	/** Copies of each shape's mesh in its batch. */
 	TArray<int32> Copies;

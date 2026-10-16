@@ -1,0 +1,20 @@
+{
+  "id": "voxeltech:jacaranda_tree",
+  "name": "Jacaranda",
+  "weight": 3,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/jacaranda",
+      "leaves": "voxeltech:leaves/jacaranda",
+      "trunk_height": [
+        6,
+        9
+      ],
+      "crown": "umbrella",
+      "crown_radius": [
+        5,
+        6
+      ]
+    }
+  }
+}

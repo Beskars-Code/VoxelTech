@@ -1,0 +1,28 @@
+{
+  "id": "voxeltech:calcite",
+  "name": "Calcite",
+  "blends_with": ["voxeltech:stone"],
+  "model": {
+    "colors": {
+      "shade": "#d3d1ca",
+      "dark": "#dddbd5",
+      "base": "#e7e6e1",
+      "light": "#f1f0ec",
+      "speck": "#a7a59f",
+      "speck_light": "#bdbbb5",
+      "pore": "#c6c2b8"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["shade", "dark", "base", "base", "light"], "scale": 3, "seed": 5061 } },
+      { "spots": { "colors": ["speck", "speck_light"], "amount": 0.03, "scale": 1, "seed": 5062 } },
+      { "spots": { "colors": ["pore"], "amount": 0.06, "scale": 1.5, "seed": 5063 } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 2, "scale": 3, "seed": 5064 } },
+      { "bumps": { "height": 1, "scale": 2, "seed": 5065 } }
+    ]
+  }
+}

@@ -46,6 +46,7 @@ pub const LAYERS: &[Layer] = &[
     Layer { key: "caves_high", title: "Caves, shallow (just under sea level)", kind: Kind::Overlay, max_blocks_per_pixel: 16.0, draw: caves_high },
     Layer { key: "openings", title: "Cave mouths and ravines", kind: Kind::Overlay, max_blocks_per_pixel: 16.0, draw: openings },
     Layer { key: "ores", title: "Ore veins (top ore)", kind: Kind::Overlay, max_blocks_per_pixel: 16.0, draw: ores },
+    Layer { key: "landforms", title: "Landforms (mesas, spires, canyons, volcanoes)", kind: Kind::Overlay, max_blocks_per_pixel: f64::MAX, draw: landforms },
     Layer { key: "features", title: "Trees, rocks and vein outcrops", kind: Kind::Overlay, max_blocks_per_pixel: 2.0, draw: features },
 ];
 
@@ -140,7 +141,8 @@ fn landscape(context: &Context) -> Image {
     for feature in context.plan.features_near(x0, z0, view.span) {
         feature.blocks(|x, y, z, block, _| {
             let (px, py) = (((x - x0) as f64 / view.blocks_per_pixel()) as isize, ((z - z0) as f64 / view.blocks_per_pixel()) as isize);
-            if !(0..size as isize).contains(&px) || !(0..size as isize).contains(&py) {
+            // A pool's cleared air is no block to see.
+            if block == AIR || !(0..size as isize).contains(&px) || !(0..size as isize).contains(&py) {
                 return;
             }
             let index = py as usize * size + px as usize;
@@ -163,6 +165,12 @@ fn landscape(context: &Context) -> Image {
 fn biomes(context: &Context) -> Image {
     let kinds = context.plan.biomes();
     draw(context, |px, py, column| opaque(shade(kinds[column.biome].map_color, hillshade(context, px, py))))
+}
+
+/// Where each landform shapes the ground, in its map color.
+fn landforms(context: &Context) -> Image {
+    let colors: Vec<_> = context.plan.landforms().into_iter().map(|(_, color)| color).collect();
+    draw(context, |px, py, column| column.landform.map_or(CLEAR, |index| opaque(shade(colors[index], hillshade(context, px, py)))))
 }
 
 fn temperature(context: &Context) -> Image {
@@ -200,7 +208,8 @@ fn drainage(context: &Context) -> Image {
             return opaque([10, 20, 45]);
         }
         let (x, z) = context.sample.view.block_at(px, py);
-        opaque(ramp(&stops, (context.plan.flow_at(x, z).ln() - 2.0) / 7.0))
+        // A 256-block cell drains as much land as 16 of the 64-block cells this ramp was tuned on.
+        opaque(ramp(&stops, (context.plan.flow_at(x, z).ln() + 0.77) / 7.0))
     })
 }
 

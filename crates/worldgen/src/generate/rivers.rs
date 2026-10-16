@@ -1,37 +1,46 @@
-//! Rivers and lakes from a drainage map. Once per world, a coarse grid of the
-//! terrain is flooded inward from the sea (priority flood), so every cell drains
-//! downhill to the sea, and cells in a closed basin fill up to where it spills
-//! over. Only large, deep basins keep their water as lakes; a river cuts
-//! through the rim of a smaller one, so its water never stands above the
-//! ground. Flow adds up downstream, and a cell with enough flow carries a river
-//! along the line to the cell it drains into. The map comes from
-//! the seed alone, so it is the same every time; every chunk reads it and none
-//! waits for another (Rule 4).
+//! Rivers and lakes on two levels. Once per world, a coarse grid of the terrain
+//! (cells 256 blocks wide, so it stays small as the world grows) is flooded
+//! inward from the sea (priority flood), so every cell drains downhill to the
+//! sea, and cells in a closed basin fill up to where it spills over. Only deep
+//! basins keep their water as lakes; a river cuts through the rim of a
+//! shallower one, so its water never stands above the ground. Flow adds up
+//! downstream, and a cell with enough flow carries a river to the cell it
+//! drains into. Near a river, each chunk works out the river's course itself:
+//! the straight stretch between two cells, split into bends rolled from the
+//! seed and that pair of cells. The map comes from the seed alone, so it is
+//! the same every time; every chunk reads it and none waits for another (Rule 4).
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use rayon::prelude::*;
 
-use super::noise::fractal_2d;
+use super::noise::{fractal_2d, smoothstep};
+use super::random::roll;
 
 /// Blocks along each side of a drainage cell.
-pub const CELL_BLOCKS: f64 = 64.0;
-/// Cells that drain through a cell before it carries a river.
-const RIVER_FLOW: f32 = 160.0;
+pub const CELL_BLOCKS: f64 = 256.0;
+/// Cells that drain through a cell before it carries a river: the land of a square about 800 blocks wide.
+const RIVER_FLOW: f32 = 10.0;
 /// How deep a basin must be (in blocks, at a cell's center) to hold a lake.
 const LAKE_DEPTH: f32 = 6.0;
-/// Fewest connected deep cells that make a lake; smaller basins drain through a river cut.
-const LAKE_CELLS: usize = 6;
 /// Distance from a lake cell's center (in blocks) where its level starts to sink, and how fast.
-const LAKE_REACH: f64 = 40.0;
+const LAKE_REACH: f64 = 160.0;
 const LAKE_SINK: f64 = 0.2;
-/// How far rivers wander off the straight line between cells, in blocks.
+/// How far rivers wiggle off their course, in blocks.
 const MEANDER: f64 = 22.0;
 /// How far lake shores wander off their round shape, in blocks.
-const SHORE_WANDER: f64 = 45.0;
+const SHORE_WANDER: f64 = 90.0;
+/// A river's course between two cells is split in halves this many times...
+const SPLITS: u32 = 2;
+const PIECES: usize = 1 << SPLITS;
+/// ...and each new bend moves sideways by up to this share of the stretch it splits.
+const BEND: f64 = 0.22;
+/// Rivers owned by cells this many cells around a column are checked: enough for the widest bend and bank.
+const RIVER_SEARCH: i64 = 2;
 const MEANDER_X: u64 = 500;
 const MEANDER_Z: u64 = 520;
+const COURSE: u64 = 540;
 const NONE: u32 = u32::MAX;
 
 pub struct DrainageMap {
@@ -64,7 +73,8 @@ pub struct RiverSample {
 }
 
 impl DrainageMap {
-    /// Samples `elevation` (blocks above sea level) at every cell center on all cores, then drains it.
+    /// Samples `elevation` (blocks above sea level) at every cell center on all cores, then drains
+    /// it. River levels are also kept under `elevation` at each river's bends.
     pub fn build(seed: u64, world_size: u32, elevation: impl Fn(f64, f64) -> f64 + Sync) -> Self {
         let side = (f64::from(world_size) / CELL_BLOCKS).ceil() as usize;
         let origin = -f64::from(world_size) / 2.0;
@@ -89,7 +99,7 @@ impl DrainageMap {
         let order = map.flood();
         map.flow = map.accumulate(&order);
         map.lake = map.find_lakes();
-        map.level = map.river_levels(&order);
+        map.level = map.river_levels(&order, &elevation);
         map
     }
 
@@ -98,8 +108,8 @@ impl DrainageMap {
         let (wx, wz) = self.warp(x, z, MEANDER);
         let (cell_x, cell_z) = self.cell_of(wx, wz);
         let mut nearest: Option<RiverSample> = None;
-        for dz in -1..=1 {
-            for dx in -1..=1 {
+        for dz in -RIVER_SEARCH..=RIVER_SEARCH {
+            for dx in -RIVER_SEARCH..=RIVER_SEARCH {
                 let sample = self.cell_at(cell_x + dx, cell_z + dz).and_then(|cell| self.river_segment(cell, wx, wz));
                 nearest = closer(nearest, sample);
             }
@@ -126,39 +136,32 @@ impl DrainageMap {
         level
     }
 
-    /// Groups of connected deep cells; each group of at least `LAKE_CELLS` is a lake.
+    /// Cells deep enough to hold a lake. A cell already spans 256 blocks, so
+    /// every deep one keeps its water; shallower basins drain through a river cut.
     fn find_lakes(&self) -> Vec<bool> {
-        let mut lake = vec![false; self.side * self.side];
-        let mut seen = vec![false; self.side * self.side];
-        for start in 0..self.side * self.side {
-            if seen[start] || !self.is_deep(start) {
-                continue;
-            }
-            seen[start] = true;
-            let mut group = vec![start];
-            let mut next = 0;
-            while next < group.len() {
-                for neighbor in self.neighbors(group[next]).into_iter().flatten() {
-                    if !seen[neighbor] && self.is_deep(neighbor) {
-                        seen[neighbor] = true;
-                        group.push(neighbor);
-                    }
-                }
-                next += 1;
-            }
-            if group.len() >= LAKE_CELLS {
-                group.into_iter().for_each(|cell| lake[cell] = true);
-            }
-        }
-        lake
+        (0..self.side * self.side).map(|cell| self.is_deep(cell)).collect()
     }
 
     /// River levels, upstream cells first: each level is the cell's ground (or its
-    /// lake's surface), lowered to the lowest level upstream, which cuts a channel
-    /// through the rim of every basin that is not a lake.
-    fn river_levels(&self, order: &[u32]) -> Vec<f32> {
-        let mut level: Vec<f32> =
-            (0..self.side * self.side).map(|cell| if self.lake[cell] { self.surface[cell] } else { self.ground[cell].max(0.0) }).collect();
+    /// lake's surface), no higher than the ground at its river's bends, then
+    /// lowered to the lowest level upstream, which cuts a channel through the rim
+    /// of every basin that is not a lake.
+    fn river_levels(&self, order: &[u32], elevation: &(impl Fn(f64, f64) -> f64 + Sync)) -> Vec<f32> {
+        let mut level: Vec<f32> = (0..self.side * self.side)
+            .into_par_iter()
+            .map(|cell| {
+                if self.lake[cell] {
+                    return self.surface[cell];
+                }
+                let ground = self.ground[cell].max(0.0);
+                if !self.carries_river(cell) {
+                    return ground;
+                }
+                let bends = self.course(cell, self.downstream[cell] as usize);
+                let lowest = bends[1..PIECES].iter().map(|&(x, z)| elevation(x, z)).fold(f64::INFINITY, f64::min);
+                ground.min(lowest.max(0.0) as f32)
+            })
+            .collect();
         for &cell in order.iter().rev() {
             let down = self.downstream[cell as usize];
             if down != NONE && !self.lake[down as usize] {
@@ -223,21 +226,53 @@ impl DrainageMap {
         flow
     }
 
-    /// The river from a cell to the one it drains into, measured from a point.
-    fn river_segment(&self, cell: usize, x: f64, z: f64) -> Option<RiverSample> {
+    /// Whether a river runs from the cell to the one it drains into. Inside a
+    /// lake the water is already there: no channel across it.
+    fn carries_river(&self, cell: usize) -> bool {
         let down = self.downstream[cell];
-        // Inside a lake the water is already there: no channel across it.
-        if down == NONE || self.flow[cell] < RIVER_FLOW || (self.lake[cell] && self.lake[down as usize]) {
+        down != NONE && self.flow[cell] >= RIVER_FLOW && !(self.lake[cell] && self.lake[down as usize])
+    }
+
+    /// The river from a cell to the one it drains into, measured from a point:
+    /// the nearest straight piece of its course, the level sloping along it.
+    fn river_segment(&self, cell: usize, x: f64, z: f64) -> Option<RiverSample> {
+        if !self.carries_river(cell) {
             return None;
         }
-        let (ax, az) = center(self.origin, self.side, cell);
-        let (bx, bz) = center(self.origin, self.side, down as usize);
-        let (dx, dz) = (bx - ax, bz - az);
-        let along = (((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)).clamp(0.0, 1.0);
-        let (px, pz) = (ax + dx * along - x, az + dz * along - z);
-        let level = f64::from(self.level[cell]) + f64::from(self.level[down as usize] - self.level[cell]) * along;
+        let down = self.downstream[cell] as usize;
+        let points = self.course(cell, down);
+        let (piece, along, distance) = (0..PIECES)
+            .map(|piece| {
+                let (along, distance) = to_piece(points[piece], points[piece + 1], (x, z));
+                (piece, along, distance)
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+            .expect("a course has pieces");
+        let share = (piece as f64 + along) / PIECES as f64;
+        let level = f64::from(self.level[cell]) + f64::from(self.level[down] - self.level[cell]) * share;
         let half_width = (1.5 + (f64::from(self.flow[cell] / RIVER_FLOW)).sqrt()).min(24.0);
-        Some(RiverSample { distance: (px * px + pz * pz).sqrt(), half_width, level })
+        Some(RiverSample { distance, half_width, level })
+    }
+
+    /// A river's course from a cell's center to the center of the cell it
+    /// drains into: the straight line split in halves `SPLITS` times, each new
+    /// point pushed sideways by a roll of the seed and the two cells, so every
+    /// chunk draws the same bends.
+    fn course(&self, cell: usize, down: usize) -> [(f64, f64); PIECES + 1] {
+        let mut points = [(0.0, 0.0); PIECES + 1];
+        points[0] = center(self.origin, self.side, cell);
+        points[PIECES] = center(self.origin, self.side, down);
+        let mut step = PIECES;
+        while step > 1 {
+            let half = step / 2;
+            for start in (0..PIECES).step_by(step) {
+                let ((ax, az), (bx, bz)) = (points[start], points[start + step]);
+                let push = BEND * (2.0 * roll(self.seed, COURSE, cell as i64, down as i64, (start + half) as i64) - 1.0);
+                points[start + half] = ((ax + bx) / 2.0 - (bz - az) * push, (az + bz) / 2.0 + (bx - ax) * push);
+            }
+            step = half;
+        }
+        points
     }
 
     fn cell_of(&self, x: f64, z: f64) -> (i64, i64) {
@@ -272,14 +307,26 @@ pub fn carve_river(ground: f64, river: &RiverSample) -> (f64, Option<f64>) {
         let bed = level - depth * (1.0 - (distance / half_width).powi(2));
         return (ground.min(bed), Some(level));
     }
-    let bank = half_width * 1.5 + 10.0;
+    let bank = river_bank(half_width);
     if distance >= half_width + bank {
         return (ground, None);
     }
-    let t = ((distance - half_width) / bank).clamp(0.0, 1.0);
-    let ease = t * t * (3.0 - 2.0 * t);
+    let ease = smoothstep(half_width, half_width + bank, distance);
     let bank_top = level + 1.0;
     (bank_top + (ground - bank_top) * ease, None)
+}
+
+/// How far a river's banks reach past its water, in blocks, easing the ground down to it.
+pub fn river_bank(half_width: f64) -> f64 {
+    half_width * 1.5 + 10.0
+}
+
+/// How far along a straight piece (0 to 1) the point nearest to `(x, z)` lies, and its distance.
+fn to_piece((ax, az): (f64, f64), (bx, bz): (f64, f64), (x, z): (f64, f64)) -> (f64, f64) {
+    let (dx, dz) = (bx - ax, bz - az);
+    let along = (((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz).max(1e-9)).clamp(0.0, 1.0);
+    let (px, pz) = (ax + dx * along - x, az + dz * along - z);
+    (along, (px * px + pz * pz).sqrt())
 }
 
 /// The world position of a cell's center.

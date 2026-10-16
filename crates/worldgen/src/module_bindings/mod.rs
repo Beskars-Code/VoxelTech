@@ -13,6 +13,7 @@ pub mod bookmark_kind_type;
 pub mod bookmark_type;
 pub mod break_block_reducer;
 pub mod cancel_craft_reducer;
+pub mod cell_facing_type;
 pub mod chat_message_table;
 pub mod chat_message_type;
 pub mod chat_reply_type;
@@ -28,6 +29,7 @@ pub mod creative_take_reducer;
 pub mod definition_file_table;
 pub mod definition_file_type;
 pub mod empty_grid_reducer;
+pub mod facing_type;
 pub mod fill_grid_reducer;
 pub mod forced_weather_table;
 pub mod forced_weather_type;
@@ -45,6 +47,7 @@ pub mod operator_type;
 pub mod place_block_reducer;
 pub mod player_abilities_table;
 pub mod player_abilities_type;
+pub mod player_connection_type;
 pub mod player_location_table;
 pub mod player_location_type;
 pub mod player_name_table;
@@ -60,6 +63,7 @@ pub mod section_type;
 pub mod send_chat_reducer;
 pub mod server_owner_type;
 pub mod set_spawn_reducer;
+pub mod set_world_seed_reducer;
 pub mod split_stack_reducer;
 pub mod submit_section_reducer;
 pub mod sync_content_reducer;
@@ -79,6 +83,7 @@ pub use bookmark_kind_type::BookmarkKind;
 pub use bookmark_type::Bookmark;
 pub use break_block_reducer::break_block;
 pub use cancel_craft_reducer::cancel_craft;
+pub use cell_facing_type::CellFacing;
 pub use chat_message_table::*;
 pub use chat_message_type::ChatMessage;
 pub use chat_reply_type::ChatReply;
@@ -94,6 +99,7 @@ pub use creative_take_reducer::creative_take;
 pub use definition_file_table::*;
 pub use definition_file_type::DefinitionFile;
 pub use empty_grid_reducer::empty_grid;
+pub use facing_type::Facing;
 pub use fill_grid_reducer::fill_grid;
 pub use forced_weather_table::*;
 pub use forced_weather_type::ForcedWeather;
@@ -111,6 +117,7 @@ pub use operator_type::Operator;
 pub use place_block_reducer::place_block;
 pub use player_abilities_table::*;
 pub use player_abilities_type::PlayerAbilities;
+pub use player_connection_type::PlayerConnection;
 pub use player_location_table::*;
 pub use player_location_type::PlayerLocation;
 pub use player_name_table::*;
@@ -126,6 +133,7 @@ pub use section_type::Section;
 pub use send_chat_reducer::send_chat;
 pub use server_owner_type::ServerOwner;
 pub use set_spawn_reducer::set_spawn;
+pub use set_world_seed_reducer::set_world_seed;
 pub use split_stack_reducer::split_stack;
 pub use submit_section_reducer::submit_section;
 pub use sync_content_reducer::sync_content;
@@ -187,6 +195,7 @@ pub enum Reducer {
         x: i64,
         y: i64,
         z: i64,
+        face: Facing,
         hotbar_slot: u32,
     },
     QuickMove {
@@ -211,6 +220,10 @@ pub enum Reducer {
         world_id: u32,
         x: i64,
         z: i64,
+    },
+    SetWorldSeed {
+        world_id: u32,
+        seed: u64,
     },
     SplitStack {
         container: u64,
@@ -249,6 +262,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::ReportLocation { .. } => "report_location",
             Reducer::SendChat { .. } => "send_chat",
             Reducer::SetSpawn { .. } => "set_spawn",
+            Reducer::SetWorldSeed { .. } => "set_world_seed",
             Reducer::SplitStack { .. } => "split_stack",
             Reducer::SubmitSection { .. } => "submit_section",
             Reducer::SyncContent => "sync_content",
@@ -316,11 +330,13 @@ impl __sdk::Reducer for Reducer {
                 x,
                 y,
                 z,
+                face,
                 hotbar_slot,
             } => __sats::bsatn::to_vec(&place_block_reducer::PlaceBlockArgs {
                 x: x.clone(),
                 y: y.clone(),
                 z: z.clone(),
+                face: face.clone(),
                 hotbar_slot: hotbar_slot.clone(),
             }),
             Reducer::QuickMove { container, slot } => {
@@ -356,6 +372,12 @@ impl __sdk::Reducer for Reducer {
                     world_id: world_id.clone(),
                     x: x.clone(),
                     z: z.clone(),
+                })
+            }
+            Reducer::SetWorldSeed { world_id, seed } => {
+                __sats::bsatn::to_vec(&set_world_seed_reducer::SetWorldSeedArgs {
+                    world_id: world_id.clone(),
+                    seed: seed.clone(),
                 })
             }
             Reducer::SplitStack { container, slot } => {

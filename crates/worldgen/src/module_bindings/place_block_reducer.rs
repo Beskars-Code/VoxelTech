@@ -4,12 +4,15 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+use super::facing_type::Facing;
+
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub(super) struct PlaceBlockArgs {
     pub x: i64,
     pub y: i64,
     pub z: i64,
+    pub face: Facing,
     pub hotbar_slot: u32,
 }
 
@@ -19,6 +22,7 @@ impl From<PlaceBlockArgs> for super::Reducer {
             x: args.x,
             y: args.y,
             z: args.z,
+            face: args.face,
             hotbar_slot: args.hotbar_slot,
         }
     }
@@ -39,8 +43,15 @@ pub trait place_block {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`place_block:place_block_then`] to run a callback after the reducer completes.
-    fn place_block(&self, x: i64, y: i64, z: i64, hotbar_slot: u32) -> __sdk::Result<()> {
-        self.place_block_then(x, y, z, hotbar_slot, |_, _| {})
+    fn place_block(
+        &self,
+        x: i64,
+        y: i64,
+        z: i64,
+        face: Facing,
+        hotbar_slot: u32,
+    ) -> __sdk::Result<()> {
+        self.place_block_then(x, y, z, face, hotbar_slot, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `place_block` to run as soon as possible,
@@ -54,6 +65,7 @@ pub trait place_block {
         x: i64,
         y: i64,
         z: i64,
+        face: Facing,
         hotbar_slot: u32,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -68,6 +80,7 @@ impl place_block for super::RemoteReducers {
         x: i64,
         y: i64,
         z: i64,
+        face: Facing,
         hotbar_slot: u32,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
@@ -79,6 +92,7 @@ impl place_block for super::RemoteReducers {
                 x,
                 y,
                 z,
+                face,
                 hotbar_slot,
             },
             callback,

@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:fallen_redwood_log",
+  "name": "Fallen Redwood Log",
+  "weight": 2,
+  "shape": {
+    "fallen_log": {
+      "log": "voxeltech:log/redwood",
+      "length": [
+        6,
+        12
+      ]
+    }
+  }
+}

@@ -8,6 +8,7 @@ mod details;
 mod noise_step;
 mod palette;
 mod pattern_step;
+mod ray;
 mod relief_step;
 mod space;
 mod spots_step;

@@ -69,6 +69,14 @@ namespace
 		return World->GetGameInstance()->GetSubsystem<UVoxelConnectionSubsystem>()->GetConnection();
 	}
 
+	/** The way a block's face points, from its unit step out of the block (x east, y up, z south). */
+	EFacingType FacingOf(const FIntVector& Face)
+	{
+		if (Face.Y != 0) { return Face.Y > 0 ? EFacingType::Up : EFacingType::Down; }
+		if (Face.X != 0) { return Face.X > 0 ? EFacingType::East : EFacingType::West; }
+		return Face.Z > 0 ? EFacingType::South : EFacingType::North;
+	}
+
 	/** Adds a box from Low to High to a mesh, each face wound both ways so it shows from any side. */
 	void AddBox(const FVector& Low, const FVector& High, TArray<FVector>& Vertices, TArray<int32>& Triangles, TArray<FVector>& Normals)
 	{
@@ -157,20 +165,20 @@ void UVoxelBuildingComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	BreakCooldown = FMath::Max(0.f, BreakCooldown - DeltaTime);
 	PlaceCooldown = FMath::Max(0.f, PlaceCooldown - DeltaTime);
-	const TOptional<FTarget> Target = Aim();
-	ShowOutline(Target);
-	if (!Target)
+	Aimed = Aim();
+	ShowOutline(Aimed);
+	if (!Aimed)
 	{
 		Breaking.Reset();
 		return;
 	}
 	if (bBreakHeld)
 	{
-		Break(*Target, DeltaTime);
+		Break(*Aimed, DeltaTime);
 	}
 	if (bPlaceHeld)
 	{
-		Place(*Target, DeltaTime);
+		Place(*Aimed, DeltaTime);
 	}
 }
 
@@ -185,10 +193,17 @@ TOptional<UVoxelBuildingComponent::FTarget> UVoxelBuildingComponent::Aim() const
 	}
 	// In blocks: x east, y up, z south.
 	const FVector Forward = Pawn->GetControlRotation().Vector();
-	FBlockRay Ray(FVoxelMotion::FromUnreal(Pawn->GetPawnViewLocation()), FVector(Forward.X, Forward.Z, Forward.Y));
+	return AimAlong(FVoxelMotion::FromUnreal(Pawn->GetPawnViewLocation()), FVector(Forward.X, Forward.Z, Forward.Y), *Core, *Terrain);
+}
+
+TOptional<UVoxelBuildingComponent::FTarget> UVoxelBuildingComponent::AimAlong(const FVector& Start, const FVector& Direction,
+	const FVoxelGameplayCore& Core, const UVoxelTerrainSubsystem& Terrain) const
+{
+	FBlockRay Ray(Start, Direction);
 	while (Ray.Travelled <= ReachBlocks)
 	{
-		if (Core->Block(Terrain->BlockAt(Ray.Cell)).bTargetable)
+		// A plant only stops the aim where it has voxels: beside a torch, the aim goes on to the block behind.
+		if (Core.Block(Terrain.BlockAt(Ray.Cell)).bTargetable && Terrain.IsAimedAt(Ray.Cell, Start, Direction))
 		{
 			return FTarget{Ray.Cell, Ray.Face};
 		}
@@ -241,8 +256,9 @@ void UVoxelBuildingComponent::Place(const FTarget& Target, float DeltaTime)
 	{
 		return;
 	}
+	// The new block goes against the face the player aims at; the server decides whether it may (a torch never hangs under a block).
 	const FIntVector At = Target.Block + Target.Face;
-	ConnectionOf(GetWorld())->Reducers->PlaceBlock(At.X, At.Y, At.Z, static_cast<uint32>(SelectedSlot));
+	ConnectionOf(GetWorld())->Reducers->PlaceBlock(At.X, At.Y, At.Z, FacingOf(Target.Face), static_cast<uint32>(SelectedSlot));
 	PlaceCooldown = RepeatSeconds;
 }
 
@@ -253,11 +269,20 @@ void UVoxelBuildingComponent::ShowOutline(const TOptional<FTarget>& Target)
 		return;
 	}
 	Outline->SetVisibility(Target.IsSet());
-	if (Target)
+	if (!Target)
 	{
-		const FVector Corner(Target->Block.X, Target->Block.Y, Target->Block.Z);
-		Outline->SetWorldLocation(FVoxelMotion::ToUnreal(Corner));
+		return;
 	}
+	// The box around what is aimed at: the whole block, or a plant's voxels.
+	const FBox Shape = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->AimBox(Target->Block);
+	const FVector Low = FVoxelMotion::ToUnreal(Shape.Min);
+	const FVector High = FVoxelMotion::ToUnreal(Shape.Max);
+	const FVector Size = (High - Low).GetAbs();
+	if (!Size.Equals(OutlineSize))
+	{
+		ShapeOutline(Size);
+	}
+	Outline->SetWorldLocation(Low.ComponentMin(High));
 }
 
 void UVoxelBuildingComponent::BuildOutline()
@@ -268,10 +293,17 @@ void UVoxelBuildingComponent::BuildOutline()
 	Outline->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Outline->SetCastShadow(false);
 	Outline->RegisterComponent();
-	// The block spans 0 to BlockSize on X, Y and Z from its corner (Unreal's axes); one thin box per edge.
-	const float Size = FVoxelTerrainCore::BlockSize;
+	Outline->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, OutlineMaterialPath));
+	ShapeOutline(FVector(FVoxelTerrainCore::BlockSize));
+	Outline->SetVisibility(false);
+}
+
+void UVoxelBuildingComponent::ShapeOutline(const FVector& Size)
+{
+	OutlineSize = Size;
+	// The box spans 0 to Size from its lowest corner (Unreal's axes); one thin box per edge.
 	const float Low = -OutlineGrow;
-	const float High = Size + OutlineGrow;
+	const FVector High = Size + FVector(OutlineGrow);
 	TArray<FVector> Vertices;
 	TArray<int32> Triangles;
 	TArray<FVector> Normals;
@@ -282,12 +314,12 @@ void UVoxelBuildingComponent::BuildOutline()
 			FVector From;
 			FVector To;
 			From[Axis] = Low;
-			To[Axis] = High;
+			To[Axis] = High[Axis];
 			const int32 U = (Axis + 1) % 3;
 			const int32 V = (Axis + 2) % 3;
-			From[U] = (Edge & 1) ? High - OutlineThickness : Low;
+			From[U] = (Edge & 1) ? High[U] - OutlineThickness : Low;
 			To[U] = From[U] + OutlineThickness;
-			From[V] = (Edge & 2) ? High - OutlineThickness : Low;
+			From[V] = (Edge & 2) ? High[V] - OutlineThickness : Low;
 			To[V] = From[V] + OutlineThickness;
 			AddBox(From, To, Vertices, Triangles, Normals);
 		}
@@ -295,6 +327,4 @@ void UVoxelBuildingComponent::BuildOutline()
 	TArray<FColor> Colors;
 	Colors.Init(FColor::Black, Vertices.Num());
 	Outline->CreateMeshSection(0, Vertices, Triangles, Normals, {}, Colors, {}, false);
-	Outline->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, OutlineMaterialPath));
-	Outline->SetVisibility(false);
 }

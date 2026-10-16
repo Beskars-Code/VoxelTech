@@ -1,0 +1,54 @@
+{
+  "id": "voxeltech:monument_buttes",
+  "name": "Monument Buttes",
+  "place": "land",
+  "temperature": 0.94,
+  "humidity": 0.2,
+  "landform": "voxeltech:monument_buttes",
+  "surface": "voxeltech:red_sand",
+  "soil": "voxeltech:red_sandstone",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "strata": {
+    "bands": [
+      "voxeltech:red_sandstone",
+      "voxeltech:terracotta/red",
+      "voxeltech:red_sandstone",
+      "voxeltech:terracotta/orange"
+    ],
+    "band_height": 4,
+    "depth": 140
+  },
+  "features": [
+    {
+      "spacing": 31,
+      "chance": 0.15,
+      "kinds": [
+        "voxeltech:red_rock",
+        "voxeltech:dead_tree"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:dead_bush"
+      ],
+      "chance": 0.01
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/ember"
+      ],
+      "chance": 0.03,
+      "clumps": 0.7
+    }
+  ],
+  "map_color": "#b8502e",
+  "weather": {
+    "wind": 1.5,
+    "precipitation": 0.05
+  }
+}

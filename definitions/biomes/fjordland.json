@@ -1,0 +1,76 @@
+{
+  "id": "voxeltech:fjordland",
+  "name": "Fjordland",
+  "place": "land",
+  "temperature": 0.15,
+  "humidity": 0.7,
+  "landform": "voxeltech:fjords",
+  "surface": "voxeltech:grass_block",
+  "surface_patches": [
+    {
+      "block": "voxeltech:snow",
+      "amount": 0.3,
+      "size": 12
+    }
+  ],
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    1,
+    3
+  ],
+  "strata": {
+    "bands": [
+      "voxeltech:stone",
+      "voxeltech:stone",
+      "voxeltech:granite"
+    ],
+    "band_height": 4,
+    "depth": 120
+  },
+  "features": [
+    {
+      "spacing": 11,
+      "chance": 0.35,
+      "kinds": [
+        "voxeltech:spruce_tree",
+        "voxeltech:dead_spruce_tree"
+      ]
+    },
+    {
+      "spacing": 31,
+      "chance": 0.2,
+      "kinds": [
+        "voxeltech:boulder",
+        "voxeltech:mossy_boulder"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:fern"
+      ],
+      "chance": 0.05,
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:berry_bush"
+      ],
+      "chance": 0.02,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/short"
+      ],
+      "chance": 0.2,
+      "clumps": 0.5
+    }
+  ],
+  "map_color": "#6c8d9f",
+  "weather": {
+    "wind": 1.3,
+    "precipitation": 1.3
+  }
+}

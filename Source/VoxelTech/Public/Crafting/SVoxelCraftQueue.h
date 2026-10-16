@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UI/Widgets/VoxelItemIconBrush.h"
+#include "UI/Widgets/VoxelIconBrush.h"
 #include "Widgets/SCompoundWidget.h"
 
 class UVoxelCraftingSubsystem;
@@ -36,5 +36,5 @@ private:
 
 	TWeakObjectPtr<UWorld> World;
 	TWeakObjectPtr<UVoxelItemsSubsystem> Items;
-	FVoxelItemIconBrush Icon;
+	FVoxelIconBrush Icon;
 };

@@ -6,6 +6,26 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogVoxelConnection, Log, All);
 
+namespace
+{
+	FString ToFString(const std::string& Sql)
+	{
+		return FString(UTF8_TO_TCHAR(Sql.c_str()));
+	}
+
+	/**
+	 * Every table, of the sections only those players edited (the horizon draws them across the world):
+	 * the terrain receives the land near the player itself (UVoxelSectionCells).
+	 */
+	TArray<FString> BaseQueries()
+	{
+		TArray<FString> Queries = FQueryBuilder::AllTablesSqlQueries();
+		Queries.Remove(ToFString(FQueryBuilder().From.Section().into_sql()));
+		Queries.Add(ToFString(FQueryBuilder().From.Section().Where([](const FSectionCols& Section) { return Section.Edited.Eq(true); }).into_sql()));
+		return Queries;
+	}
+}
+
 void UVoxelConnectionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -68,7 +88,9 @@ void UVoxelConnectionSubsystem::HandleConnect(UDbConnection* InConnection, FSpac
 
 	FOnSubscriptionApplied AppliedDelegate;
 	BIND_DELEGATE_SAFE(AppliedDelegate, this, UVoxelConnectionSubsystem, HandleSubscriptionApplied);
-	InConnection->SubscriptionBuilder()->OnApplied(AppliedDelegate)->SubscribeToAllTables();
+	FOnSubscriptionError ErrorDelegate;
+	BIND_DELEGATE_SAFE(ErrorDelegate, this, UVoxelConnectionSubsystem, HandleSubscriptionError);
+	InConnection->SubscriptionBuilder()->OnApplied(AppliedDelegate)->OnError(ErrorDelegate)->Subscribe(BaseQueries());
 }
 
 void UVoxelConnectionSubsystem::HandleConnectError(const FString& Error)
@@ -93,4 +115,10 @@ void UVoxelConnectionSubsystem::HandleSubscriptionApplied(FSubscriptionEventCont
 		bTablesReady = true;
 		OnTablesReady.Broadcast();
 	}
+}
+
+void UVoxelConnectionSubsystem::HandleSubscriptionError(FErrorContext Context)
+{
+	UE_LOG(LogVoxelConnection, Error, TEXT("The server refused the tables: %s. Is the published module the same version as the bindings?"), *Context.Error);
+	Problem = NSLOCTEXT("VoxelConnection", "SubscribeFailed", "The server refused the game's tables. Is the published server the same version as the game?");
 }

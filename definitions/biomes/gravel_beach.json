@@ -1,0 +1,28 @@
+{
+  "id": "voxeltech:gravel_beach",
+  "name": "Gravel Beach",
+  "place": "shore",
+  "temperature": 0.35,
+  "humidity": 0.5,
+  "variety": 0.15,
+  "surface": "voxeltech:gravel",
+  "soil": "voxeltech:gravel",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 31,
+      "chance": 0.1,
+      "kinds": [
+        "voxeltech:boulder"
+      ]
+    }
+  ],
+  "map_color": "#8c8a86",
+  "weather": {
+    "wind": 1.5,
+    "precipitation": 1.0
+  }
+}

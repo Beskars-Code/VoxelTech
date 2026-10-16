@@ -1,0 +1,88 @@
+{
+  "id": "voxeltech:stone_spires",
+  "name": "Stone Spires",
+  "place": "land",
+  "temperature": 0.52,
+  "humidity": 0.3,
+  "variety": 0.5,
+  "landform": "voxeltech:stone_spires",
+  "surface": "voxeltech:grass_block",
+  "surface_patches": [
+    {
+      "block": "voxeltech:stone",
+      "amount": 0.3,
+      "size": 8
+    },
+    {
+      "block": "voxeltech:coarse_dirt",
+      "amount": 0.2,
+      "size": 6
+    }
+  ],
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    2,
+    4
+  ],
+  "strata": {
+    "bands": [
+      "voxeltech:stone",
+      "voxeltech:stone",
+      "voxeltech:granite",
+      "voxeltech:stone"
+    ],
+    "band_height": 5,
+    "depth": 100
+  },
+  "features": [
+    {
+      "spacing": 13,
+      "chance": 0.25,
+      "kinds": [
+        "voxeltech:spruce_tree"
+      ]
+    },
+    {
+      "spacing": 23,
+      "chance": 0.3,
+      "kinds": [
+        "voxeltech:rock_needle"
+      ]
+    },
+    {
+      "spacing": 31,
+      "chance": 0.3,
+      "kinds": [
+        "voxeltech:boulder"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:flower/heather"
+      ],
+      "chance": 0.05,
+      "clumps": 0.7
+    },
+    {
+      "plant": [
+        "voxeltech:fern"
+      ],
+      "chance": 0.03,
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/short"
+      ],
+      "chance": 0.25,
+      "clumps": 0.5
+    }
+  ],
+  "map_color": "#9a9a8a",
+  "weather": {
+    "wind": 1.3,
+    "precipitation": 0.9
+  }
+}

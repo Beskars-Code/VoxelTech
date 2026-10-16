@@ -1,12 +1,17 @@
 #include "Hud/SVoxelHud.h"
 
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Building/VoxelBuildingComponent.h"
 #include "Chat/SVoxelChatBox.h"
 #include "Crafting/SVoxelCraftQueue.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Hud/Look/SVoxelLookPanel.h"
+#include "Inventory/SVoxelWorldStrip.h"
 #include "Items/VoxelItemsSubsystem.h"
+#include "Map/SVoxelMinimap.h"
+#include "Player/SVoxelStatBars.h"
 #include "Player/VoxelCharacter.h"
 #include "Styling/CoreStyle.h"
 #include "UI/VoxelScreenSubsystem.h"
@@ -25,6 +30,8 @@
 namespace
 {
 	constexpr int32 HotbarSlots = 9;
+	/** The world's values under the minimap, two to a row. */
+	constexpr int32 WorldColumns = 2;
 
 	const FSlateBrush* White()
 	{
@@ -38,6 +45,10 @@ void SVoxelHud::Construct(const FArguments& InArgs)
 	Player = InArgs._Player;
 	Building = InArgs._Building;
 	const float Gap = FVoxelTheme::Px(FVoxelTheme::GapPixels);
+	const float Margin = FVoxelTheme::Px(FVoxelTheme::SideMarginPixels);
+	const float Corner = FVoxelTheme::Px(FVoxelTheme::HudCornerPixels);
+	// A centered slot's top padding moves its middle down by half: the bar sits a gap under the ring.
+	const float UnderRing = FVoxelTheme::Px(FVoxelTheme::CrosshairPixels) + Gap * 2.f;
 	ChildSlot
 	[
 		SNew(SOverlay)
@@ -45,17 +56,39 @@ void SVoxelHud::Construct(const FArguments& InArgs)
 		[
 			BuildCrosshair()
 		]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, UnderRing, 0.f, 0.f)
+		[
+			BuildBreakProgress()
+		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, 0.f, 0.f, FVoxelTheme::Px(FVoxelTheme::SlotPixels) * 3.f)
 		[
 			BuildWaitingMessage()
 		]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(FVoxelTheme::Px(FVoxelTheme::SideMarginPixels))
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0.f, Margin, 0.f, 0.f)
+		[
+			SNew(SVoxelLookPanel).World(World).Building(Building).Visibility(WhileAiming())
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(Corner)
+		[
+			BuildWorldCorner()
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(Corner)
+		[
+			// The inventory shows the bars itself while it is open.
+			SNew(SBox)
+			.WidthOverride(FVoxelTheme::Px(FVoxelTheme::HudStatsWidthPixels))
+			.Visibility(UnlessCovered())
+			[
+				SNew(SVoxelStatBars).World(World)
+			]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(Margin)
 		[
 			SNew(SVoxelChatBox).World(World).Player(Player)
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, Gap)
 		[
-			// The craft queue rides on the hotbar; the inventory shows both itself (its belt and its Queue panel) while it is open.
+			// The craft queue rides on the hotbar; the inventory shows both itself (its belt and its queue) while it is open.
 			SNew(SVerticalBox)
 			.Visibility(UnlessCovered())
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, Gap)
@@ -72,41 +105,49 @@ void SVoxelHud::Construct(const FArguments& InArgs)
 
 TSharedRef<SWidget> SVoxelHud::BuildCrosshair() const
 {
-	const float Arm = FVoxelTheme::Px(FVoxelTheme::CrosshairPixels);
-	const float Line = FVoxelTheme::Px(FVoxelTheme::CrosshairLinePixels);
+	const float Size = FVoxelTheme::Px(FVoxelTheme::CrosshairPixels);
+	// A box rounded into a circle, drawn as its outline only.
+	static const FSlateRoundedBoxBrush Ring(FLinearColor::Transparent, Size / 2.f, FVoxelTheme::Crosshair(), FVoxelTheme::Px(FVoxelTheme::CrosshairLinePixels), FVector2f(Size));
+	return SNew(SBox)
+		.WidthOverride(Size)
+		.HeightOverride(Size)
+		.Visibility(WhileAiming())
+		[
+			SNew(SImage).Image(&Ring)
+		];
+}
+
+TSharedRef<SWidget> SVoxelHud::BuildBreakProgress() const
+{
 	const TWeakObjectPtr<UVoxelBuildingComponent> WeakBuilding = Building;
-	const TWeakObjectPtr<ULocalPlayer> WeakPlayer = Player;
-	// Aiming means nothing while a screen has the pointer.
-	return SNew(SVerticalBox)
-		.Visibility_Lambda([WeakPlayer]()
+	return SNew(SBox)
+		.HeightOverride(FVoxelTheme::Px(FVoxelTheme::CrosshairLinePixels) * 2.f)
+		.Visibility(WhileAiming())
+		.WidthOverride_Lambda([WeakBuilding]()
 		{
-			const bool bScreenOpen = WeakPlayer.IsValid() && WeakPlayer->GetSubsystem<UVoxelScreenSubsystem>()->IsOpen();
-			return bScreenOpen ? EVisibility::Hidden : EVisibility::HitTestInvisible;
+			const float Progress = WeakBuilding.IsValid() ? WeakBuilding->GetBreakProgress() : 0.f;
+			return FOptionalSize(FVoxelTheme::Px(FVoxelTheme::ProgressWidthPixels) * Progress);
 		})
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 		[
-			SNew(SOverlay)
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
-			[
-				SNew(SBox).WidthOverride(Arm).HeightOverride(Line)[SNew(SImage).Image(White()).ColorAndOpacity(FVoxelTheme::Crosshair())]
-			]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
-			[
-				SNew(SBox).WidthOverride(Line).HeightOverride(Arm)[SNew(SImage).Image(White()).ColorAndOpacity(FVoxelTheme::Crosshair())]
-			]
+			SNew(SImage).Image(White()).ColorAndOpacity(FVoxelTheme::ProgressBar())
+		];
+}
+
+TSharedRef<SWidget> SVoxelHud::BuildWorldCorner() const
+{
+	const float Gap = FVoxelTheme::Px(FVoxelTheme::GapPixels);
+	// The inventory covers the right edge with its item list, and shows the world over the player's picture.
+	// The world strip under the minimap is as wide as the minimap's frame.
+	return SNew(SVerticalBox)
+		.Visibility(UnlessCovered())
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SVoxelMinimap).World(World).Player(Player)
 		]
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, FVoxelTheme::Px(FVoxelTheme::GapPixels), 0.f, 0.f)
+		// No glass: the values' shadows keep them readable over the world.
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)
 		[
-			SNew(SBox)
-			.HeightOverride(Line * 2.f)
-			.WidthOverride_Lambda([WeakBuilding]()
-			{
-				const float Progress = WeakBuilding.IsValid() ? WeakBuilding->GetBreakProgress() : 0.f;
-				return FOptionalSize(FVoxelTheme::Px(FVoxelTheme::ProgressWidthPixels) * Progress);
-			})
-			[
-				SNew(SImage).Image(White()).ColorAndOpacity(FVoxelTheme::ProgressBar())
-			]
+			SNew(SVoxelWorldStrip).World(World).Columns(WorldColumns)
 		];
 }
 
@@ -183,6 +224,16 @@ TAttribute<EVisibility> SVoxelHud::UnlessCovered() const
 	{
 		const bool bCovered = WeakPlayer.IsValid() && WeakPlayer->GetSubsystem<UVoxelScreenSubsystem>()->IsHudCovered();
 		return bCovered ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible;
+	});
+}
+
+TAttribute<EVisibility> SVoxelHud::WhileAiming() const
+{
+	const TWeakObjectPtr<ULocalPlayer> WeakPlayer = Player;
+	return TAttribute<EVisibility>::CreateLambda([WeakPlayer]()
+	{
+		const bool bScreenOpen = WeakPlayer.IsValid() && WeakPlayer->GetSubsystem<UVoxelScreenSubsystem>()->IsOpen();
+		return bScreenOpen ? EVisibility::Hidden : EVisibility::HitTestInvisible;
 	});
 }
 

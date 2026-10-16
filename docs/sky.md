@@ -16,7 +16,8 @@ How day and night work, a world's `sky` section, and `/time`. Run the commands f
 ```json
 "sky": {
   "day_minutes": 60, "daylight": 0.67, "noon_height": 62,
-  "moons": [ { "name": "Moon", "cycle_days": 8, "size": 1.4 } ]
+  "moons": [ { "name": "Moon", "cycle_days": 8, "size": 1.4 } ],
+  "clock_icon": "voxeltech:clock"
 }
 ```
 
@@ -26,6 +27,7 @@ How day and night work, a world's `sky` section, and `/time`. Run the commands f
 | `daylight` | Share of the day the sun is up (0.5 to 0.9). Terra's 0.67 gives about 40 minutes of day and 20 of night. |
 | `noon_height` | How high the sun stands at noon, in degrees above the horizon (10 to 90). |
 | `moons` | Optional, any number: `name`, `cycle_days` (days from one new moon to the next, 1 to 1000) and `size` (how wide it looks, 0.05 to 20 degrees; Earth's moon is about 0.5). The first moon lights the night and is the one `/time moon` uses. |
+| `clock_icon` | The icon screens show beside the time of day (`definitions/icons/`). |
 
 A world without `sky` keeps the level's fixed sun and has no moon or stars. Check the files with `cargo run -q --manifest-path crates/Cargo.toml -p blocktool -- validate`; after a change, publish and run `spacetime call --server local voxeltech sync_content`.
 
@@ -39,7 +41,8 @@ The clock only jumps forward, so the moons keep going through their phases in or
 
 ## In the game
 
-- `UVoxelSkySubsystem` (`Source/VoxelTech/*/Sky/`) builds the sky from the server's definitions, reads `world_clock`, and shows the sky for each frame. `GetDaylight` (how brightly the open sky lights things, as a share of the day's) comes from the same numbers as the lights, so rain, snow, fog and the far terrain, which light themselves, match the land.
+- `UVoxelSkySubsystem` (`Source/VoxelTech/*/Sky/`) builds the sky from the server's definitions, reads `world_clock`, and shows the sky for each frame. `GetDaylight` (how brightly the open sky lights things, as a share of the day's) comes from the same numbers as the lights, so rain, snow and fog, which light themselves, match the land. The far terrain reads the lights themselves in its materials (the sun and the moon's light through the atmosphere, and the sky light).
+- `GetUnderRock` says how far the camera is under rock, from 0 under the open sky to 1 deep in a cave, like Minecraft shader packs' `eyeBrightnessSmooth`. It is 0 when the sky reaches the camera's block (no opaque block is loaded above it, as the sky's light passes leaves and other see-through blocks: the look panel's "Sky open"), else the share of 8 blocks 16 blocks around it, at its height, that the sky does not reach either, so a tree's crown, a roof or an overhang is not rock; it eases with a half-life of 0.5 s. `IsUnderRock` turns on above 0.75 and off below 0.25, so what switches on it does not flap at a cave's mouth. Under rock the fog turns into a black cave fog (`docs/weather.md`), and every received column of near land is drawn instead of only those within 384 m, so a long cave never opens onto the far terrain, which has no underside.
 - `AVoxelSkyActor` turns the level's sun, adds the moon's light, the moons (`UVoxelMoonComponent`), the stars (`UVoxelStarsComponent`) and the Milky Way, keeps the sky light capturing the sky, and owns the light levels and the exposure. Only one of the sun and the moon's light leads at a time: it casts the shadows and is the main light for translucency, water and fog (`ForwardShadingPriority`), so Unreal never warns about competing directional lights.
 - `voxel.Sky.Hour <0 to 24>` holds the sky at that hour of the clock's current day on this machine only, for tests (`-1` follows the clock again). Playtests hold noon so captures compare between runs: `-VoxelPlaytestTime=hh:mm` holds another hour, `-VoxelPlaytestTime=clock` follows the world's clock (use it with `/time`).
 

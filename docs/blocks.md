@@ -50,15 +50,18 @@ A broken file stops loading with the file name and the reason, for example `step
 | `liquid` | Optional, `false` by default. Set `true` for liquids such as water: the game draws them as one surface with the liquid material, and you move through them. Liquids must also set `"opaque": false`. |
 | `plant` | Optional, `false` by default. Set `true` for plants such as grass, flowers or bamboo: the game draws the block as its own voxel model (many copies at once, swaying in the wind) instead of block faces, and it never hides the blocks behind it. Leave most of the cube empty and let stems touch `y = 0`, since the plant stands on the block below. Biomes place plants with `ground_cover`. |
 | `passable` | Plants only. Optional, `true` by default: you walk through the plant. Set `false` for a plant that blocks you, such as cactus. |
-| `model.base` | Optional. Start from another block's model (its colors and steps), such as `"voxeltech:stone"` for ores. The base must have no base and no variants of its own. |
+| `model.base` | Optional. Start from another block's model (its colors and steps), such as `"voxeltech:stone"` for ores. A block with no `details` of its own also takes the base's details, so ores keep stone's bumps. The base must have no base and no variants of its own. |
 | `model.colors` | Named colors as `#rrggbb`. Steps refer to colors by name. A model uses at most 255 colors, counting its base and variant. The name `empty` is reserved: painting with it removes voxels. |
 | `model.steps` | Shape steps, run in order on an empty cube. Later steps change what earlier steps made. |
 | `variants` | Optional. See [Variants](#variants). |
-| `details` | Optional. Raised details on top of the faces: see [Details](#details). |
+| `details` | Optional; solid blocks only. Raised details on top of the faces: see [Details](#details). |
+| `glow` | Optional; solid blocks only. Colors that shine faintly by themselves, with no light cast around: see [Glow](#glow). |
 | `blends_with` | Optional list of block IDs. Where this block and one of them meet on the same surface (two tops side by side, or two sides one above the other), their textures mix across the edge in small clumps, so stone fades into dirt instead of meeting in a line. Naming the pair in either file is enough. |
 | `random_rotation` | Optional, `false` by default; solid blocks only. Turns the top and bottom faces' texture a random quarter turn per block (picked by the block's position, so it never changes and every player sees the same), so noisy ground never shows the same block twice. Side faces keep their way up, and details never turn. Only for noise-like textures (dirt, sand, grass tops): a pattern that runs across blocks would break at each edge. |
 | `light` | Optional. Light the block gives off, such as a torch's: see [Light](#light). |
 | `effects` | Optional. Effects the block plays: `ambient` (on and on while near, a torch's fire, leaves falling) and `break` (once where it disappears; the default debris otherwise). See [effects.md](effects.md). |
+| `placement` | Optional. Where players may put it: the faces it hangs on (a torch on a top or a wall, never under a block) and how it looks on a wall. See [Placement](#placement). |
+| `icon` | Optional. How its item's icon moves in the inventory, such as a torch's flickering flame: see [Icon](#icon). |
 
 Unknown fields are errors, so a typo never gets silently ignored.
 
@@ -80,6 +83,7 @@ When blocks differ only by a layer, write one block with variants instead of sev
 ```
 
 - Each variant runs the shared model's steps first, then its own. Its colors add to the shared ones, and the names must not repeat.
+- A variant may also have its own `details` (steps that run after the block's, with colors added to the details colors) and its own `glow` (naming its own or the shared colors). Ores use both: see `definitions/blocks/ore.json`.
 - Variant names use lowercase letters, digits and underscores. The variant's ID is `block_id/name`, such as `voxeltech:log/birch`.
 - The world places and saves variants. A block without `variants` has one variant whose ID is the block ID.
 - A useful pattern: the shared model paints regions with neutral marker colors (`bark`, `wood`), and each variant recolors them with `only`. See `definitions/blocks/log.json`.
@@ -167,7 +171,7 @@ Removes voxels just under the surface. Only for see-through blocks (leaves) and 
 
 ## Details
 
-A solid block always fills its whole 31-cube, so it touches its neighbors with no gaps; loading fails if a voxel on its surface is empty. Its bumps, moss, pebbles and grass tufts are raised on top, up to 8 voxels out from each face, in a `details` section shared by every variant:
+A solid block always fills its whole 31-cube, so it touches its neighbors with no gaps; loading fails if a voxel on its surface is empty. Its bumps, moss, pebbles and grass tufts are raised on top, up to 8 voxels out from each face, in a `details` section shared by every variant (a variant can add its own steps, see [Variants](#variants)):
 
 ```json
 "details": {
@@ -183,10 +187,26 @@ A solid block always fills its whole 31-cube, so it touches its neighbors with n
 | --- | --- | --- |
 | `bumps` | `height` (1 to 8), `scale`, `seed`, optional `faces` and `colors` | Soft bumps from 0 to `height` voxels, in the face's own color underneath, or in a mix of `colors`. |
 | `patches` | `colors`, `height` `[low, high]` (1 to 8), `amount`, `scale`, `seed`, optional `faces` | Scattered raised patches covering about `amount` of the face, in `colors`. |
+| `raise` | `colors`, `height` `[low, high]` (1 to 8), `scale`, `seed`, optional `faces` | Raises every texel whose face voxel has one of `colors` (the model's colors, not the details colors), in that voxel's own color, so spots painted by the model stand out as nuggets exactly where they are. |
 
 The taller step wins on each texel. Details are a height per face texel (no overhangs), drawn by the game on a thin shell above the face, and they cast no shadows yet.
 
 Solid blocks tile: their noise, coats and spots repeat every block side, so a wall of stone reads as one surface. Details form one seamless pattern 4 by 4 blocks wide on each face, laid over the world by position: they run on across blocks of the same kind and repeat only every 4 blocks. The preview shows one block of that pattern standing out of the block.
+
+## Glow
+
+A solid block can make some of its colors shine faintly by themselves, so ore spots show in a dark cave. Unlike [Light](#light), it casts no light on other blocks and adds no point light, so it costs nothing per placed block:
+
+```json
+"glow": { "colors": ["iron_dark", "iron", "iron_light"], "strength": 0.12 }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `colors` | Color names from the model (on a variant: its own colors or the shared ones). Voxels of those colors glow, and so do the raised details over them. |
+| `strength` | Above 0, at most 1: 1 shines as brightly as a lamp's glowing voxels. Ores use about 0.12, and their dark glints about 0.3. |
+
+The game shows the glow on the block's faces and its raised details alike. Up close it may tint nearby rock a little through the game's global lighting. Previews do not show it; check it in a dark place, for example at midnight with `-VoxelPlaytestTime=00:00`.
 
 ## Light
 
@@ -203,11 +223,58 @@ A block with `light` shines and lights the blocks around it (`definitions/blocks
 | `glow` | Optional color names from the block's shared `model.colors`: voxels of those colors shine (the flame, not the stick). Solid blocks and plants only. |
 | `flicker` | Optional, 0 by default: how much the light and the glowing voxels flicker together, like a flame, from 0 (steady) to 1 (dips to dark). A torch is 0.18. |
 
-The game gives each placed block with light a point light at a little above its middle, with shadows, and switches it off past 50 m. A solid block with light (a lamp) casts no shadows itself, or its own faces would hold its light in; other blocks still stop it. A light-giving plant (a torch) does not sway in the wind. Previews do not show the glow; see it in the game, for example with `/setblock ~2 ~ ~ torch`.
+The game gives each placed block with light a point light at a little above its middle (moved with a wall model's `shift`, see [Placement](#placement)), with shadows, and switches it off past 50 m. A solid block with light (a lamp) casts no shadows itself, or its own faces would hold its light in; other blocks still stop it. A light-giving plant (a torch) does not sway in the wind. Previews do not show the glow; see it in the game, for example with `/setblock 67 252 64 torch`.
+
+## Placement
+
+By default a player can put a block against any face of a solid block, and it stays when its neighbors go. A block with `placement` hangs on the block it is put against instead, like a torch (`definitions/blocks/torch.json`):
+
+```json
+"placement": {
+  "hangs_on": ["top", "side"],
+  "wall": { "shift": [0, 6, 8], "steps": [ ... ] }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `hangs_on` | The faces of a solid block it may be put against: `"top"` (it stands on the block) and `"side"` (it hangs on a wall). Never under a block. Put against any other face, or against a block that is not solid (grass, water), it is not placed and nothing is spent. |
+| `wall` | Optional; plants only. How it looks on a wall: `steps` run instead of `model.steps`, with the same colors, drawn hanging on a south wall (its back against the cube's `z = 30` side) and facing north. The game turns it for the other walls. A variant's own steps run after them. Without `wall`, a block on a wall shows its own model, turned to face away from the wall. |
+| `wall.shift` | Optional, `[0, 0, 0]` by default: how far the block's light and ambient effects move on a wall, in voxels (x east, y up, z south), so they follow what moved, like a wall torch's flame. |
+
+A placed block that hangs faces away from the block it hangs on: up on a top, north, east, south or west on a side. The world stores that facing beside the block. When the block it hangs on is broken, or `/setblock` replaces it with something that is not solid, it breaks too (and whatever hung on it), and in survival the player who broke the block gets it back. Operators set a facing with `/setblock 67 252 64 torch north` (no hanging rules for cheats). `blocktool preview` draws the wall model beside the block (`<id>_wall.png`). A block is never placed into a cell holding a block that hangs, so holding the button never swaps one torch for another; grass and water still give way.
+
+One limit: a block that hangs on a block in the next section (across a chunk or level border) does not keep that section from being regenerated, so after `worldgen --rebuild` it can float if the new land has air there.
+
+## Icon
+
+Each variant's item shows its model in slots, the hotbar, the item list and recipes, drawn like a Minecraft block: seen from above, the top brightest, the left side darker and the right side darkest. The icon is framed on the model's voxels, so a thin torch or flower fills the slot as a whole block does, and a thin dark outline keeps it readable on any slot. Colors that glow (`light.glow`, and `glow` on solid blocks such as ores) draw at full brightness on every face. Raised details are not drawn.
+
+A block can animate its icon:
+
+```json
+"icon": { "animation": "flicker" }
+```
+
+| `animation` | Meaning |
+| --- | --- |
+| `"flicker"` | The light's `glow` colors brighten and dim like the block's flame in the world, by its light's `flicker` (twice as far, as no light flickers around an icon). Needs a `light` with `glow` colors and a `flicker` above 0 (`definitions/blocks/torch.json`). |
+
+An animated icon loops through the UI theme's frames (12, shown 10 a second) in every slot and list at once. Look at icons with (from the repository root):
+
+```powershell
+cargo run -q --release --manifest-path crates/Cargo.toml -p blocktool -- item-icons voxeltech:torch voxeltech:stone
+```
+
+It writes `Saved/BlockPreviews/item_icons.png` (each icon as a 1080p slot shows it, enlarged, on a dark slot and a light background, one row per item) and, for an animated icon, the strip of its frames (`item_icon_voxeltech_torch_frames.png`).
+
+## Aiming
+
+Players aim at a plant (a block drawn as its own model: grass, flowers, a torch) only where it has voxels: aiming beside a torch's stick, or between a tuft's blades, reaches the block behind, to break it or place against it. A wall torch is aimed at as drawn, leaning and turned. Every other block, leaves and glass included, is aimed at as its whole cube, the same as what you bump into. The outline around the aimed block fits the plant's voxels.
 
 ## Recipes
 
 - **Stone-like:** full box, a `noise` with 4 or 5 grays, `details` with `bumps` of height 2.
-- **Ores:** no new block. Add a variant to `definitions/blocks/ore.json` with a `spots` step in the ore's colors.
+- **Ores:** no new block. Add a variant to `definitions/blocks/ore.json` with a `spots` step in the ore's colors, a `raise` detail step on those colors (height `[3, 5]`), and a `glow` on them (strength about 0.12; a dark ore glows only on a lighter glint, about 0.3).
 - **Two materials on top of each other** (grass over dirt): full box of the bottom material, `noise` on it, `coat` from `top` with the top material, then `noise` with `only` set to the top color, so the top layer gets its own shades.
 - **Rough natural blocks:** taller `bumps` with a small `scale`, plus `patches` (moss, pebbles, tufts). Machines and smooth surfaces: no `details`.

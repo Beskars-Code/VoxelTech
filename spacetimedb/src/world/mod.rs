@@ -2,6 +2,8 @@
 
 mod body;
 mod edit;
+mod facing;
+mod hanging;
 mod section;
 
 pub use body::body_fits;
@@ -52,6 +54,21 @@ pub fn set_spawn(ctx: &ReducerContext, world_id: u32, x: i64, z: i64) -> Result<
     } else {
         ctx.db.world_spawn().insert(spawn);
     }
+    Ok(())
+}
+
+/// Gives a world the seed it had before the database was wiped, so the world generator rebuilds the
+/// same land (and every spot written down stays where it was). Only the server owner, and only
+/// while none of the world's land is stored: stored land would not match the new seed.
+#[spacetimedb::reducer]
+pub fn set_world_seed(ctx: &ReducerContext, world_id: u32, seed: u64) -> Result<(), String> {
+    require_owner(ctx)?;
+    let world = ctx.db.world().id().find(world_id).ok_or_else(|| format!("there is no world {world_id}"))?;
+    if section::has_land(ctx, world_id) {
+        return Err(format!("world {world_id} already has land stored: its seed stays {}", world.seed));
+    }
+    log::info!("world {world_id} now has seed {seed} (was {})", world.seed);
+    ctx.db.world().id().update(World { seed, ..world });
     Ok(())
 }
 

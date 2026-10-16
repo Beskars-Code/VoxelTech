@@ -1,0 +1,24 @@
+{
+  "id": "voxeltech:hot_spring",
+  "name": "Hot Spring",
+  "weight": 2,
+  "shape": {
+    "pool": {
+      "water": "voxeltech:water",
+      "rim": [
+        "voxeltech:terracotta/yellow",
+        "voxeltech:terracotta/orange",
+        "voxeltech:calcite"
+      ],
+      "center": "voxeltech:thermal_vent",
+      "radius": [
+        3,
+        6
+      ],
+      "depth": [
+        2,
+        4
+      ]
+    }
+  }
+}

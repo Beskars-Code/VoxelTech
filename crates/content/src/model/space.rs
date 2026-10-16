@@ -89,6 +89,19 @@ impl Face {
         }
     }
 
+    /// The outermost voxel on this face of a model of `size` at `(u, v)` across it, as `across` gives them.
+    pub(crate) fn outer_voxel(self, (u, v): (usize, usize), size: Size) -> Voxel {
+        let outer = match self {
+            Face::Top | Face::South | Face::East => size[self.axis()] - 1,
+            Face::Bottom | Face::North | Face::West => 0,
+        };
+        match self {
+            Face::Top | Face::Bottom => [u, outer, v],
+            Face::North | Face::South => [u, v, outer],
+            Face::East | Face::West => [outer, v, u],
+        }
+    }
+
     /// Mixed into a step's seed so each face gets its own pattern.
     pub(crate) fn salt(self) -> u32 {
         (self as u32 + 1).wrapping_mul(0x9E37_79B9)

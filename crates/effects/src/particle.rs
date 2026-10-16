@@ -4,6 +4,7 @@ use std::f32::consts::TAU;
 
 use content::{Emitter, EmitterColors, Rgb, VOXELS_PER_SIDE};
 
+use crate::Spot;
 use crate::random::Random;
 
 /// Fluttering particles swing this many times per second.
@@ -52,21 +53,17 @@ pub(crate) struct Particle {
     /// The height its bottom stops at, once known. `None` until the game said
     /// where the ground is; never set for particles that do not land.
     pub(crate) floor: Option<f64>,
-    landed: bool,
+    /// The ground height it rests on once it has landed.
+    resting_on: Option<f64>,
 }
 
 impl Particle {
-    /// A new particle of `shape` from `emitter`, somewhere in its box inside the block whose lowest corner is `block`.
-    pub(crate) fn spawn(emitter: usize, settings: &Emitter, shape: usize, block: [f64; 3], colors: &[Rgb], random: &mut Random) -> Self {
-        let position = std::array::from_fn(|axis| block[axis] + f64::from(random.between(settings.from[axis], settings.to[axis])));
+    /// A new particle of `shape` from `emitter`, somewhere in its box inside the block at `spot`, turned and moved with it.
+    pub(crate) fn spawn(emitter: usize, settings: &Emitter, shape: usize, spot: Spot, colors: &[Rgb], random: &mut Random) -> Self {
+        let position = spot.place(std::array::from_fn(|axis| random.between(settings.from[axis], settings.to[axis])));
         let [slowest, fastest] = settings.velocity;
-        let velocity = std::array::from_fn(|axis| random.between(slowest[axis], fastest[axis]));
-        let color = match &settings.colors {
-            EmitterColors::Fixed(fixed) => random.pick(fixed),
-            EmitterColors::Block if colors.is_empty() => GREY,
-            EmitterColors::Block => random.pick(colors),
-            EmitterColors::Own => WHITE,
-        };
+        let velocity = spot.turn(std::array::from_fn(|axis| random.between(slowest[axis], fastest[axis])));
+        let color = pick_color(&settings.colors, colors, random);
         let turn = random.between(0.0, TAU);
         Self {
             emitter,
@@ -83,7 +80,7 @@ impl Particle {
             flutter_phase: random.between(0.0, TAU),
             flutter_direction: [turn.cos(), turn.sin()],
             floor: None,
-            landed: false,
+            resting_on: None,
         }
     }
 
@@ -100,7 +97,9 @@ impl Particle {
     /// `extent` is its shape's size in voxels.
     pub(crate) fn step(&mut self, settings: &Emitter, extent: [usize; 3], wind: [f32; 2], seconds: f32) {
         self.age += seconds;
-        if self.landed {
+        if let Some(floor) = self.resting_on {
+            // It keeps resting on the ground as its size changes.
+            self.position[1] = floor + f64::from(self.half(settings, extent)[1]);
             return;
         }
         self.velocity[1] -= settings.gravity * seconds;
@@ -143,14 +142,19 @@ impl Particle {
     /// turned about the vertical only (a leaf lies on the ground, it does not stand on its edge).
     fn land(&mut self, settings: &Emitter, extent: [usize; 3]) {
         let Some(floor) = self.floor else { return };
-        let half = extent.map(|voxels| voxels as f32 * self.scale(settings) * VOXEL / 2.0);
+        let half = self.half(settings, extent);
         if self.position[1] - f64::from(self.lowest_reach(half)) > floor {
             return;
         }
         self.spin_axis = [0.0, 1.0, 0.0];
         self.position[1] = floor + f64::from(half[1]);
         self.velocity = [0.0; 3];
-        self.landed = true;
+        self.resting_on = Some(floor);
+    }
+
+    /// Half its shape's size on each of its own axes now, in blocks.
+    fn half(&self, settings: &Emitter, extent: [usize; 3]) -> [f32; 3] {
+        extent.map(|voxels| voxels as f32 * self.scale(settings) * VOXEL / 2.0)
     }
 
     /// How far below its middle its turned shape reaches, for half sizes `half` (blocks).
@@ -172,6 +176,16 @@ impl Particle {
     /// 0 at birth, 1 at death.
     fn progress(&self) -> f32 {
         (self.age / self.life).clamp(0.0, 1.0)
+    }
+}
+
+/// The particle's tint: one of the emitter's colors, one of the block's, or white to keep the shape's own.
+fn pick_color(emitter: &EmitterColors, block: &[Rgb], random: &mut Random) -> Rgb {
+    match emitter {
+        EmitterColors::Fixed(fixed) => random.pick(fixed),
+        EmitterColors::Block if block.is_empty() => GREY,
+        EmitterColors::Block => random.pick(block),
+        EmitterColors::Own => WHITE,
     }
 }
 

@@ -18,6 +18,9 @@ struct VOXELTECH_API FVoxelTheme
 
 	static constexpr float SlotPixels = 18.f;
 	static constexpr float IconPixels = 16.f;
+	/** Animated item icons (a torch's flame) loop through this many frames, this many a second. */
+	static constexpr int32 IconFrames = 12;
+	static constexpr float IconFramesPerSecond = 10.f;
 	/** Thickness of a raised or inset edge. */
 	static constexpr float EdgePixels = 1.f;
 	/** Space inside a panel and between its rows. */
@@ -26,8 +29,12 @@ struct VOXELTECH_API FVoxelTheme
 	static constexpr float GroupGapPixels = 8.f;
 	/** Space between a screen placed at the side and the window's edge. */
 	static constexpr float SideMarginPixels = 27.f;
+	/** Space between the HUD's right corners (the minimap, the stat bars) and the window's edge: close, never touching. */
+	static constexpr float HudCornerPixels = 6.f;
 	/** How far text casts its shadow, so it reads over any background. */
 	static constexpr float TextShadowPixels = 0.5f;
+	/** How thick the outline of outlined text is. */
+	static constexpr float TextOutlinePixels = 0.67f;
 	/** How strongly glass blurs the world behind it. */
 	static constexpr float BlurStrength = 8.f;
 	/** The chat's rectangle in the bottom-left corner. */
@@ -41,10 +48,15 @@ struct VOXELTECH_API FVoxelTheme
 	 * The player's picture in the inventory: its height, and the width of its middle part that shows (the
 	 * picture is square, with the player standing in the middle, turned any way within that width).
 	 */
-	static constexpr float PreviewPixels = 190.f;
-	static constexpr float PreviewWidthPixels = 114.f;
-	/** Rows of slots the inventory's Equipment panel keeps room for, so it does not grow as wearables are added. */
-	static constexpr int32 EquipmentRows = 4;
+	static constexpr float PreviewPixels = 150.f;
+	static constexpr float PreviewWidthPixels = 90.f;
+	/** Rows of slots the inventory's equipment panel keeps room for, so it does not grow as wearables are added. */
+	static constexpr int32 EquipmentRows = 2;
+	/** A stat bar's height, with room for its icon inside (the stat icons are 11 pixels), and the space between two bars. */
+	static constexpr float StatBarPixels = 15.f;
+	static constexpr float StatRowGapPixels = 2.f;
+	/** Space around a stat's icon inside its dark cell at the bar's left end. */
+	static constexpr float StatIconInsetPixels = 1.f;
 	/** The item list's entries per row; its rows fill the panel's height. */
 	static constexpr int32 ItemListColumns = 9;
 	/** Slots per row of the backpack and the belt. */
@@ -54,8 +66,6 @@ struct VOXELTECH_API FVoxelTheme
 	static constexpr float OutputIconPixels = 20.f;
 	/** The craft queue's strip above the hotbar. */
 	static constexpr float CraftQueueWidthPixels = 160.f;
-	/** The inventory's Queue panel beside the middle column, narrow enough to fit before the item browser at 1080p. */
-	static constexpr float QueuePanelWidthPixels = 56.f;
 	/** Thickness of a progress bar, such as a craft's. */
 	static constexpr float ProgressBarPixels = 1.34f;
 	/** Seconds a new chat line stays on screen during play, the last of them fading. */
@@ -64,10 +74,14 @@ struct VOXELTECH_API FVoxelTheme
 	static constexpr float WaitingHintSeconds = 10.f;
 	/** Chat lines shown during play. */
 	static constexpr int32 ChatFeedLines = 8;
-	/** Size of the aiming cross and thickness of the selected hotbar frame. */
+	/** Width of the aiming ring at the screen's middle. */
 	static constexpr float CrosshairPixels = 5.f;
-	/** Thickness of the aiming cross's lines; the break progress bar is twice as thick. */
+	/** Thickness of the aiming ring; the break progress bar under it is twice as thick. */
 	static constexpr float CrosshairLinePixels = 0.67f;
+	/** Width of the HUD's stat bars in the bottom-right corner. */
+	static constexpr float HudStatsWidthPixels = 90.f;
+	/** Seconds after which the look-at panel's debug lines are read again while the crosshair stays on one block (a torch placed beside it changes its light). */
+	static constexpr float LookRefreshSeconds = 0.25f;
 	/** Width of the break progress bar when the block is about to break. */
 	static constexpr float ProgressWidthPixels = 20.f;
 	/** Space around a chat line's text and a tab's label. */
@@ -75,6 +89,21 @@ struct VOXELTECH_API FVoxelTheme
 	static constexpr float SelectedFramePixels = 1.f;
 	/** How visible a slot's item stays while it is being dragged away. */
 	static constexpr float DraggedOpacity = 0.35f;
+	/** The minimap's side: one screen pixel per block at 1080p, as it shows 300 by 300 blocks. */
+	static constexpr float MinimapPixels = 100.f;
+	/** Slate units per icon pixel in the world strip (time, weather...): smaller than Scale, so the strip stays light. */
+	static constexpr float WorldIconScale = 2.f;
+	/** The local player's arrow on the minimap, tip to tail. */
+	static constexpr float MinimapArrowPixels = 7.f;
+	/**
+	 * Relief on the minimap, lit from the north-west: a column draws this much brighter per block it stands above its
+	 * west and its north neighbor (darker per block below), counting at most MinimapReliefBlocks blocks each.
+	 */
+	static constexpr float MinimapRelief = 0.06f;
+	static constexpr int32 MinimapReliefBlocks = 3;
+	/** Water on the minimap darkens with depth, down to MinimapDeepWater of its color at MinimapWaterDepthBlocks deep. */
+	static constexpr float MinimapDeepWater = 0.5f;
+	static constexpr int32 MinimapWaterDepthBlocks = 10;
 
 	static FLinearColor PanelFill();
 	static FLinearColor PanelLight();
@@ -107,8 +136,15 @@ struct VOXELTECH_API FVoxelTheme
 	static FLinearColor ProgressFill();
 	/** Behind a tooltip: it draws in its own window, with no world behind to blur, so it is less see-through than a panel. */
 	static FLinearColor TooltipFill();
+	/** The cell at a stat bar's left end behind its icon, so an icon in the bar's own color still reads. */
+	static FLinearColor StatIconWell();
 	/** Behind a key's name in a hint, such as R in "R Recipes". */
 	static FLinearColor KeyFill();
+	/** The minimap's glass, which shows where no land is loaded. */
+	static FLinearColor MinimapUnknown();
+	/** The local player's arrow on the minimap, and its outline. */
+	static FLinearColor MinimapArrow();
+	static FLinearColor MinimapArrowOutline();
 
 	static FSlateFontInfo Font(int32 Size);
 	static FSlateFontInfo TitleFont() { return Font(16); }
@@ -122,6 +158,8 @@ struct VOXELTECH_API FVoxelTheme
 	static const FTextBlockStyle& TitleText();
 	static const FTextBlockStyle& BodyText();
 	static const FTextBlockStyle& SmallText();
+	/** Small text with a dark outline, for text over colors that change under it (the minimap's N). */
+	static const FTextBlockStyle& OutlinedSmallText();
 
 	/** A text box on glass: a dark field sunk into the panel, white text. */
 	static const FEditableTextBoxStyle& InputStyle();

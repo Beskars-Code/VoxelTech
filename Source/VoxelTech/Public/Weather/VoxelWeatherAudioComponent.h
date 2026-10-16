@@ -6,8 +6,8 @@
 #include "VoxelWeatherAudioComponent.generated.h"
 
 /**
- * Weather sound made on the fly, no audio files: rain hiss, wind that rises and falls
- * with gusts, and thunder rumbles (sharper and sooner close by, deeper far away).
+ * Weather sound made on the fly, no audio files: rain hiss and thunder rumbles (sharper
+ * and sooner close by, deeper far away). Silent in dry, calm weather.
  */
 UCLASS()
 class VOXELTECH_API UVoxelWeatherSound : public USoundWaveProcedural
@@ -17,8 +17,8 @@ class VOXELTECH_API UVoxelWeatherSound : public USoundWaveProcedural
 public:
 	UVoxelWeatherSound(const FObjectInitializer& ObjectInitializer);
 
-	/** Rain from 0 to 1, wind in km/h, gusts from 0 to 1. Safe from the game thread. */
-	void SetWeather(float Rain, float Wind, float Gusts);
+	/** Rain from 0 to 1. Safe from the game thread. */
+	void SetRain(float Rain);
 	/** A rumble starting after Delay seconds. */
 	void AddThunder(float Delay, float Strength, float Distance);
 
@@ -37,8 +37,6 @@ private:
 	float NextNoise();
 
 	std::atomic<float> TargetRain{0.f};
-	std::atomic<float> TargetWind{0.f};
-	std::atomic<float> TargetGusts{0.f};
 	FCriticalSection RumbleLock;
 	TArray<FRumble> PendingRumbles;
 
@@ -46,13 +44,9 @@ private:
 	TArray<FRumble> Rumbles;
 	uint32 NoiseState = 0x1234567u;
 	float Rain = 0.f;
-	float Wind = 0.f;
 	float RainLow = 0.f;
-	float WindLow = 0.f;
-	float WindBand = 0.f;
 	float ThunderLow = 0.f;
 	float ThunderLower = 0.f;
-	float GustPhase = 0.f;
 };
 
 /** Plays UVoxelWeatherSound in 2D on the camera. */
@@ -65,7 +59,7 @@ public:
 	UVoxelWeatherAudioComponent(const FObjectInitializer& ObjectInitializer);
 
 	void Begin();
-	void SetWeather(float Rain, float Wind, float Gusts);
+	void SetRain(float Rain);
 	void Thunder(float Delay, float Strength, float Distance);
 
 private:

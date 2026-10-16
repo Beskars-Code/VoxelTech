@@ -12,7 +12,8 @@ pub struct MeshData {
     pub tangents: Vec<[f32; 3]>,
     /// The direction texture `v` grows along the face.
     pub bitangents: Vec<[f32; 3]>,
-    /// Position across the face, 0 to 1 on each axis.
+    /// Position across the face, 0 to 1 on each axis (a little past where a
+    /// details shell reaches past its face's edge).
     pub uvs: Vec<[f32; 2]>,
     /// The face's tile in the tile atlas.
     pub tiles: Vec<u32>,
@@ -24,10 +25,14 @@ pub struct MeshData {
     pub indices: Vec<u32>,
 }
 
+/// Texture coordinates over a whole face: 0 to 1 on each axis.
+pub(crate) const WHOLE_FACE: [[f32; 2]; 2] = [[0.0, 1.0]; 2];
+
 impl MeshData {
     /// Adds a rectangle facing `direction` in the plane `axis = plane`, spanning
-    /// `u` and `v` across it.
-    pub(crate) fn add_quad(&mut self, direction: Direction, plane: f32, u: [f32; 2], v: [f32; 2], color: Packed, tile: u32) {
+    /// `[u, v]` across it, its texture coordinates running over `texture` (the
+    /// range along u, then along v).
+    pub(crate) fn add_quad(&mut self, direction: Direction, plane: f32, [u, v]: [[f32; 2]; 2], texture: [[f32; 2]; 2], color: Packed, tile: u32) {
         let (u_axis, v_axis) = direction.across();
         let mut corners = [(0, 0), (1, 0), (1, 1), (0, 1)];
         if !direction.positive {
@@ -44,7 +49,7 @@ impl MeshData {
             self.normals.push(direction.normal());
             self.tangents.push(unit(u_axis));
             self.bitangents.push(unit(v_axis));
-            self.uvs.push([corner_u as f32, corner_v as f32]);
+            self.uvs.push([texture[0][corner_u], texture[1][corner_v]]);
             self.tiles.push(tile);
             self.colors.push(rgba);
             self.neighbors.push([-1.0; 4]);

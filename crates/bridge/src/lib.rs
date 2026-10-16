@@ -10,12 +10,13 @@ mod icons;
 mod recipes;
 mod sky;
 mod weather;
+mod world;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{CString, c_char};
 use std::ptr;
 
-use content::Content;
+use content::{Content, Facing};
 use mesher::{DETAIL_TILE_TEXELS, MeshData, Mesher, PADDED_SIDE, RELIEF_VOXELS, TILE_TEXELS};
 
 /// UTF-8 text that is not null-terminated.
@@ -59,7 +60,14 @@ pub struct VtTerrain {
     home_world_type: String,
     /// Palette numbers of blocks that play ambient effects (a torch, leaves).
     ambient_effects: HashSet<u16>,
+    /// Where the light of each block giving light shines from when it faces each way (`Facing::ALL` order), by
+    /// palette number: a wall torch's at its tip.
+    light_spots: HashMap<u16, [[f32; 3]; 6]>,
 }
+
+/// Where a block's light shines from in its model (blocks from its lowest corner): a little above its middle,
+/// where a torch's flame is.
+const LIGHT_POINT: [f32; 3] = [0.5, 0.6, 0.5];
 
 /// # Safety
 /// The arrays must hold `file_count` and `palette_count` valid entries, and
@@ -102,10 +110,16 @@ fn terrain(content: &Content, palette: &[VtPaletteEntry]) -> VtTerrain {
         .filter(|(_, variant)| content.block_of(variant).is_some_and(|block| !block.effects.ambient.is_empty()))
         .map(|&(number, _)| number)
         .collect();
+    let light_spots = entries
+        .iter()
+        .filter_map(|(number, variant)| content.block_of(variant).filter(|block| block.light.is_some()).map(|block| (*number, block)))
+        .map(|(number, block)| (number, Facing::ALL.map(|facing| facing.place(LIGHT_POINT, block.shift(facing)))))
+        .collect();
     VtTerrain {
         mesher: Mesher::new(content, entries),
         home_world_type: content.home_world_type().id.as_str().to_string(),
         ambient_effects,
+        light_spots,
     }
 }
 
@@ -193,6 +207,15 @@ pub unsafe extern "C" fn vt_terrain_is_liquid(terrain: *const VtTerrain, number:
     unsafe { (*terrain).mesher.is_liquid(number) }
 }
 
+/// Whether a palette number is a see-through terrain block (leaves), drawn cut out: light from the sky passes it.
+///
+/// # Safety
+/// `terrain` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_terrain_is_see_through(terrain: *const VtTerrain, number: u16) -> bool {
+    unsafe { (*terrain).mesher.is_see_through(number) }
+}
+
 /// A plant's voxel mesh (grass, flowers, a torch), centered on its block's bottom face,
 /// in blocks; empty for any other block. A block with light marks its glowing voxels
 /// with vertex alpha 255 (0 for the rest). Free it with `vt_mesh_free`.
@@ -202,6 +225,59 @@ pub unsafe extern "C" fn vt_terrain_is_liquid(terrain: *const VtTerrain, number:
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vt_terrain_plant_mesh(terrain: *const VtTerrain, number: u16) -> VtMesh {
     to_vt_mesh(unsafe { (*terrain).mesher.plant_mesh(number) }.unwrap_or_default())
+}
+
+/// A plant's voxel mesh on a wall (a wall torch), placed like `vt_terrain_plant_mesh`
+/// and drawn hanging on a south wall facing north; empty for blocks without one
+/// (on a wall they show their own mesh turned). Free it with `vt_mesh_free`.
+///
+/// # Safety
+/// `terrain` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_terrain_wall_mesh(terrain: *const VtTerrain, number: u16) -> VtMesh {
+    to_vt_mesh(unsafe { (*terrain).mesher.wall_mesh(number) }.unwrap_or_default())
+}
+
+/// Whether a ray from `origin` (blocks from the block's lowest corner: x,
+/// height, z) along `direction` hits the block of palette number `number`
+/// facing `facing` (`Facing::number`): anywhere in its cube for a full block,
+/// only on one of its voxels for a plant (a torch's stick, not the air beside
+/// it). A plant facing up is drawn turned `turns` quarter turns from north (a
+/// meadow's random turn); one facing a side is turned to it.
+///
+/// # Safety
+/// `terrain` must be live; `origin` and `direction` must hold 3 floats each.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_terrain_aim_hits(
+    terrain: *const VtTerrain,
+    number: u16,
+    facing: u8,
+    turns: u8,
+    origin: *const f32,
+    direction: *const f32,
+) -> bool {
+    let [origin, direction] = [origin, direction].map(|vector| unsafe { *vector.cast::<[f32; 3]>() });
+    let facing = Facing::from_number(facing).unwrap_or(Facing::Up);
+    unsafe { (*terrain).mesher.aim_hits(number, facing, turns, origin, direction) }
+}
+
+/// A box in a block: its lowest and highest corners, in blocks from the block's lowest corner (x, height, z).
+#[repr(C)]
+pub struct VtBox {
+    low: [f32; 3],
+    high: [f32; 3],
+}
+
+/// The box around what can be aimed at in a block (as `vt_terrain_aim_hits`
+/// takes it): the whole cube for a full block, the box its voxels fill for a plant.
+///
+/// # Safety
+/// `terrain` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_terrain_aim_box(terrain: *const VtTerrain, number: u16, facing: u8, turns: u8) -> VtBox {
+    let facing = Facing::from_number(facing).unwrap_or(Facing::Up);
+    let (low, high) = unsafe { (*terrain).mesher.aim_box(number, facing, turns) };
+    VtBox { low, high }
 }
 
 /// Whether blocks of this palette number play ambient effects (a torch's
@@ -215,12 +291,15 @@ pub unsafe extern "C" fn vt_terrain_has_ambient_effects(terrain: *const VtTerrai
 }
 
 /// The light a block gives off: its level (how many blocks it reaches, 0 for
-/// none), its color, and how much it flickers (0 steady to 1).
+/// none), its color, how much it flickers (0 steady to 1), and where it shines
+/// from when the block faces each way (`Facing::ALL` order; blocks from its
+/// lowest corner: x, height, z), a wall torch's at its tip.
 #[repr(C)]
 pub struct VtLight {
     level: u8,
     color: [u8; 3],
     flicker: f32,
+    spots: [[f32; 3]; 6],
 }
 
 /// The light a palette number gives off, such as a torch's; level 0 for none.
@@ -229,12 +308,32 @@ pub struct VtLight {
 /// `terrain` must be live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vt_terrain_light(terrain: *const VtTerrain, number: u16) -> VtLight {
-    let light = unsafe { (*terrain).mesher.light(number) };
-    light.map_or(VtLight { level: 0, color: [0; 3], flicker: 0.0 }, |light| VtLight {
+    let terrain = unsafe { &*terrain };
+    let spots = terrain.light_spots.get(&number).copied().unwrap_or_default();
+    terrain.mesher.light(number).map_or(VtLight { level: 0, color: [0; 3], flicker: 0.0, spots }, |light| VtLight {
         level: light.level,
         color: light.color,
         flicker: light.flicker,
+        spots,
     })
+}
+
+/// The average color seen looking down on a block (sRGB), which maps draw it in;
+/// `found` is false for air.
+#[repr(C)]
+pub struct VtTopColor {
+    found: bool,
+    color: [u8; 3],
+}
+
+/// The top color of a palette number.
+///
+/// # Safety
+/// `terrain` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_terrain_top_color(terrain: *const VtTerrain, number: u16) -> VtTopColor {
+    let color = unsafe { (*terrain).mesher.top_color(number) };
+    VtTopColor { found: color.is_some(), color: color.unwrap_or([0; 3]) }
 }
 
 pub(crate) fn to_vt_mesh(mesh: MeshData) -> VtMesh {
@@ -308,7 +407,8 @@ pub unsafe extern "C" fn vt_terrain_details_atlas(terrain: *const VtTerrain) -> 
 }
 
 /// RGBA8 pixels of the details atlas: each face's raised details pattern,
-/// color in RGB and height in alpha (31 per voxel, 0 for none).
+/// color in RGB and, in alpha, height * 28 (0 to 8 voxels, 0 for none) plus
+/// how brightly the color glows (0 to 27).
 ///
 /// # Safety
 /// `terrain` must be live. The pixels live as long as the terrain.

@@ -4,6 +4,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "BSATN/UESpacetimeDB.h"
+#include "ModuleBindings/Types/CellFacingType.g.h"
 #include "SectionType.g.generated.h"
 
 USTRUCT(BlueprintType)
@@ -32,9 +33,12 @@ struct VOXELTECH_API FSectionType
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpacetimeDB")
     bool Edited = false;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpacetimeDB")
+    TArray<FCellFacingType> Facings;
+
     FORCEINLINE bool operator==(const FSectionType& Other) const
     {
-        return Id == Other.Id && WorldId == Other.WorldId && ChunkX == Other.ChunkX && ChunkZ == Other.ChunkZ && Level == Other.Level && Blocks == Other.Blocks && Edited == Other.Edited;
+        return Id == Other.Id && WorldId == Other.WorldId && ChunkX == Other.ChunkX && ChunkZ == Other.ChunkZ && Level == Other.Level && Blocks == Other.Blocks && Edited == Other.Edited && Facings == Other.Facings;
     }
 
     FORCEINLINE bool operator!=(const FSectionType& Other) const
@@ -58,6 +62,7 @@ FORCEINLINE uint32 GetTypeHash(const FSectionType& SectionType)
     Hash = HashCombine(Hash, GetTypeHash(SectionType.Level));
     Hash = HashCombine(Hash, GetTypeHash(SectionType.Blocks));
     Hash = HashCombine(Hash, GetTypeHash(SectionType.Edited));
+    Hash = HashCombine(Hash, GetTypeHash(SectionType.Facings));
     return Hash;
 }
 
@@ -65,5 +70,5 @@ namespace UE::SpacetimeDB
 {
     UE_SPACETIMEDB_ENABLE_TARRAY(FSectionType);
 
-    UE_SPACETIMEDB_STRUCT(FSectionType, Id, WorldId, ChunkX, ChunkZ, Level, Blocks, Edited);
+    UE_SPACETIMEDB_STRUCT(FSectionType, Id, WorldId, ChunkX, ChunkZ, Level, Blocks, Edited, Facings);
 }

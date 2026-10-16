@@ -47,13 +47,13 @@ struct FVoxelHorizonMeshes
 	int64 Bytes() const { return Solid.Bytes() + Water.Bytes() + Surface.Bytes(); }
 };
 
-struct FVoxelHorizonColumn
+/** One edited section's vertical line of blocks at a sampled block column, bottom to top. */
+struct FVoxelHorizonStrip
 {
+	static constexpr int32 Height = 15;
 	FIntPoint Block;
-	int32 SolidHeight = 0;
-	int32 LiquidHeight = 0;
-	uint16 Solid = 0;
-	uint16 Liquid = 0;
+	int32 Level = 0;
+	uint16 Blocks[Height] = {};
 };
 
 /** Immutable world generator. Construct and mesh on workers; never holds Unreal objects. */
@@ -64,7 +64,7 @@ public:
 		const TArray<FDefinitionFileType>& Files, const TArray<FBlockPaletteType>& Palette,
 		const FVoxelTerrainCore& Surface, uint64 Seed, FString& Error);
 	~FVoxelHorizonCore();
-	FVoxelHorizonMeshes Mesh(const FIntVector& Tile, const TArray<FVoxelHorizonColumn>& Columns, const TArray<float>& ParentHeights = {}) const;
+	FVoxelHorizonMeshes Mesh(const FIntVector& Tile, const TArray<FVoxelHorizonStrip>& Strips, const TArray<float>& ParentHeights = {}) const;
 	FString CacheStats() const;
 	int32 HalfSize() const { return WorldHalfSize; }
 	int32 Height() const { return WorldHeight; }

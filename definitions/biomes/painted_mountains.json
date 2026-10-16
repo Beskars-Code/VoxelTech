@@ -1,0 +1,76 @@
+{
+  "id": "voxeltech:painted_mountains",
+  "name": "Painted Mountains",
+  "place": "land",
+  "temperature": 0.78,
+  "humidity": 0.3,
+  "variety": 0.5,
+  "landform": "voxeltech:painted_mesas",
+  "surface": "voxeltech:red_sand",
+  "surface_patches": [
+    {
+      "block": "voxeltech:terracotta/white",
+      "amount": 0.2,
+      "size": 9
+    }
+  ],
+  "soil": "voxeltech:terracotta/orange",
+  "soil_depth": [
+    2,
+    4
+  ],
+  "strata": {
+    "bands": [
+      "voxeltech:terracotta/red",
+      "voxeltech:terracotta/white",
+      "voxeltech:terracotta/orange",
+      "voxeltech:terracotta/yellow",
+      "voxeltech:terracotta/brown",
+      "voxeltech:terracotta/light_grey",
+      "voxeltech:terracotta/red",
+      "voxeltech:terracotta/yellow"
+    ],
+    "band_height": 2,
+    "depth": 80
+  },
+  "features": [
+    {
+      "spacing": 31,
+      "chance": 0.15,
+      "kinds": [
+        "voxeltech:dead_tree",
+        "voxeltech:red_rock"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:dead_bush"
+      ],
+      "chance": 0.02
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/dry"
+      ],
+      "chance": 0.06,
+      "clumps": 0.7
+    },
+    {
+      "plant": [
+        "voxeltech:cactus"
+      ],
+      "chance": 0.003,
+      "height": [
+        1,
+        2
+      ]
+    }
+  ],
+  "map_color": "#d9805a",
+  "weather": {
+    "wind": 1.2,
+    "precipitation": 0.3
+  }
+}

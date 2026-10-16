@@ -1,0 +1,20 @@
+{
+  "id": "voxeltech:snowblossom_tree",
+  "name": "Snowblossom Tree",
+  "weight": 4,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/cherry",
+      "leaves": "voxeltech:leaves/snowblossom",
+      "trunk_height": [
+        5,
+        7
+      ],
+      "crown": "round",
+      "crown_radius": [
+        3,
+        4
+      ]
+    }
+  }
+}

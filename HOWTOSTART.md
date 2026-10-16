@@ -2,6 +2,16 @@
 
 Every session needs two things running: the **SpacetimeDB server** (the game's database) and the **Unreal Editor**. Start the server first.
 
+## Quick start: one command
+
+Once the first-time steps below are done, this starts everything and opens the game in a window:
+
+```powershell
+powershell -File Z:\Dev\VoxelTech\Tools\play.ps1
+```
+
+It starts the server and `worldgen --follow` in minimized windows when they are not already running, and starts worldgen again if it stops. Add `-Editor` to open the Unreal Editor instead (then click **Play**). The sections below do the same steps by hand.
+
 ## 1. Start the SpacetimeDB server
 
 Open PowerShell and run:

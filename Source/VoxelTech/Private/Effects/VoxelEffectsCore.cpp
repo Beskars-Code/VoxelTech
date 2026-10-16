@@ -38,7 +38,8 @@ void FVoxelEffectsCore::SetColumn(const FIntPoint& Chunk, const TArray<FVoxelEff
 	VtSpots.Reserve(Spots.Num());
 	for (const FVoxelEffectSpot& Spot : Spots)
 	{
-		VtSpots.Add(VtEffectSpot{Spot.Block.X, Spot.Block.Y, Spot.Block.Z, Spot.Number, static_cast<uint8_t>(Spot.bAirBelow)});
+		VtSpots.Add(VtEffectSpot{Spot.Block.X, Spot.Block.Y, Spot.Block.Z, Spot.Number, static_cast<uint8_t>(Spot.bAirBelow),
+			static_cast<uint8_t>(Spot.Facing)});
 	}
 	vt_effects_set_column(Effects, Chunk.X, Chunk.Y, VtSpots.GetData(), VtSpots.Num());
 }
@@ -56,16 +57,16 @@ bool FVoxelEffectsCore::Play(const FString& Effect, const FVector& Block, uint16
 	return vt_effects_play(Effects, Strings.Add(Effect), Block.X, Block.Y, Block.Z, ColorsOf);
 }
 
-TArray<FVoxelSectionMesh> FVoxelEffectsCore::ShapeMeshes() const
+TArray<FVoxelEffectShape> FVoxelEffectsCore::Shapes() const
 {
-	TArray<FVoxelSectionMesh> Meshes;
+	TArray<FVoxelEffectShape> Shapes;
 	for (size_t Shape = 0; Shape < vt_effects_shape_count(Effects); ++Shape)
 	{
 		const VtMesh Raw = vt_effects_shape_mesh(Effects, Shape);
-		Meshes.Add(FVoxelTerrainCore::ToUnrealMesh(Raw));
+		Shapes.Add({FVoxelTerrainCore::ToUnrealMesh(Raw), vt_effects_shape_see_through(Effects, Shape)});
 		vt_mesh_free(Raw);
 	}
-	return Meshes;
+	return Shapes;
 }
 
 void FVoxelEffectsCore::Step(const FVoxelEffectsFrame& Frame, TFunctionRef<double(const FVector&)> FloorBelow, float* Texels, int32 PerShape,

@@ -1,0 +1,28 @@
+{
+  "id": "voxeltech:fjords",
+  "name": "Fjords",
+  "region": {
+    "size": 4000,
+    "amount": 0.45,
+    "place": "coast"
+  },
+  "climate": {
+    "temperature": [
+      0,
+      0.32
+    ],
+    "humidity": [
+      0,
+      1
+    ]
+  },
+  "map_color": "#5b7d95",
+  "shape": {
+    "fjords": {
+      "lift": 60,
+      "depth": 40,
+      "width": 70,
+      "spacing": 420
+    }
+  }
+}

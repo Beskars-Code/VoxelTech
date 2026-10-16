@@ -12,10 +12,6 @@ use picture::{Figure, Voxels};
 
 use crate::{VtDefinitionFile, VtMesh, VtPaletteEntry, VtText, parse_files, slice, text, to_vt_mesh};
 
-/// A creature's icon view: from the front, a little above and to its right.
-const ICON_VIEW: [f32; 3] = [-1.0, -0.45, -0.7];
-/// A block's icon view: from above, showing its top, south and east faces.
-const BLOCK_ICON_VIEW: [f32; 3] = [-1.0, -0.8, -1.0];
 /// Straight at a creature's front (it faces +x): a player's head beside their chat lines.
 const FRONT_VIEW: [f32; 3] = [-1.0, 0.0, 0.0];
 /// How much the inventory's picture of the player looks down on them.
@@ -401,31 +397,30 @@ pub unsafe extern "C" fn vt_item(gameplay: *const VtGameplay, id: VtText, out: *
     true
 }
 
-/// Draws an item's icon into `out_rgba` (`size` by `size` RGBA8, rows top to
-/// bottom, transparent where empty). A worn item shows its wearable on its
-/// own. Returns false when the item has nothing to draw yet.
+/// How many frames item `id`'s icon loops through: 0 when it has nothing to draw, 1 when it
+/// is still, `animated_frames` (the game's choice) when its block animates it (a torch's flame flickers).
+///
+/// # Safety
+/// `gameplay` must be live and `id` must point at live UTF-8 bytes of its length.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_item_icon_frames(gameplay: *const VtGameplay, id: VtText, animated_frames: u32) -> u32 {
+    picture::item_icon_frames(&unsafe { &*gameplay }.content, &unsafe { text(&id) }, animated_frames)
+}
+
+/// Draws frame `frame` of `frames` of an item's icon into `out_rgba` (`size` by
+/// `size` RGBA8, rows top to bottom, transparent around it). A worn item shows
+/// its wearable on its own. Returns false when the item has nothing to draw yet.
 ///
 /// # Safety
 /// `gameplay` must be live and `out_rgba` hold `size * size * 4` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn vt_item_icon(gameplay: *const VtGameplay, id: VtText, size: u32, out_rgba: *mut u8) -> bool {
-    let gameplay = unsafe { &*gameplay };
-    let id = unsafe { text(&id) };
-    let pixels = size as usize;
-    let image = if let Some(wearable) = gameplay.content.worn_wearable(&id) {
-        let entity = gameplay.content.entity(wearable.entity.as_str()).expect("checked at load");
-        let look: Look = [(wearable.slot.clone(), wearable.id.clone())].into();
-        let figure = Figure::new(&gameplay.content, entity, &look);
-        let [x, y, z] = figure.size().map(|side| side as f32);
-        picture::render(&figure, ICON_VIEW, 0.5 * (x * x + y * y + z * z).sqrt(), pixels)
-    } else if let Some(variant) = gameplay.content.item(&id).and_then(|item| item.places.as_ref()).and_then(|id| gameplay.content.variant(id.as_str())) {
-        let model = variant.model.bake();
-        let side = VOXELS_PER_SIDE as f32;
-        picture::render(&model, BLOCK_ICON_VIEW, 0.5 * side * 3f32.sqrt(), pixels)
-    } else {
+pub unsafe extern "C" fn vt_item_icon(gameplay: *const VtGameplay, id: VtText, size: u32, frame: u32, frames: u32, out_rgba: *mut u8) -> bool {
+    let content = &unsafe { &*gameplay }.content;
+    let Some(icon) = picture::item_icon(content, &unsafe { text(&id) }, size as usize, frame, frames) else {
         return false;
     };
-    unsafe { write_rgba(image, size, out_rgba) };
+    let out = unsafe { std::slice::from_raw_parts_mut(out_rgba, icon.len() * 4) };
+    out.copy_from_slice(icon.as_flattened());
     true
 }
 

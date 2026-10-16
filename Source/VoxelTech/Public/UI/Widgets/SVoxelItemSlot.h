@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UI/Widgets/VoxelItemIconBrush.h"
+#include "UI/Widgets/VoxelIconBrush.h"
 #include "Widgets/SCompoundWidget.h"
 
 class UVoxelItemsSubsystem;
@@ -69,5 +69,5 @@ private:
 	/** A dragged stack is over this slot, which highlights as where it would land. */
 	bool bDragOver = false;
 
-	mutable FVoxelItemIconBrush Icon;
+	mutable FVoxelIconBrush Icon;
 };

@@ -37,6 +37,8 @@ public:
 	const FVoxelWeatherSample* GetLocal() const { return Local.GetPtrOrNull(); }
 	/** The weather type at the camera, such as "voxeltech:clear"; empty until the weather starts. */
 	FString GetLocalWeatherType() const;
+	/** The name of the weather type at the camera, such as "Clear"; empty until the weather starts. */
+	FString GetLocalWeatherName() const;
 	/**
 	 * The climate's temperature at the camera, from 0 (coldest) to 1 (hottest), colder higher up; the same value weather
 	 * conditions use (snow falls below about 0.3). Unset until the weather starts.
@@ -44,6 +46,12 @@ public:
 	TOptional<float> GetLocalTemperature() const;
 	/** A temperature from 0 to 1 in degrees Celsius, for screens: 0 is -15, 0.3 (where snow starts) is 0, 1 is 35. */
 	static float ToCelsius(float Temperature) { return Temperature * 50.f - 15.f; }
+	/** The climate's humidity at the camera, from 0 (dry) to 1 (wet); the same value weather conditions use. Unset until the weather starts. */
+	TOptional<float> GetLocalHumidity() const;
+	/** A humidity from 0 to 1 as a percentage, for screens: 0.42 is 42 %. */
+	static float ToPercent(float Humidity) { return Humidity * 100.f; }
+	/** The lasting character (biome, climate, average wind) of the place at a block column (x east, z south); unset until the weather starts. */
+	TOptional<FVoxelWeatherPlace> GetPlace(int32 X, int32 Z) const;
 
 	/** Lights up the sky for this frame, as lightning does; Strength from 0 to 1, and the brightest call in a frame wins. */
 	void Flash(float Strength);

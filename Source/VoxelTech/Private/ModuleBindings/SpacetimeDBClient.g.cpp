@@ -596,7 +596,7 @@ bool URemoteReducers::InvokeMoveStackWithArgs(const FReducerEventContext& Contex
     return true;
 }
 
-void URemoteReducers::PlaceBlock(const int64 X, const int64 Y, const int64 Z, const uint32 HotbarSlot)
+void URemoteReducers::PlaceBlock(const int64 X, const int64 Y, const int64 Z, const EFacingType& Face, const uint32 HotbarSlot)
 {
     if (!Conn)
     {
@@ -604,7 +604,7 @@ void URemoteReducers::PlaceBlock(const int64 X, const int64 Y, const int64 Z, co
         return;
     }
 
-	FPlaceBlockArgs ReducerArgs(X, Y, Z, HotbarSlot);
+	FPlaceBlockArgs ReducerArgs(X, Y, Z, Face, HotbarSlot);
 	const uint32 RequestId = Conn->CallReducerTyped(TEXT("place_block"), ReducerArgs);
 	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::PlaceBlock(ReducerArgs)); }
 }
@@ -623,7 +623,7 @@ bool URemoteReducers::InvokePlaceBlock(const FReducerEventContext& Context, cons
         return false;
     }
 
-    OnPlaceBlock.Broadcast(Context, Args->X, Args->Y, Args->Z, Args->HotbarSlot);
+    OnPlaceBlock.Broadcast(Context, Args->X, Args->Y, Args->Z, Args->Face, Args->HotbarSlot);
     return true;
 }
 
@@ -638,7 +638,7 @@ bool URemoteReducers::InvokePlaceBlockWithArgs(const FReducerEventContext& Conte
         return false;
     }
 
-    OnPlaceBlock.Broadcast(Context, Args.X, Args.Y, Args.Z, Args.HotbarSlot);
+    OnPlaceBlock.Broadcast(Context, Args.X, Args.Y, Args.Z, Args.Face, Args.HotbarSlot);
     return true;
 }
 
@@ -869,6 +869,52 @@ bool URemoteReducers::InvokeSetSpawnWithArgs(const FReducerEventContext& Context
     }
 
     OnSetSpawn.Broadcast(Context, Args.WorldId, Args.X, Args.Z);
+    return true;
+}
+
+void URemoteReducers::SetWorldSeed(const uint32 WorldId, const uint64 Seed)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSetWorldSeedArgs ReducerArgs(WorldId, Seed);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("set_world_seed"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SetWorldSeed(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSetWorldSeed(const FReducerEventContext& Context, const USetWorldSeedReducer* Args)
+{
+    if (!OnSetWorldSeed.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SetWorldSeed"));
+        }
+        return false;
+    }
+
+    OnSetWorldSeed.Broadcast(Context, Args->WorldId, Args->Seed);
+    return true;
+}
+
+bool URemoteReducers::InvokeSetWorldSeedWithArgs(const FReducerEventContext& Context, const FSetWorldSeedArgs& Args)
+{
+    if (!OnSetWorldSeed.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SetWorldSeed"));
+        }
+        return false;
+    }
+
+    OnSetWorldSeed.Broadcast(Context, Args.WorldId, Args.Seed);
     return true;
 }
 
@@ -1191,6 +1237,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FSetSpawnArgs Args = ReducerEvent.Reducer.GetAsSetSpawn();
         Reducers->InvokeSetSpawnWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("set_world_seed"))
+    {
+        FSetWorldSeedArgs Args = ReducerEvent.Reducer.GetAsSetWorldSeed();
+        Reducers->InvokeSetWorldSeedWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("split_stack"))

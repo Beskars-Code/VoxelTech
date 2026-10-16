@@ -1,0 +1,27 @@
+{
+  "id": "voxeltech:red_rock_canyons",
+  "name": "Red Rock Canyons",
+  "region": {
+    "size": 4000,
+    "amount": 0.35
+  },
+  "climate": {
+    "temperature": [
+      0.75,
+      0.88
+    ],
+    "humidity": [
+      0,
+      0.2
+    ]
+  },
+  "map_color": "#b5502c",
+  "shape": {
+    "canyons": {
+      "lift": 45,
+      "depth": 55,
+      "width": 48,
+      "spacing": 300
+    }
+  }
+}

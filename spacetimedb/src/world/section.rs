@@ -3,6 +3,7 @@
 use content::{SECTION_BLOCKS, WorldType};
 use spacetimedb::{ReducerContext, Table};
 
+use super::facing::{CellFacing, Facing};
 use super::{world, world_spawn};
 use crate::block_palette::highest_number;
 use crate::definitions::content;
@@ -11,7 +12,8 @@ use crate::server_owner::require_owner;
 const BLOCKS_PER_SECTION: usize = (SECTION_BLOCKS * SECTION_BLOCKS * SECTION_BLOCKS) as usize;
 
 /// One 15-cube of blocks in a chunk column. `level` 0 is the bottom section.
-/// `blocks` holds palette numbers (0 is air), x fastest, then z, then y.
+/// `blocks` holds palette numbers (0 is air), x fastest, then z, then y, and
+/// `facings` the way each block that does not face up faces (a torch on a wall).
 /// A section with no row is all air. A section players changed is `edited`:
 /// the world generator never replaces or clears it.
 #[spacetimedb::table(
@@ -30,6 +32,7 @@ pub struct Section {
     pub blocks: Vec<u16>,
     #[default(false)]
     pub edited: bool,
+    pub facings: Vec<CellFacing>,
 }
 
 /// Stores a generated section, replacing any older copy unless players
@@ -60,13 +63,13 @@ pub fn submit_section(
     let has_blocks = blocks.iter().any(|&block| block != 0);
     match (existing, has_blocks) {
         (Some(row), true) => {
-            ctx.db.section().id().update(Section { blocks, ..row });
+            ctx.db.section().id().update(Section { blocks, facings: Vec::new(), ..row });
         }
         (Some(row), false) => {
             ctx.db.section().id().delete(row.id);
         }
         (None, true) => {
-            ctx.db.section().insert(Section { id: 0, world_id, chunk_x, chunk_z, level, blocks, edited: false });
+            ctx.db.section().insert(Section { id: 0, world_id, chunk_x, chunk_z, level, blocks, edited: false, facings: Vec::new() });
         }
         (None, false) => {}
     }
@@ -97,25 +100,52 @@ pub(super) fn block_at(ctx: &ReducerContext, world_id: u32, [x, y, z]: [i64; 3])
     ctx.db.section().by_position().filter((world_id, key.0, key.1, key.2)).next().map_or(0, |row| row.blocks[index])
 }
 
+/// The way a block faces: up unless it was placed facing another way.
+pub(super) fn facing_at(ctx: &ReducerContext, world_id: u32, [x, y, z]: [i64; 3]) -> content::Facing {
+    if u8::try_from(y.div_euclid(i64::from(SECTION_BLOCKS))).is_err() { return content::Facing::Up; }
+    let (key, index) = locate([x, y, z]);
+    let row = ctx.db.section().by_position().filter((world_id, key.0, key.1, key.2)).next();
+    let entry = row.and_then(|row| row.facings.into_iter().find(|entry| usize::from(entry.cell) == index));
+    entry.map_or(content::Facing::Up, |entry| entry.facing.into())
+}
+
+/// Whether any land of a world is stored.
+pub(super) fn has_land(ctx: &ReducerContext, world_id: u32) -> bool {
+    ctx.db.section().by_position().filter(world_id).next().is_some()
+}
+
 /// Whether world generation has stored the chunk column a block is in (its bottom section exists).
 pub(super) fn is_generated(ctx: &ReducerContext, world_id: u32, [x, y, z]: [i64; 3]) -> bool {
     let ((chunk_x, chunk_z, _), _) = locate([x, y, z]);
     ctx.db.section().by_position().filter((world_id, chunk_x, chunk_z, 0u8)).next().is_some()
 }
 
-/// Changes one block and marks its section edited. The position must be inside the world.
-pub(super) fn set_block(ctx: &ReducerContext, world_id: u32, [x, y, z]: [i64; 3], number: u16) {
+/// Changes one block, facing `facing` (air faces nowhere, so it keeps no facing), and marks its section edited.
+/// The position must be inside the world.
+pub(super) fn set_block(ctx: &ReducerContext, world_id: u32, [x, y, z]: [i64; 3], number: u16, facing: content::Facing) {
     let ((chunk_x, chunk_z, level), index) = locate([x, y, z]);
+    let facing = if number == 0 { content::Facing::Up } else { facing };
     match ctx.db.section().by_position().filter((world_id, chunk_x, chunk_z, level)).next() {
         Some(mut row) => {
             row.blocks[index] = number;
+            set_facing(&mut row.facings, index, facing);
             ctx.db.section().id().update(Section { edited: true, ..row });
         }
         None => {
             let mut blocks = vec![0; BLOCKS_PER_SECTION];
             blocks[index] = number;
-            ctx.db.section().insert(Section { id: 0, world_id, chunk_x, chunk_z, level, blocks, edited: true });
+            let mut facings = Vec::new();
+            set_facing(&mut facings, index, facing);
+            ctx.db.section().insert(Section { id: 0, world_id, chunk_x, chunk_z, level, blocks, edited: true, facings });
         }
+    }
+}
+
+/// Records the way the block at `index` faces; a block facing up needs no entry.
+fn set_facing(facings: &mut Vec<CellFacing>, index: usize, facing: content::Facing) {
+    facings.retain(|entry| usize::from(entry.cell) != index);
+    if facing != content::Facing::Up {
+        facings.push(CellFacing { cell: index as u16, facing: Facing::from(facing) });
     }
 }
 

@@ -27,14 +27,21 @@ fn my_stat(ctx: &ViewContext) -> Vec<PlayerStat> {
     ctx.db.player_stat().owner().filter(ctx.sender()).collect()
 }
 
-/// Gives a player a full row for each stat they lack: a new player, or a stat
-/// added since. A row whose stat was removed stays, ignored. Safe to call on
-/// every connect.
+/// Gives a player a full row for each stat they lack (a new player, or a stat
+/// added since), and lowers a row above its stat's `max` to it (a `max`
+/// lowered since). A row whose stat was removed stays, ignored. Safe to call
+/// on every connect.
 pub fn give_stats(ctx: &ReducerContext, player: Identity) {
     let rows: Vec<PlayerStat> = ctx.db.player_stat().owner().filter(player).collect();
     for stat in &content().player_entity().stats {
-        if !rows.iter().any(|row| row.stat == stat.id) {
-            ctx.db.player_stat().insert(PlayerStat { id: 0, owner: player, stat: stat.id.clone(), value: stat.max });
+        match rows.iter().find(|row| row.stat == stat.id) {
+            None => {
+                ctx.db.player_stat().insert(PlayerStat { id: 0, owner: player, stat: stat.id.clone(), value: stat.max });
+            }
+            Some(row) if row.value > stat.max => {
+                ctx.db.player_stat().id().update(PlayerStat { id: row.id, owner: player, stat: stat.id.clone(), value: stat.max });
+            }
+            Some(_) => {}
         }
     }
 }

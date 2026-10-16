@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:redwood_planks",
+  "station": "hand",
+  "ingredients": [{ "item": "voxeltech:log/redwood", "count": 1 }],
+  "result": { "item": "voxeltech:planks/redwood", "count": 4 },
+  "seconds": 1
+}

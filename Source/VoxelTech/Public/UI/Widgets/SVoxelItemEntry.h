@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UI/Widgets/VoxelItemIconBrush.h"
+#include "UI/Widgets/VoxelIconBrush.h"
 #include "Widgets/SCompoundWidget.h"
 
 class UVoxelItemsSubsystem;
@@ -10,8 +10,9 @@ DECLARE_DELEGATE_OneParam(FOnVoxelItemPicked, const FString& /* Item */);
 
 /**
  * An item that is not in a container: an entry of the item list, a bookmark, a recipe's ingredient or
- * result, or what the crafting grid makes. Looks like a slot (icon, count, hover, the item's tooltip) and
- * runs OnClicked on a left click. An entry with no item is an empty slot that does nothing.
+ * result, what the crafting grid makes, or a queued craft. Looks like a slot (icon, count, hover, the item's
+ * tooltip unless given another with .ToolTip()) and runs OnClicked on a left click. An entry with no item is
+ * an empty slot that does nothing.
  */
 class VOXELTECH_API SVoxelItemEntry : public SCompoundWidget
 {
@@ -44,7 +45,7 @@ public:
 private:
 	TWeakObjectPtr<UVoxelItemsSubsystem> Items;
 	TAttribute<FString> Item;
-	FVoxelItemIconBrush Icon;
+	FVoxelIconBrush Icon;
 	FOnVoxelItemPicked OnClicked;
 	FOnVoxelItemPicked OnHovered;
 	FSimpleDelegate OnUnhovered;

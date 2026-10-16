@@ -8,7 +8,7 @@ class FVoxelHorizonCache
 {
 public:
 	FVoxelHorizonCache(const TArray<FDefinitionFileType>& Files, const TArray<FBlockPaletteType>& Palette, uint64 Seed);
-	FString Key(const FIntVector& Tile, const TArray<FVoxelHorizonColumn>& Columns, const TArray<float>& ParentHeights) const;
+	FString Key(const FIntVector& Tile, const TArray<FVoxelHorizonStrip>& Strips, const TArray<float>& ParentHeights) const;
 	bool Load(const FString& Key, FVoxelHorizonMeshes& Meshes);
 	void Store(const FString& Key, const FVoxelHorizonMeshes& Meshes);
 	FString Stats() const;

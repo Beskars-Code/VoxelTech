@@ -1,0 +1,33 @@
+{
+  "id": "voxeltech:hoodoo_valley",
+  "name": "Hoodoo Valley",
+  "region": {
+    "size": 1800,
+    "amount": 0.3
+  },
+  "climate": {
+    "temperature": [
+      0.55,
+      0.72
+    ],
+    "humidity": [
+      0.05,
+      0.22
+    ]
+  },
+  "map_color": "#e08a6c",
+  "shape": {
+    "spires": {
+      "spacing": 12,
+      "chance": 0.6,
+      "radius": [
+        2,
+        4
+      ],
+      "height": [
+        12,
+        30
+      ]
+    }
+  }
+}

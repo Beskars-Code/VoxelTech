@@ -1,0 +1,51 @@
+{
+  "id": "voxeltech:basalt_coast",
+  "name": "Basalt Coast",
+  "place": "land",
+  "temperature": 0.8,
+  "humidity": 0.6,
+  "landform": "voxeltech:basalt_coast",
+  "surface": "voxeltech:grass_block",
+  "surface_patches": [
+    {
+      "block": "voxeltech:basalt",
+      "amount": 0.2,
+      "size": 7
+    }
+  ],
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    1,
+    2
+  ],
+  "strata": {
+    "bands": [
+      "voxeltech:basalt"
+    ],
+    "band_height": 1,
+    "depth": 80
+  },
+  "features": [
+    {
+      "spacing": 31,
+      "chance": 0.25,
+      "kinds": [
+        "voxeltech:basalt_boulder"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:grass_tuft/lush"
+      ],
+      "chance": 0.25,
+      "clumps": 0.5
+    }
+  ],
+  "map_color": "#45504f",
+  "weather": {
+    "wind": 1.6,
+    "precipitation": 1.1
+  }
+}

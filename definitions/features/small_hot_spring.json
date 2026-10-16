@@ -1,0 +1,23 @@
+{
+  "id": "voxeltech:small_hot_spring",
+  "name": "Small Hot Spring",
+  "weight": 3,
+  "shape": {
+    "pool": {
+      "water": "voxeltech:water",
+      "rim": [
+        "voxeltech:terracotta/yellow",
+        "voxeltech:calcite"
+      ],
+      "center": "voxeltech:thermal_vent",
+      "radius": [
+        1,
+        3
+      ],
+      "depth": [
+        1,
+        2
+      ]
+    }
+  }
+}

@@ -5,6 +5,7 @@
   "plant": true,
   "light": { "level": 14, "color": "#ffb565", "glow": ["flame_core", "flame", "flame_edge", "ember"], "flicker": 0.18 },
   "effects": { "ambient": ["voxeltech:torch_fire"] },
+  "icon": { "animation": "flicker" },
   "model": {
     "colors": {
       "wood_dark": "#5a3d22",
@@ -25,5 +26,26 @@
       {"box": {"from": [15, 19, 14], "to": [15, 21, 15], "color": "flame"}},
       {"box": {"from": [15, 21, 15], "to": [15, 23, 15], "color": "flame_core"}}
     ]
+  },
+  "placement": {
+    "hangs_on": ["top", "side"],
+    "wall": {
+      "shift": [0, 6, 8],
+      "steps": [
+        {"box": {"from": [14, 6, 28], "to": [16, 8, 30], "color": "wood"}},
+        {"box": {"from": [14, 9, 27], "to": [16, 10, 29], "color": "wood"}},
+        {"box": {"from": [14, 11, 26], "to": [16, 13, 28], "color": "wood"}},
+        {"box": {"from": [14, 14, 25], "to": [16, 15, 27], "color": "wood"}},
+        {"box": {"from": [14, 16, 24], "to": [16, 18, 26], "color": "wood"}},
+        {"box": {"from": [14, 19, 23], "to": [16, 20, 25], "color": "wood"}},
+        {"noise": {"colors": ["wood_dark", "wood", "wood_light"], "scale": 2, "seed": 901, "only": ["wood"]}},
+        {"box": {"from": [14, 21, 22], "to": [16, 21, 24], "color": "ember"}},
+        {"box": {"from": [13, 22, 22], "to": [17, 24, 24], "color": "flame_edge"}},
+        {"box": {"from": [14, 22, 21], "to": [16, 24, 25], "color": "flame_edge"}},
+        {"box": {"from": [14, 23, 22], "to": [16, 26, 24], "color": "flame"}},
+        {"box": {"from": [15, 25, 22], "to": [15, 27, 23], "color": "flame"}},
+        {"box": {"from": [15, 27, 23], "to": [15, 29, 23], "color": "flame_core"}}
+      ]
+    }
   }
 }

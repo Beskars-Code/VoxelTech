@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:fallen_cherry_log",
+  "name": "Fallen Cherry Log",
+  "weight": 1,
+  "shape": {
+    "fallen_log": {
+      "log": "voxeltech:log/cherry",
+      "length": [
+        3,
+        6
+      ]
+    }
+  }
+}

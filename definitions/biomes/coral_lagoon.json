@@ -1,0 +1,19 @@
+{
+  "id": "voxeltech:coral_lagoon",
+  "name": "Coral Lagoon",
+  "place": "ocean",
+  "temperature": 0.9,
+  "humidity": 0.7,
+  "landform": "voxeltech:atolls",
+  "surface": "voxeltech:white_sand",
+  "soil": "voxeltech:white_sand",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "map_color": "#6fe0dc",
+  "weather": {
+    "wind": 1.0,
+    "precipitation": 1.1
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "voxeltech:cherry_tree",
+  "name": "Cherry Tree",
+  "weight": 4,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/cherry",
+      "leaves": "voxeltech:leaves/cherry",
+      "trunk_height": [
+        5,
+        8
+      ],
+      "crown": "blob",
+      "crown_radius": [
+        3,
+        5
+      ]
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "id": "voxeltech:thermal_vent_steam",
+  "name": "Thermal Vent Steam",
+  "emitters": [
+    {
+      "per_second": 1.6,
+      "from": [13, 30, 13],
+      "to": [17, 30, 17],
+      "lifetime": [3.5, 5.5],
+      "velocity": { "min": [-0.08, 0.5, -0.08], "max": [0.08, 0.9, 0.08] },
+      "gravity": -0.15,
+      "drag": 0.45,
+      "wind": 0.7,
+      "flutter": 0.12,
+      "spin": 25,
+      "size": [1.2, 3.2],
+      "colors": ["#f6f8fa", "#e8edf1"],
+      "fade_to": "#dfe4e8",
+      "opacity": 0.3,
+      "fade": 2.5,
+      "shapes": [
+        {
+          "size": [3, 3, 3],
+          "colors": { "steam": "#ffffff", "steam_shade": "#e4e4e4" },
+          "steps": [
+            { "box": { "from": [0, 0, 0], "to": [2, 2, 2], "color": "steam" } },
+            { "box": { "from": [0, 0, 0], "to": [0, 0, 0], "color": "empty" } },
+            { "box": { "from": [2, 0, 2], "to": [2, 0, 2], "color": "empty" } },
+            { "box": { "from": [2, 2, 0], "to": [2, 2, 0], "color": "empty" } },
+            { "box": { "from": [0, 2, 2], "to": [0, 2, 2], "color": "empty" } },
+            { "noise": { "colors": ["steam", "steam_shade"], "scale": 1, "seed": 5181 } }
+          ]
+        },
+        {
+          "size": [5, 4, 5],
+          "colors": { "steam": "#ffffff", "steam_shade": "#e4e4e4" },
+          "steps": [
+            { "box": { "from": [1, 0, 1], "to": [3, 3, 3], "color": "steam" } },
+            { "box": { "from": [0, 1, 1], "to": [4, 2, 3], "color": "steam" } },
+            { "box": { "from": [1, 1, 0], "to": [3, 2, 4], "color": "steam" } },
+            { "noise": { "colors": ["steam", "steam_shade"], "scale": 1, "seed": 5182 } }
+          ]
+        }
+      ]
+    }
+  ]
+}

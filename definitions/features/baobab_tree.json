@@ -1,0 +1,21 @@
+{
+  "id": "voxeltech:baobab_tree",
+  "name": "Baobab",
+  "weight": 2,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/baobab",
+      "leaves": "voxeltech:leaves/baobab",
+      "trunk_height": [
+        8,
+        12
+      ],
+      "trunk_width": 3,
+      "crown": "blob",
+      "crown_radius": [
+        4,
+        5
+      ]
+    }
+  }
+}

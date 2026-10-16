@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:moonlit_bush",
+  "name": "Moonlit Bush",
+  "weight": 2,
+  "shape": {
+    "bush": {
+      "leaves": "voxeltech:leaves/moonlit",
+      "radius": [
+        1,
+        2
+      ]
+    }
+  }
+}

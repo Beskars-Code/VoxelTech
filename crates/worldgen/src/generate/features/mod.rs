@@ -1,5 +1,5 @@
-//! Features on the ground: trees, boulders, spires, fallen logs, bushes, and
-//! the rocks that show an ore vein below. Each biome layer is a grid of square
+//! Features on the ground: trees, boulders, spires, fallen logs, bushes,
+//! pools, and the rocks that show an ore vein below. Each biome layer is a grid of square
 //! cells with at most one feature per cell, and every layer with the same
 //! spacing shares one grid across biomes. A feature is decided from its cell's
 //! seed and the ground at its spot, so any chunk can draw the features that
@@ -8,29 +8,65 @@
 //! A new kind of feature is one `Shape` variant in `content`, one `FeatureKind`
 //! and one `Drawing` here, and one line in `FeatureEntry::new`.
 
+mod pool;
 mod shapes;
 mod tree;
 
-use content::{Content, ContentId, FeatureLayer, Shape};
+use content::{Content, FeatureLayer, Shape};
 
+use super::AIR;
 use super::palette::Palette;
 use super::random::{FEATURE, between, pick_weighted, roll};
 
-/// Which part of a feature a block belongs to. Solid blocks (logs, rock) go in
-/// over anything; soft ones (leaves) only fill air.
+/// Which part of a feature a block belongs to. Carved blocks (a pool's water,
+/// rim and the air cleared above it) go in first, over anything; soft ones
+/// (leaves) then only fill air; solid ones (logs, rock) go in last, over anything.
+/// So a tree standing in a pool keeps its trunk.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Part {
+    Carve,
     Solid,
     Soft,
+}
+
+impl Part {
+    /// The order the parts go in, so the same features give the same blocks everywhere.
+    pub const ORDER: [Part; 3] = [Part::Carve, Part::Soft, Part::Solid];
+
+    /// Whether a block of this part replaces what is already at its spot (`slot`).
+    pub fn writes_over(self, slot: u16) -> bool {
+        match self {
+            Part::Carve | Part::Solid => true,
+            Part::Soft => slot == AIR,
+        }
+    }
 }
 
 /// Receives each block of a feature: world `x, y, z`, palette number, part.
 pub type Put<'a> = dyn FnMut(i64, i32, i64, u16, Part) + 'a;
 
+/// A tree crown's conservative half-open world-height interval, without its trunk.
+#[derive(Clone, Copy)]
+pub struct CanopySpan {
+    pub bottom: i32,
+    pub top: i32,
+    pub leaves: u16,
+}
+
 /// One kind of feature, with its blocks as palette numbers.
 trait FeatureKind: Send + Sync {
     /// Rolls its size for one spot, standing on `base` (the block above the ground).
     fn place(&self, roll_at: &dyn Fn(i64) -> f64, base: i32) -> Box<dyn Drawing>;
+
+    /// The steepest ground (height change per block) it may stand on.
+    fn steepest(&self) -> f64 {
+        f64::INFINITY
+    }
+
+    /// Whether it must stay inside its own grid cell, so two of them never meet (pools).
+    fn keeps_to_its_cell(&self) -> bool {
+        false
+    }
 }
 
 /// One feature with its size rolled, ready to draw.
@@ -39,6 +75,7 @@ trait Drawing: Send + Sync {
     fn top(&self) -> i32;
     /// The block that shows it on a map.
     fn marker(&self) -> u16;
+    fn canopy(&self, _seed: u64, _x: i64, _z: i64) -> Option<CanopySpan> { None }
     /// Every block, around the spot `(x, z)`; `seed` drives its roughness.
     fn blocks(&self, seed: u64, x: i64, z: i64, put: &mut Put);
 }
@@ -60,6 +97,8 @@ pub struct LayerKind {
 /// Where a feature may stand: the top block's y, and the biome's layers there.
 pub struct Site<'a> {
     pub top: i32,
+    /// Height change per block across the spot.
+    pub slope: f64,
     pub layers: &'a [LayerKind],
 }
 
@@ -85,7 +124,7 @@ pub struct PlacedFeature {
 
 impl LayerKind {
     pub fn new(layer: &FeatureLayer, content: &Content, palette: &Palette) -> Result<Self, String> {
-        let entries = layer.kinds.iter().map(|id| FeatureEntry::new(id, content, palette)).collect::<Result<_, _>>()?;
+        let entries = layer.kinds.iter().map(|id| FeatureEntry::new(id.as_str(), content, palette)).collect::<Result<_, _>>()?;
         Ok(Self { spacing: i64::from(layer.spacing), chance: f64::from(layer.chance), entries })
     }
 
@@ -95,14 +134,15 @@ impl LayerKind {
 }
 
 impl FeatureEntry {
-    fn new(id: &ContentId, content: &Content, palette: &Palette) -> Result<Self, String> {
-        let feature = content.feature(id.as_str()).ok_or_else(|| format!("no feature '{id}'"))?;
+    fn new(id: &str, content: &Content, palette: &Palette) -> Result<Self, String> {
+        let feature = content.feature(id).ok_or_else(|| format!("no feature '{id}'"))?;
         let kind: Box<dyn FeatureKind> = match &feature.shape {
             Shape::Tree(shape) => Box::new(tree::TreeKind::new(shape, palette)?),
             Shape::Boulder(shape) => Box::new(shapes::BoulderKind::new(shape, palette)?),
             Shape::Spire(shape) => Box::new(shapes::SpireKind::new(shape, palette)?),
             Shape::FallenLog(shape) => Box::new(shapes::FallenLogKind::new(shape, palette)?),
             Shape::Bush(shape) => Box::new(shapes::BushKind::new(shape, palette)?),
+            Shape::Pool(shape) => Box::new(pool::PoolKind::new(shape, palette)?),
         };
         Ok(Self { weight: feature.weight, reach: i64::from(feature.shape.reach()), kind })
     }
@@ -143,15 +183,14 @@ impl FeaturePlan {
         features
     }
 
-    /// The tallest feature placed in the one cell holding `(x, z)` on each grid,
-    /// as `(top y, marker block)`. A cheap summary for far-away views; it skips
-    /// features from neighboring cells that reach over the point.
-    pub fn representative<'a>(&self, seed: u64, height: i32, (x, z): (i64, i64), site: impl Fn(i64, i64) -> Option<Site<'a>>) -> Option<(i32, u16)> {
+    /// The tallest tree crown in the cell holding `(x, z)` on each grid.
+    /// Visits one candidate per grid, regardless of the far tile's area.
+    pub fn representative_canopy<'a>(&self, seed: u64, height: i32, (x, z): (i64, i64), site: impl Fn(i64, i64) -> Option<Site<'a>>) -> Option<CanopySpan> {
         self.grids
             .iter()
             .filter_map(|&Grid { spacing, .. }| feature_in_cell(seed, height, spacing, (x.div_euclid(spacing), z.div_euclid(spacing)), &site))
-            .map(|feature| (feature.top(), feature.marker()))
-            .max_by_key(|&(top, _)| top)
+            .filter_map(|feature| feature.drawing.canopy(feature.seed, feature.x, feature.z))
+            .max_by_key(|canopy| canopy.top)
     }
 }
 
@@ -173,6 +212,9 @@ fn feature_in_cell<'a>(
     }
     let weights: Vec<u32> = layer.entries.iter().map(|entry| entry.weight).collect();
     let entry = &layer.entries[pick_weighted(&weights, roll_at(3))];
+    if ground.slope > entry.kind.steepest() || (entry.kind.keeps_to_its_cell() && !inside_cell((x, z), (cell_x, cell_z), spacing, entry.reach)) {
+        return None;
+    }
     let drawing = entry.kind.place(&|index| roll_at(10 + index), ground.top + 1);
     (drawing.top() < height).then_some(PlacedFeature { x, z, seed, drawing })
 }
@@ -198,6 +240,22 @@ impl PlacedFeature {
     pub fn blocks(&self, mut put: impl FnMut(i64, i32, i64, u16, Part)) {
         self.drawing.blocks(self.seed, self.x, self.z, &mut put);
     }
+}
+
+/// Every block of one feature standing on flat ground whose top is at y = -1,
+/// at `(0, 0)`, sized by rolls from `seed`, in drawing order: for previews.
+pub fn sample_feature(content: &Content, palette: &Palette, id: &str, seed: u64) -> Result<Vec<(i64, i32, i64, u16, Part)>, String> {
+    let entry = FeatureEntry::new(id, content, palette)?;
+    let drawing = entry.kind.place(&|index| roll(seed, FEATURE, 0, 0, index), 0);
+    let mut blocks = Vec::new();
+    drawing.blocks(seed, 0, 0, &mut |x, y, z, block, part| blocks.push((x, y, z, block, part)));
+    Ok(blocks)
+}
+
+/// Whether everything within `reach` of the spot lies inside its cell.
+fn inside_cell((x, z): (i64, i64), (cell_x, cell_z): (i64, i64), spacing: i64, reach: i64) -> bool {
+    let inside = |at: i64, cell: i64| at - reach >= cell * spacing && at + reach < (cell + 1) * spacing;
+    inside(x, cell_x) && inside(z, cell_z)
 }
 
 /// A size from `[low, high]` with one roll.

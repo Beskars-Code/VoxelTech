@@ -1,0 +1,22 @@
+{
+  "id": "voxeltech:oasis_pool",
+  "name": "Oasis Pool",
+  "weight": 1,
+  "shape": {
+    "pool": {
+      "water": "voxeltech:water",
+      "rim": [
+        "voxeltech:sand",
+        "voxeltech:grass_block"
+      ],
+      "radius": [
+        4,
+        7
+      ],
+      "depth": [
+        2,
+        3
+      ]
+    }
+  }
+}

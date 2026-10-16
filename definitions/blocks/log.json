@@ -109,6 +109,183 @@
         { "noise": { "colors": ["dark_oak_bark_dark", "dark_oak_bark", "dark_oak_bark_light"], "scale": 1.5, "seed": 88, "only": ["bark"] } },
         { "noise": { "colors": ["dark_oak_wood_dark", "dark_oak_wood", "dark_oak_wood_light"], "scale": 2, "seed": 89, "only": ["wood"] } }
       ]
+    },
+    "redwood": {
+      "name": "Redwood Log",
+      "colors": {
+        "redwood_fissure": "#2e130b",
+        "redwood_bark_dark": "#5e2717",
+        "redwood_bark": "#76341f",
+        "redwood_bark_light": "#8f4529",
+        "redwood_ring_dark": "#6e2c1e",
+        "redwood_ring": "#7d3424",
+        "redwood_wood_dark": "#9c4a35",
+        "redwood_wood": "#ad5840",
+        "redwood_wood_light": "#bd684d"
+      },
+      "steps": [
+        { "pattern": { "rows": [["redwood_bark", "redwood_bark", "redwood_bark", "redwood_bark", "redwood_fissure", "redwood_fissure", "redwood_bark", "redwood_bark", "redwood_bark", "redwood_fissure", "redwood_fissure", "redwood_bark", "redwood_bark", "redwood_bark", "redwood_bark", "redwood_bark", "redwood_fissure", "redwood_fissure"]], "size": 1, "only": ["bark"] } },
+        { "noise": { "colors": ["redwood_bark_dark", "redwood_bark", "redwood_bark_light"], "scale": 1.5, "seed": 2011, "only": ["redwood_bark"] } },
+        { "spots": { "colors": ["redwood_fissure"], "amount": 0.06, "scale": 1.5, "seed": 2012, "only": ["redwood_bark_dark", "redwood_bark", "redwood_bark_light"] } },
+        { "spots": { "colors": ["redwood_bark_dark"], "amount": 0.25, "scale": 2, "seed": 2013, "only": ["redwood_fissure"] } },
+        { "box": { "from": [5, 0, 6], "to": [25, 30, 24], "color": "redwood_ring" } },
+        { "box": { "from": [6, 0, 5], "to": [24, 30, 25], "color": "redwood_ring" } },
+        { "box": { "from": [6, 0, 7], "to": [24, 30, 23], "color": "wood" } },
+        { "box": { "from": [7, 0, 6], "to": [23, 30, 24], "color": "wood" } },
+        { "box": { "from": [9, 0, 10], "to": [21, 30, 20], "color": "redwood_ring" } },
+        { "box": { "from": [10, 0, 9], "to": [20, 30, 21], "color": "redwood_ring" } },
+        { "box": { "from": [10, 0, 11], "to": [20, 30, 19], "color": "wood" } },
+        { "box": { "from": [11, 0, 10], "to": [19, 30, 20], "color": "wood" } },
+        { "box": { "from": [12, 0, 13], "to": [18, 30, 17], "color": "redwood_ring" } },
+        { "box": { "from": [13, 0, 12], "to": [17, 30, 18], "color": "redwood_ring" } },
+        { "box": { "from": [13, 0, 14], "to": [17, 30, 16], "color": "wood" } },
+        { "box": { "from": [14, 0, 13], "to": [16, 30, 17], "color": "wood" } },
+        { "noise": { "colors": ["redwood_ring_dark", "redwood_ring"], "scale": 2, "seed": 2014, "only": ["redwood_ring"] } },
+        { "noise": { "colors": ["redwood_wood_dark", "redwood_wood", "redwood_wood_light"], "scale": 2, "seed": 2015, "only": ["wood"] } }
+      ]
+    },
+    "cherry": {
+      "name": "Cherry Log",
+      "colors": {
+        "cherry_bark_dark": "#3d1c18",
+        "cherry_bark": "#502620",
+        "cherry_bark_light": "#62312a",
+        "cherry_stripe": "#8a6a5c",
+        "cherry_wood_dark": "#c4806c",
+        "cherry_wood": "#d4937d",
+        "cherry_wood_light": "#e2a790"
+      },
+      "steps": [
+        { "pattern": { "rows": [["cherry_bark"], ["cherry_bark"], ["cherry_bark"], ["cherry_bark"], ["cherry_stripe"]], "size": 1, "only": ["bark"] } },
+        { "noise": { "colors": ["cherry_bark_dark", "cherry_bark", "cherry_bark_light"], "scale": 1.5, "seed": 2021, "only": ["cherry_bark"] } },
+        { "spots": { "colors": ["cherry_bark_dark"], "amount": 0.35, "scale": 1.5, "seed": 2022, "only": ["cherry_stripe"] } },
+        { "noise": { "colors": ["cherry_wood_dark", "cherry_wood", "cherry_wood_light"], "scale": 2, "seed": 2023, "only": ["wood"] } }
+      ]
+    },
+    "jacaranda": {
+      "name": "Jacaranda Log",
+      "colors": {
+        "jacaranda_bark_dark": "#5a4c43",
+        "jacaranda_bark": "#685a50",
+        "jacaranda_bark_light": "#77695e",
+        "jacaranda_wood_dark": "#a08184",
+        "jacaranda_wood": "#b09196",
+        "jacaranda_wood_light": "#bfa2a5"
+      },
+      "steps": [
+        { "noise": { "colors": ["jacaranda_bark_dark", "jacaranda_bark", "jacaranda_bark", "jacaranda_bark_light"], "scale": 3, "seed": 2031, "only": ["bark"] } },
+        { "noise": { "colors": ["jacaranda_wood_dark", "jacaranda_wood", "jacaranda_wood_light"], "scale": 2, "seed": 2032, "only": ["wood"] } }
+      ]
+    },
+    "willow": {
+      "name": "Willow Log",
+      "colors": {
+        "willow_furrow": "#2b2620",
+        "willow_bark_dark": "#463f37",
+        "willow_bark": "#574f45",
+        "willow_bark_light": "#6a6155",
+        "willow_wood_dark": "#b8b083",
+        "willow_wood": "#c8c194",
+        "willow_wood_light": "#d6d0a6"
+      },
+      "steps": [
+        {
+          "pattern": {
+            "rows": [
+              ["willow_furrow", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_furrow"],
+              ["willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow"],
+              ["willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow"],
+              ["willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark"],
+              ["willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark"],
+              ["willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark"],
+              ["willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark"],
+              ["willow_bark", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_bark"],
+              ["willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_bark", "willow_bark"],
+              ["willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_bark", "willow_bark"],
+              ["willow_bark", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_bark"],
+              ["willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark"],
+              ["willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark"],
+              ["willow_bark", "willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow", "willow_bark"],
+              ["willow_furrow", "willow_furrow", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_bark", "willow_furrow", "willow_furrow"]
+            ],
+            "size": 1,
+            "only": ["bark"]
+          }
+        },
+        { "noise": { "colors": ["willow_bark_dark", "willow_bark", "willow_bark_light"], "scale": 2, "seed": 2041, "only": ["willow_bark"] } },
+        { "spots": { "colors": ["willow_furrow"], "amount": 0.04, "scale": 1.5, "seed": 2042, "only": ["willow_bark_dark", "willow_bark", "willow_bark_light"] } },
+        { "spots": { "colors": ["willow_bark_dark"], "amount": 0.15, "scale": 1.5, "seed": 2043, "only": ["willow_furrow"] } },
+        { "noise": { "colors": ["willow_wood_dark", "willow_wood", "willow_wood_light"], "scale": 2, "seed": 2044, "only": ["wood"] } }
+      ]
+    },
+    "cypress": {
+      "name": "Cypress Log",
+      "colors": {
+        "cypress_strip_dark": "#4e3c37",
+        "cypress_bark_dark": "#6b5550",
+        "cypress_bark": "#7d655d",
+        "cypress_bark_light": "#93796f",
+        "cypress_wood_dark": "#c49a52",
+        "cypress_wood": "#d4ab62",
+        "cypress_wood_light": "#e0bc74"
+      },
+      "steps": [
+        { "pattern": { "rows": [["cypress_bark", "cypress_bark_light", "cypress_bark", "cypress_bark_dark", "cypress_bark_light", "cypress_strip_dark", "cypress_bark", "cypress_bark_dark", "cypress_bark_light", "cypress_bark", "cypress_strip_dark"]], "size": 1, "only": ["bark"] } },
+        { "noise": { "colors": ["cypress_bark_dark", "cypress_bark", "cypress_bark"], "scale": 3, "seed": 2051, "only": ["cypress_bark"] } },
+        { "spots": { "colors": ["cypress_bark"], "amount": 0.08, "scale": 1, "seed": 2052, "only": ["cypress_strip_dark", "cypress_bark_light"] } },
+        { "noise": { "colors": ["cypress_wood_dark", "cypress_wood", "cypress_wood_light"], "scale": 2, "seed": 2053, "only": ["wood"] } }
+      ]
+    },
+    "baobab": {
+      "name": "Baobab Log",
+      "colors": {
+        "baobab_bark_dark": "#9b8d79",
+        "baobab_bark": "#aa9c87",
+        "baobab_bark_light": "#b9ab96",
+        "baobab_wood_dark": "#cabfa9",
+        "baobab_wood": "#d6ccb6",
+        "baobab_wood_light": "#e1d8c4"
+      },
+      "steps": [
+        { "noise": { "colors": ["baobab_bark_dark", "baobab_bark", "baobab_bark", "baobab_bark_light"], "scale": 4, "seed": 2061, "only": ["bark"] } },
+        { "noise": { "colors": ["baobab_wood_dark", "baobab_wood", "baobab_wood_light"], "scale": 2, "seed": 2062, "only": ["wood"] } }
+      ]
+    },
+    "palm": {
+      "name": "Palm Log",
+      "colors": {
+        "palm_scar": "#4f3d29",
+        "palm_bark_dark": "#86704f",
+        "palm_bark": "#9c8460",
+        "palm_bark_light": "#b39a74",
+        "palm_fiber": "#6e5236",
+        "palm_wood_dark": "#b9996a",
+        "palm_wood": "#cbad78",
+        "palm_wood_light": "#d8bd8a"
+      },
+      "steps": [
+        {
+          "pattern": {
+            "rows": [
+              ["palm_scar", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_scar"],
+              ["palm_bark", "palm_scar", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_scar", "palm_bark"],
+              ["palm_bark", "palm_bark", "palm_scar", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_scar", "palm_bark", "palm_bark"],
+              ["palm_bark", "palm_bark", "palm_bark", "palm_scar", "palm_bark", "palm_bark", "palm_scar", "palm_bark", "palm_bark", "palm_bark"],
+              ["palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_scar", "palm_scar", "palm_bark", "palm_bark", "palm_bark", "palm_bark"],
+              ["palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_scar", "palm_scar", "palm_bark", "palm_bark", "palm_bark", "palm_bark"],
+              ["palm_bark", "palm_bark", "palm_bark", "palm_scar", "palm_bark", "palm_bark", "palm_scar", "palm_bark", "palm_bark", "palm_bark"],
+              ["palm_bark", "palm_bark", "palm_scar", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_scar", "palm_bark", "palm_bark"],
+              ["palm_bark", "palm_scar", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_scar", "palm_bark"],
+              ["palm_scar", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_bark", "palm_scar"]
+            ],
+            "size": 1,
+            "only": ["bark"]
+          }
+        },
+        { "noise": { "colors": ["palm_bark_dark", "palm_bark", "palm_bark", "palm_bark_light"], "scale": 1.5, "seed": 2071, "only": ["palm_bark"] } },
+        { "noise": { "colors": ["palm_wood_dark", "palm_wood", "palm_wood_light"], "scale": 2, "seed": 2072, "only": ["wood"] } },
+        { "spots": { "colors": ["palm_fiber"], "amount": 0.12, "scale": 1, "seed": 2073, "only": ["palm_wood_dark", "palm_wood", "palm_wood_light"] } }
+      ]
     }
   }
 }

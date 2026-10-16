@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:cherry_bush",
+  "name": "Cherry Bush",
+  "weight": 3,
+  "shape": {
+    "bush": {
+      "leaves": "voxeltech:leaves/cherry",
+      "radius": [
+        1,
+        2
+      ]
+    }
+  }
+}

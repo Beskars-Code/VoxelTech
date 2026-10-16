@@ -1,0 +1,26 @@
+{
+  "id": "voxeltech:painted_mesas",
+  "name": "Painted Mesas",
+  "region": {
+    "size": 3000,
+    "amount": 0.3
+  },
+  "climate": {
+    "temperature": [
+      0.65,
+      0.88
+    ],
+    "humidity": [
+      0.2,
+      0.42
+    ]
+  },
+  "map_color": "#d08060",
+  "shape": {
+    "terraces": {
+      "lift": 55,
+      "step": 16,
+      "flat": 0.9
+    }
+  }
+}

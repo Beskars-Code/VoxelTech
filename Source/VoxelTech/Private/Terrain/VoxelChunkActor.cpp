@@ -54,15 +54,15 @@ namespace
 	constexpr float LightCullDistance = 5000.f;
 	constexpr float LightFadeRange = 1000.f;
 
-	/** Where a plant instance stands in the chunk actor's space: its block's bottom center, turned a quarter
-	 *  turn by a hash of its position so a meadow does not repeat. */
+	/** Where a plant instance stands in the chunk actor's space: its block's bottom center, turned to its facing when it
+	 *  faces a side (a wall torch), otherwise a quarter turn by a hash of its position so a meadow does not repeat. */
 	FTransform PlantTransform(const FVoxelBlockSpot& Plant)
 	{
 		const FIntVector& Block = Plant.Block;
-		const uint32 Hash = HashCombineFast(GetTypeHash(Block), Plant.Number);
+		const double Yaw = 90.0 * FVoxelFacing::PlantTurns(Plant.Number, Block, Plant.Facing);
 		// Unreal's X, Y, Z are the world's x, z and height.
 		const FVector Location(Block.X + 0.5, Block.Z + 0.5, Block.Y);
-		return FTransform(FRotator(0.0, 90.0 * (Hash & 3), 0.0), Location * FVoxelTerrainCore::BlockSize);
+		return FTransform(FRotator(0.0, Yaw, 0.0), Location * FVoxelTerrainCore::BlockSize);
 	}
 }
 
@@ -88,14 +88,24 @@ void AVoxelChunkActor::FinishSolidCollision()
 	Mesh->SetProcMeshSection(SolidSection, *Solid);
 }
 
-void AVoxelChunkActor::ShowPlants(const TArray<FVoxelBlockSpot>& Plants, const TMap<uint16, TObjectPtr<UStaticMesh>>& PlantMeshes)
+void AVoxelChunkActor::ShowPlants(const TArray<FVoxelBlockSpot>& Plants, const TMap<uint16, TObjectPtr<UStaticMesh>>& PlantMeshes,
+	const TMap<uint16, TObjectPtr<UStaticMesh>>& WallMeshes)
 {
-	TMap<uint16, TArray<FTransform>> ByKind;
+	TMap<uint16, TArray<FTransform>> Standing;
+	TMap<uint16, TArray<FTransform>> OnWalls;
 	for (const FVoxelBlockSpot& Plant : Plants)
 	{
-		ByKind.FindOrAdd(Plant.Number).Add(PlantTransform(Plant));
+		const bool bOnWall = FVoxelFacing::IsSide(Plant.Facing) && WallMeshes.Contains(Plant.Number);
+		(bOnWall ? OnWalls : Standing).FindOrAdd(Plant.Number).Add(PlantTransform(Plant));
 	}
-	for (const TPair<uint16, TObjectPtr<UInstancedStaticMeshComponent>>& Existing : PlantComponents)
+	ShowInstances(Standing, PlantMeshes, PlantComponents);
+	ShowInstances(OnWalls, WallMeshes, WallComponents);
+}
+
+void AVoxelChunkActor::ShowInstances(const TMap<uint16, TArray<FTransform>>& ByKind, const TMap<uint16, TObjectPtr<UStaticMesh>>& Meshes,
+	TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>>& Components)
+{
+	for (const TPair<uint16, TObjectPtr<UInstancedStaticMeshComponent>>& Existing : Components)
 	{
 		if (!ByKind.Contains(Existing.Key))
 		{
@@ -104,12 +114,12 @@ void AVoxelChunkActor::ShowPlants(const TArray<FVoxelBlockSpot>& Plants, const T
 	}
 	for (const TPair<uint16, TArray<FTransform>>& Kind : ByKind)
 	{
-		const TObjectPtr<UStaticMesh>* PlantMesh = PlantMeshes.Find(Kind.Key);
-		if (!PlantMesh)
+		const TObjectPtr<UStaticMesh>* KindMesh = Meshes.Find(Kind.Key);
+		if (!KindMesh)
 		{
 			continue;
 		}
-		UInstancedStaticMeshComponent* Component = PlantComponent(Kind.Key, *PlantMesh);
+		UInstancedStaticMeshComponent* Component = PlantComponent(Kind.Key, *KindMesh, Components);
 		Component->ClearInstances();
 		Component->AddInstances(Kind.Value, false);
 		Component->UpdateBounds();
@@ -135,32 +145,37 @@ void AVoxelChunkActor::SetRayTracingView(const FVector& Center, double Distance)
 
 void AVoxelChunkActor::ShowLights(const TArray<FVoxelBlockSpot>& Lights, const TMap<uint16, FVoxelBlockLight>& BlockLights, float CandelaPerLevel)
 {
-	TMap<FIntVector, const FVoxelBlockLight*> Wanted;
+	TMap<FIntVector, const FVoxelBlockSpot*> Wanted;
 	for (const FVoxelBlockSpot& Spot : Lights)
 	{
-		if (const FVoxelBlockLight* Light = BlockLights.Find(Spot.Number))
+		if (BlockLights.Contains(Spot.Number))
 		{
-			Wanted.Add(Spot.Block, Light);
+			Wanted.Add(Spot.Block, &Spot);
 		}
 	}
 	RemoveLightsBut(Wanted);
-	for (const TPair<FIntVector, const FVoxelBlockLight*>& Light : Wanted)
+	for (const TPair<FIntVector, const FVoxelBlockSpot*>& Wish : Wanted)
 	{
-		FVoxelChunkLight& Shown = LightComponents.FindOrAdd(Light.Key);
+		const FVoxelBlockSpot& Spot = *Wish.Value;
+		const FVoxelBlockLight& Light = BlockLights[Spot.Number];
+		FVoxelChunkLight& Shown = LightComponents.FindOrAdd(Spot.Block);
 		if (!Shown.Component)
 		{
-			Shown.Component = NewLightComponent(Light.Key);
+			Shown.Component = NewLightComponent();
 		}
-		Shown.Intensity = Light.Value->Level * CandelaPerLevel;
-		Shown.Flicker = Light.Value->Flicker;
-		Shown.Component->SetLightFColor(Light.Value->Color);
+		// Unreal's X, Y, Z are the world's x, z and height.
+		const FVector Block(Spot.Block.X, Spot.Block.Z, Spot.Block.Y);
+		Shown.Component->SetRelativeLocation((Block + Light.Spots[static_cast<int32>(Spot.Facing)]) * FVoxelTerrainCore::BlockSize);
+		Shown.Intensity = Light.Level * CandelaPerLevel;
+		Shown.Flicker = Light.Flicker;
+		Shown.Component->SetLightFColor(Light.Color);
 		Shown.Component->SetIntensity(Shown.Intensity);
 		// Light level is how many blocks the light reaches, as in Minecraft.
-		Shown.Component->SetAttenuationRadius(Light.Value->Level * FVoxelTerrainCore::BlockSize);
+		Shown.Component->SetAttenuationRadius(Light.Level * FVoxelTerrainCore::BlockSize);
 	}
 }
 
-void AVoxelChunkActor::RemoveLightsBut(const TMap<FIntVector, const FVoxelBlockLight*>& Wanted)
+void AVoxelChunkActor::RemoveLightsBut(const TMap<FIntVector, const FVoxelBlockSpot*>& Wanted)
 {
 	for (auto Existing = LightComponents.CreateIterator(); Existing; ++Existing)
 	{
@@ -180,12 +195,10 @@ void AVoxelChunkActor::ForEachFlickeringLight(TFunctionRef<void(UPointLightCompo
 	}
 }
 
-UPointLightComponent* AVoxelChunkActor::NewLightComponent(const FIntVector& Block)
+UPointLightComponent* AVoxelChunkActor::NewLightComponent()
 {
 	UPointLightComponent* Component = NewObject<UPointLightComponent>(this);
 	Component->SetupAttachment(RootComponent);
-	// A little above the block's middle, where a torch's flame is. Unreal's X, Y, Z are the world's x, z and height.
-	Component->SetRelativeLocation(FVector(Block.X + 0.5, Block.Z + 0.5, Block.Y + 0.6) * FVoxelTerrainCore::BlockSize);
 	Component->SetIntensityUnits(ELightUnits::Candelas);
 	Component->SetSourceRadius(5.f);
 	Component->MaxDrawDistance = LightCullDistance;
@@ -194,9 +207,10 @@ UPointLightComponent* AVoxelChunkActor::NewLightComponent(const FIntVector& Bloc
 	return Component;
 }
 
-UInstancedStaticMeshComponent* AVoxelChunkActor::PlantComponent(uint16 Number, UStaticMesh* PlantMesh)
+UInstancedStaticMeshComponent* AVoxelChunkActor::PlantComponent(uint16 Number, UStaticMesh* PlantMesh,
+	TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>>& Components)
 {
-	if (const TObjectPtr<UInstancedStaticMeshComponent>* Existing = PlantComponents.Find(Number))
+	if (const TObjectPtr<UInstancedStaticMeshComponent>* Existing = Components.Find(Number))
 	{
 		return Existing->Get();
 	}
@@ -208,7 +222,7 @@ UInstancedStaticMeshComponent* AVoxelChunkActor::PlantComponent(uint16 Number, U
 	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Component->SetCullDistances(0, PlantCullDistance);
 	Component->RegisterComponent();
-	PlantComponents.Add(Number, Component);
+	Components.Add(Number, Component);
 	return Component;
 }
 

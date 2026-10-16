@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "BSATN/UESpacetimeDB.h"
 #include "ModuleBindings/ReducerBase.g.h"
+#include "ModuleBindings/Types/FacingType.g.h"
 #include "PlaceBlock.g.generated.h"
 
 // Reducer arguments struct for PlaceBlock
@@ -22,19 +23,22 @@ struct VOXELTECH_API FPlaceBlockArgs
     UPROPERTY(BlueprintReadWrite, Category="SpacetimeDB")
     int64 Z = 0;
 
+    UPROPERTY(BlueprintReadWrite, Category="SpacetimeDB")
+    EFacingType Face = EFacingType::Up;
+
     // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
     uint32 HotbarSlot = 0;
 
     FPlaceBlockArgs() = default;
 
-    FPlaceBlockArgs(const int64& InX, const int64& InY, const int64& InZ, const uint32& InHotbarSlot)
-        : X(InX), Y(InY), Z(InZ), HotbarSlot(InHotbarSlot)
+    FPlaceBlockArgs(const int64& InX, const int64& InY, const int64& InZ, const EFacingType& InFace, const uint32& InHotbarSlot)
+        : X(InX), Y(InY), Z(InZ), Face(InFace), HotbarSlot(InHotbarSlot)
     {}
 
 
     FORCEINLINE bool operator==(const FPlaceBlockArgs& Other) const
     {
-        return X == Other.X && Y == Other.Y && Z == Other.Z && HotbarSlot == Other.HotbarSlot;
+        return X == Other.X && Y == Other.Y && Z == Other.Z && Face == Other.Face && HotbarSlot == Other.HotbarSlot;
     }
     FORCEINLINE bool operator!=(const FPlaceBlockArgs& Other) const
     {
@@ -44,7 +48,7 @@ struct VOXELTECH_API FPlaceBlockArgs
 
 namespace UE::SpacetimeDB
 {
-    UE_SPACETIMEDB_STRUCT(FPlaceBlockArgs, X, Y, Z, HotbarSlot);
+    UE_SPACETIMEDB_STRUCT(FPlaceBlockArgs, X, Y, Z, Face, HotbarSlot);
 }
 
 // Reducer class for internal dispatching
@@ -60,6 +64,8 @@ public:
     int64 Y = 0;
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     int64 Z = 0;
+    UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
+    EFacingType Face = EFacingType::Up;
     // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
     uint32 HotbarSlot = 0;
 

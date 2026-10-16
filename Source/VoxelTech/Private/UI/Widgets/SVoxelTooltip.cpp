@@ -29,7 +29,13 @@ void SVoxelTooltip::Construct(const FArguments& InArgs)
 {
 	Items = InArgs._Items;
 	Item = InArgs._Item;
+	Text = InArgs._Text;
 	const float Gap = FVoxelTheme::Px(FVoxelTheme::GapPixels);
+	// The item's details and keys show only for an item.
+	const TAttribute<EVisibility> ForItem = TAttribute<EVisibility>::CreateLambda([this]()
+	{
+		return Item.Get().IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible;
+	});
 	// A tooltip draws in a window of its own, so there is no world behind it to blur.
 	SToolTip::Construct(SToolTip::FArguments()
 		.BorderImage(FCoreStyle::Get().GetBrush("NoBrush"))
@@ -47,11 +53,12 @@ void SVoxelTooltip::Construct(const FArguments& InArgs)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Gap)
 				[
-					SNew(STextBlock).Text(this, &SVoxelTooltip::Details).TextStyle(&FVoxelTheme::SmallText()).ColorAndOpacity(FVoxelTheme::FaintText())
+					SNew(STextBlock).Visibility(ForItem).Text(this, &SVoxelTooltip::Details).TextStyle(&FVoxelTheme::SmallText()).ColorAndOpacity(FVoxelTheme::FaintText())
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SNew(SHorizontalBox)
+					.Visibility(ForItem)
 					+ SHorizontalBox::Slot().AutoWidth()[SNew(SVoxelKeyHint).Key(LOCTEXT("RKey", "R")).Action(LOCTEXT("Recipes", "Recipes"))]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(Gap, 0.f, 0.f, 0.f)[SNew(SVoxelKeyHint).Key(LOCTEXT("UKey", "U")).Action(LOCTEXT("Uses", "Uses"))]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(Gap, 0.f, 0.f, 0.f)[SNew(SVoxelKeyHint).Key(LOCTEXT("AKey", "A")).Action(LOCTEXT("Bookmark", "Bookmark"))]
@@ -62,12 +69,17 @@ void SVoxelTooltip::Construct(const FArguments& InArgs)
 
 bool SVoxelTooltip::IsEmpty() const
 {
-	return Item.Get().IsEmpty();
+	return Item.Get().IsEmpty() && Text.Get().IsEmpty();
 }
 
 FText SVoxelTooltip::Name() const
 {
-	return Items.IsValid() ? Items->ItemName(Item.Get()) : FText::FromString(Item.Get());
+	const FString Shown = Item.Get();
+	if (Shown.IsEmpty())
+	{
+		return Text.Get();
+	}
+	return Items.IsValid() ? Items->ItemName(Shown) : FText::FromString(Shown);
 }
 
 FText SVoxelTooltip::Details() const

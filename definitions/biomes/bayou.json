@@ -1,0 +1,92 @@
+{
+  "id": "voxeltech:bayou",
+  "name": "Bayou",
+  "place": "land",
+  "temperature": 0.76,
+  "humidity": 0.93,
+  "variety": 0.85,
+  "surface": "voxeltech:mud",
+  "surface_patches": [
+    {
+      "block": "voxeltech:grass_block",
+      "amount": 0.35,
+      "size": 9,
+      "plants": true
+    }
+  ],
+  "soil": "voxeltech:mud",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 9,
+      "chance": 0.35,
+      "kinds": [
+        "voxeltech:willow_tree",
+        "voxeltech:swamp_oak_tree"
+      ]
+    },
+    {
+      "spacing": 13,
+      "chance": 0.2,
+      "kinds": [
+        "voxeltech:fallen_willow_log",
+        "voxeltech:oak_bush"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:lily_pad"
+      ],
+      "chance": 0.15,
+      "clumps": 0.6,
+      "on": "water"
+    },
+    {
+      "plant": [
+        "voxeltech:cattail/lower",
+        "voxeltech:cattail/upper"
+      ],
+      "chance": 0.06,
+      "height": [
+        2,
+        2
+      ],
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:fern"
+      ],
+      "chance": 0.08,
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:sugar_cane"
+      ],
+      "chance": 0.02,
+      "height": [
+        2,
+        3
+      ],
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/lush"
+      ],
+      "chance": 0.2,
+      "clumps": 0.5
+    }
+  ],
+  "map_color": "#4d6a35",
+  "weather": {
+    "wind": 0.4,
+    "precipitation": 1.3
+  }
+}

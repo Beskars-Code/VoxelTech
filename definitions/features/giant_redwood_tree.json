@@ -1,0 +1,21 @@
+{
+  "id": "voxeltech:giant_redwood_tree",
+  "name": "Giant Redwood",
+  "weight": 2,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/redwood",
+      "leaves": "voxeltech:leaves/redwood",
+      "trunk_height": [
+        40,
+        56
+      ],
+      "trunk_width": 3,
+      "crown": "cone",
+      "crown_radius": [
+        7,
+        10
+      ]
+    }
+  }
+}

@@ -21,10 +21,13 @@ public:
 	/** The live connection. Gameplay code reads tables and calls reducers through it. */
 	UDbConnection* GetConnection() const { return Connection; }
 
-	/** True once the first subscription has filled the local copy of the tables. */
+	/**
+	 * True once the first subscription has filled the local copy of the tables: every table, but of the sections
+	 * only those players edited. The terrain receives the land near the player itself (UVoxelSectionCells).
+	 */
 	bool AreTablesReady() const { return bTablesReady; }
 
-	/** Why the last connection attempt failed or dropped; empty while connected or still trying. */
+	/** Why the last connection attempt failed or dropped, or why the server refused the tables; empty while connected or still trying. */
 	const FText& GetProblem() const { return Problem; }
 
 	/** Fires once, when the tables are first ready. Check AreTablesReady() first: it does not fire again for late listeners. */
@@ -56,4 +59,7 @@ private:
 
 	UFUNCTION()
 	void HandleSubscriptionApplied(FSubscriptionEventContext Context);
+
+	UFUNCTION()
+	void HandleSubscriptionError(FErrorContext Context);
 };

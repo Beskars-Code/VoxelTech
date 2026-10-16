@@ -5,8 +5,11 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::effects::BlockEffectsFile;
+use super::glow::GlowFile;
 use super::hardness::Hardness;
+use super::icon::IconFile;
 use super::light::LightFile;
+use super::placement::PlacementFile;
 use crate::model::{DetailsFile, Step};
 
 #[derive(Deserialize)]
@@ -30,9 +33,13 @@ pub(crate) struct BlockFile {
     #[serde(default)]
     pub hardness: Option<Hardness>,
     pub model: ModelFile,
-    /// Raised details drawn on top of the full-cube model (bumps, moss, pebbles).
+    /// Raised details drawn on top of the full-cube model (bumps, moss, pebbles). A block with a
+    /// base and none of its own takes the base's.
     #[serde(default)]
     pub details: Option<DetailsFile>,
+    /// Solid blocks only: shared model colors that glow by themselves, without giving light.
+    #[serde(default)]
+    pub glow: Option<GlowFile>,
     /// Block IDs whose textures mix with this block's where the two meet on one surface.
     #[serde(default)]
     pub blends_with: Vec<String>,
@@ -45,6 +52,12 @@ pub(crate) struct BlockFile {
     /// Effects the block plays: `ambient` on and on while near, `break` once when it disappears.
     #[serde(default)]
     pub effects: BlockEffectsFile,
+    /// Where it may be placed: the faces it hangs on (a torch), and its model on a wall.
+    #[serde(default)]
+    pub placement: Option<PlacementFile>,
+    /// How its item's icon moves in the inventory, such as a torch's flickering flame.
+    #[serde(default)]
+    pub icon: Option<IconFile>,
     #[serde(default)]
     pub variants: BTreeMap<String, VariantFile>,
 }
@@ -61,8 +74,9 @@ pub(crate) struct ModelFile {
     pub steps: Vec<Step>,
 }
 
-/// A variant's own layer, run after the shared model.
-#[derive(Deserialize)]
+/// A variant's own layer, run after the shared model. The whole block of a
+/// file without variants takes an empty one.
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct VariantFile {
     pub name: String,
@@ -70,6 +84,12 @@ pub(crate) struct VariantFile {
     pub colors: BTreeMap<String, String>,
     #[serde(default)]
     pub steps: Vec<Step>,
+    /// Its own details on top of the block's: colors added, steps run after.
+    #[serde(default)]
+    pub details: Option<DetailsFile>,
+    /// Its own glowing colors, besides the block's.
+    #[serde(default)]
+    pub glow: Option<GlowFile>,
 }
 
 fn opaque_by_default() -> bool {

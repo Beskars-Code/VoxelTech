@@ -6,6 +6,9 @@ public class VoxelTech : ModuleRules
 	public VoxelTech(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		// Each file builds on its own: files keep file-local helpers (ConnectionOf, log categories) under the same
+		// names, which clash once unity builds merge committed files together.
+		bUseUnity = false;
 
 		PublicDependencyModuleNames.AddRange(new string[]
 		{

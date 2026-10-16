@@ -5,6 +5,9 @@ How weather works and how to add to it. A new kind of weather, precipitation or 
 ## How it works
 
 - **Every place has a lasting character.** Its wind is the world's base wind times its biome's `weather.wind`, times a wind map (noise regions a few kilometers wide), plus some for height. Its precipitation value (0 to 100, about the share of time it rains or snows there) is the world's base times the biome's `weather.precipitation`, times a precipitation map. So one desert is windy and the next calm, and one forest rarely sees rain while another often does. A biome with `"precipitation": 0` (desert) never gets rain or snow on its own.
+- **Temperature is the climate's**, from 0 (coldest) to 1 (hottest) and colder higher up: the same value a `temperature` range in `when` tests. Screens show it in degrees Celsius, 50 °C per whole unit (`UVoxelWeatherSubsystem::ToCelsius`): 0 reads -15 °C, 0.3 (about where snow starts) 0 °C, 0.6 15 °C and 1 35 °C.
+- **Humidity is the climate's too**, from 0 (dry) to 1 (wet), lasting like temperature (deserts low, jungles high): the value a `humidity` range in `when` tests. Screens show it as a percentage, 100 % per whole unit (`UVoxelWeatherSubsystem::ToPercent`): 0.42 reads 42%. It is how wet the climate is, not the air's relative humidity, and rain does not raise it.
+- **Screens show the wind at the camera** as it blows now, in km/h (the place's wind in its current spell, times the weather's `wind`, plus the operator's `/wind`; the length of the sample's wind), rounded to whole km/h, with the world's `wind_icon` turned to point where the wind blows, north up like the minimap.
 - **Storms drift.** A storm field (3D noise of position and time) drifts with the world's prevailing wind and slowly changes shape. Where a storm passes over a place wet enough for it, rain or snow starts. `storm` in conditions says how deep inside a storm a place is: -2 far from any, 0 where precipitation starts, 1 in the core.
 - **Weather types layer.** A world lists its weather types from the base weather up. Each later type covers the earlier ones as far as its `when` conditions hold, fading in over a small margin inside each range, so weather grows and fades instead of switching.
 - **Effects** (lightning, tumbleweeds) happen at places and times picked by rolls from the world's seed, as often as their conditions and weather allow.
@@ -52,7 +55,7 @@ How weather works and how to add to it. A new kind of weather, precipitation or 
 | `when` | Where and when it happens: optional ranges `[low, high]` for `storm`, `wind` (km/h, the place's wind plus the operator's offset), `temperature` and `humidity` (0 to 1), and an optional `biomes` list. The base weather (first in a world's list) has none. |
 | `clouds` | Cloud cover from 0 (clear) to 1 (overcast). |
 | `darkness` | How much it darkens the sun and sky, 0 to 1. |
-| `fog`, `fog_color` | Fog thickness from 0 to 1 (mist and sandstorms near 1), and its color. |
+| `fog`, `fog_color` | Fog thickness from 0 to 1 (mist and sandstorms near 1), and its color: what far land fades into, at any thickness, so the base weather's is the haze of the sky near the horizon. |
 | `wind`, `gusts` | Factor on the place's wind speed, and how gusty it is (0 to 1). |
 | `precipitation` | Optional: a precipitation ID and how heavily it falls (0 to 1). In natural weather, rain and snow fall harder deeper inside a storm and in wetter places. |
 | `icon` | Optional: the icon screens show for it (`definitions/icons/`, see `docs/entities.md`), such as `voxeltech:sun` for clear weather. |
@@ -86,6 +89,9 @@ A new kind (a tornado, a meteor shower) is two pieces: a variant of `EffectKind`
 | `wind` | `base` (km/h), `map_size` (blocks), `map_range` (`[calmest, windiest]` factor), `per_block_up` (extra share per block above sea level), `spell_hours` (how long calm and windy spells last). |
 | `precipitation` | `base` (0 to 100), `map_size`, `map_range`. |
 | `storms` | `size` (blocks), `speed` (blocks per second, along the prevailing wind), `change_minutes`. |
+| `temperature_icon` | The icon screens show beside the temperature (`definitions/icons/`), such as `voxeltech:thermometer`. |
+| `humidity_icon` | The icon beside the humidity, such as `voxeltech:humidity` (a drop half full). |
+| `wind_icon` | The icon beside the wind's speed, drawn pointing up (north): screens turn it to where the wind blows. Such as `voxeltech:wind_arrow`. |
 
 A world without `weather` keeps a clear, still sky. Biomes take `"weather": {"wind": 1.45, "precipitation": 0.85}` (both 1 when left out).
 
@@ -93,6 +99,7 @@ A world without `weather` keeps a clear, still sky. Biomes take `"weather": {"wi
 
 - `UVoxelWeatherSubsystem` (`Source/VoxelTech/*/Weather/`) builds the weather from the server's definitions and seed, reads `forced_weather` and `weather_offset`, and eases the weather at the camera toward its latest sample (`voxel.Weather.Fade`, 6 s by default).
 - The weather tells the sky (`UVoxelSkySubsystem`, `docs/sky.md`) how dark it is and when lightning flashes; the sky dims the sun, the moon and the sky light by `darkness`, lowering the exposure and dulling colors so auto-exposure does not brighten storms back up.
-- `AVoxelWeatherActor` follows the camera: fog and clouds (`UVoxelFogAndCloudsComponent`: the engine's volumetric cloud material for `clouds` and storms; height fog, laid on the sea so mist gathers in low ground, and volumetric fog for `fog`), one precipitation layer per kind (`M_VoxelPrecipitation`, hidden under roofs, leaves and water), wet ground (the `M_VoxelWetness` decal over the weather map's wetness), and generated rain, wind and thunder sound.
+- `AVoxelWeatherActor` follows the camera: fog and clouds (`UVoxelFogAndCloudsComponent`: the engine's volumetric cloud material for `clouds` and storms; height fog, laid on the sea so mist gathers in low ground, and volumetric fog for `fog`), one precipitation layer per kind (`M_VoxelPrecipitation`, hidden under roofs, leaves and water), wet ground (the `M_VoxelWetness` decal over the weather map's wetness), and generated rain and thunder sound (no wind sound: its low roar sounded like surf in calm weather).
+- The height fog glows in the weather's `fog_color` lit by the sky's daylight color (`UVoxelSkySubsystem::GetDaylightColor`: red at sunset, dim at night) and dimmed by `darkness`, with the sky atmosphere's blue on top, so far land fades into the sky behind it instead of a dark band. Under rock (`UVoxelSkySubsystem::GetUnderRock`, `docs/sky.md`) it becomes a cave fog, as in vanilla Minecraft: black, as thick at every height (no longer thicker toward the sea), without volumetric fog, starting 120 m away and hiding everything past about 350 m, so nothing past the near land shows down a long cave.
 - Plants and leaves sway with `add_wind` (`Tools/setup_weather_assets.py`), which reads the wind's direction and phase from `MPC_Weather` and each place's wind strength from `RT_WeatherMap`, so a windy plain sways harder than the forest beside it.
 - Lightning (`AVoxelLightningBolt`) comes from its event's seed, so every player sees the same strike: a jagged channel with forks (`VoxelLightningShape`), a dim leader growing down from the cloud, then one to four return strokes that light the ground and flash the sky (forks light only on the first), and a fading glow. `voxel.Weather.Strike` strikes lightning 300 m in front of the camera (`voxel.Weather.Strike 2000` strikes 2 km away).

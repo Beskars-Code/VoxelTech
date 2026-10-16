@@ -1,0 +1,36 @@
+{
+  "id": "voxeltech:peat",
+  "name": "Peat",
+  "random_rotation": true,
+  "blends_with": ["voxeltech:mud", "voxeltech:dirt", "voxeltech:grass_block"],
+  "model": {
+    "colors": {
+      "deep": "#1f140c",
+      "dark": "#2b1c11",
+      "base": "#372416",
+      "light": "#432d1b",
+      "fiber_dark": "#4e3720",
+      "fiber": "#5f4427",
+      "fiber_light": "#6a4d2e",
+      "wet": "#4f4038"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["deep", "dark", "base", "light", "light"], "scale": 2, "seed": 5011 } },
+      { "pattern": { "rows": [["fiber_dark"], ["dark"], ["fiber"], ["base"], ["fiber_light"], ["dark"]], "size": 1, "only": ["light"] } },
+      { "spots": { "colors": ["wet"], "amount": 0.02, "scale": 1.5, "seed": 5013 } }
+    ]
+  },
+  "details": {
+    "colors": {
+      "root_dark": "#4e3720",
+      "root": "#5f4427",
+      "sheen": "#54453c"
+    },
+    "steps": [
+      { "bumps": { "height": 1, "scale": 4, "seed": 5014 } },
+      { "patches": { "colors": ["root_dark", "root"], "height": [1, 2], "amount": 0.08, "scale": 1, "seed": 5015, "faces": ["top"] } },
+      { "patches": { "colors": ["sheen"], "height": [1, 1], "amount": 0.04, "scale": 2, "seed": 5016, "faces": ["top"] } }
+    ]
+  }
+}

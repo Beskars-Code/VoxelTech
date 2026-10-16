@@ -38,7 +38,7 @@ struct FVoxelEffectsFrame
 
 /**
  * The Rust effects library (crates/effects, through crates/bridge): plays the effects of
- * definitions/effects as particles, small voxel cubes that move, fade and glow. Game thread only.
+ * definitions/effects as particles, small voxel shapes that move, fade and glow. Game thread only.
  */
 class VOXELTECH_API FVoxelEffectsCore
 {

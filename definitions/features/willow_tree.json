@@ -1,0 +1,20 @@
+{
+  "id": "voxeltech:willow_tree",
+  "name": "Willow",
+  "weight": 3,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/willow",
+      "leaves": "voxeltech:leaves/willow",
+      "trunk_height": [
+        9,
+        12
+      ],
+      "crown": "droop",
+      "crown_radius": [
+        4,
+        5
+      ]
+    }
+  }
+}

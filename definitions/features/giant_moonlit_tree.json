@@ -1,0 +1,21 @@
+{
+  "id": "voxeltech:giant_moonlit_tree",
+  "name": "Giant Moonlit Tree",
+  "weight": 1,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/birch",
+      "leaves": "voxeltech:leaves/moonlit",
+      "trunk_height": [
+        14,
+        20
+      ],
+      "trunk_width": 2,
+      "crown": "blob",
+      "crown_radius": [
+        6,
+        8
+      ]
+    }
+  }
+}

@@ -1,0 +1,49 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Misc/TVariant.h"
+
+class UTexture2D;
+class UWorld;
+
+/** A block the crosshair is on, within reach (world blocks: x east, y up, z south). */
+struct FVoxelLookBlock
+{
+	FIntVector Block = FIntVector::ZeroValue;
+	/** The side the aim enters it through, as one unit step out of it toward the eye; zero when the eye is inside it. */
+	FIntVector Face = FIntVector::ZeroValue;
+	/** Its palette number. */
+	uint16 Number = 0;
+
+	bool operator==(const FVoxelLookBlock& Other) const { return Block == Other.Block && Face == Other.Face && Number == Other.Number; }
+};
+
+/**
+ * What the crosshair is on. A block for now; a creature (its name, what it holds and wears, its health) becomes a
+ * second alternative, and then every look mode has to describe it too: the build fails until each does.
+ */
+using FVoxelLookTarget = TVariant<FVoxelLookBlock>;
+
+/** What the look-at panel shows: a picture at the left, a title, and lines under it. */
+struct FVoxelLookInfo
+{
+	TWeakObjectPtr<UTexture2D> Picture;
+	FText Title;
+	TArray<FText> Lines;
+
+	/** A block's item picture and name, which every mode starts from. */
+	static FVoxelLookInfo OfBlock(UWorld& World, const FVoxelLookBlock& Block);
+};
+
+/**
+ * One way of describing what the crosshair is on. voxel.Hud.LookInfo names the one the look-at panel uses
+ * (SVoxelLookPanel registers each under its name); a new mode is a new class and one registration.
+ */
+class IVoxelLookMode
+{
+public:
+	virtual ~IVoxelLookMode() = default;
+	virtual FVoxelLookInfo Describe(UWorld& World, const FVoxelLookBlock& Block) const = 0;
+	/** Seconds after which its lines may be stale while the target stays the same (light, edits), or 0 when they never are. */
+	virtual float RefreshSeconds() const { return 0.f; }
+};

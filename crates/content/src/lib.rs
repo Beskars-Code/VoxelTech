@@ -19,7 +19,7 @@ mod world;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-pub use blocks::{BlockEffects, BlockId, BlockLight, BlockType, Hardness, Variant, VariantId};
+pub use blocks::{BlockEffects, BlockId, BlockLight, BlockType, Facing, Glow, Hardness, IconAnimation, Variant, VariantId};
 pub use content_error::ContentError;
 pub use content_id::ContentId;
 pub use effects::{Effect, Emitter, EmitterColors, Spawn, Trigger};
@@ -33,17 +33,19 @@ pub use weather::{
     WeatherFall, WeatherType, WindSettings, WorldWeather,
 };
 pub use world::{
-    Biome, BiomePlace, BoulderShape, CoverPlace, GroundCover, BushShape, Caves, Climate, Crown, FallenLogShape, Feature, FeatureLayer, Moon,
-    Outcrops, Physics, Ravines, Realistic, SECTION_BLOCKS, Shape, SpireShape, Terrain, TreeShape, Vein, VeinPlacement, WorldSky, WorldType,
+    Biome, BiomePlace, BoulderShape, BushShape, CanyonShape, Caves, Climate, CoverPlace, Crown, FallenLogShape, Feature, FeatureLayer, GroundCover,
+    ATOLL_REEF, AtollShape, DuneShape, FjordShape, Landform, LandformClimate, LandformShape, RegionPlace, SeaCliffShape, SinkholeShape, Moon, Outcrops, Physics, PoolShape, Ravines, Realistic, Region, SECTION_BLOCKS, Shape, SpireFieldShape,
+    SpireShape, Strata, SurfacePatch, TerraceShape, Terrain, TreeShape, Vein, VeinPlacement, VolcanoShape, WorldSky, WorldType,
 };
 
 /// The definition folders, in load order: each kind can refer to the kinds before it.
-const FOLDERS: [&str; 14] = [
+const FOLDERS: [&str; 15] = [
     "icons",
     "effects",
     "blocks",
     "veins",
     "features",
+    "landforms",
     "biomes",
     "precipitation",
     "weather",
@@ -62,6 +64,7 @@ pub struct Content {
     blocks: BTreeMap<BlockId, BlockType>,
     veins: BTreeMap<ContentId, Vein>,
     features: BTreeMap<ContentId, Feature>,
+    landforms: BTreeMap<ContentId, Landform>,
     biomes: BTreeMap<ContentId, Biome>,
     precipitation: BTreeMap<ContentId, Precipitation>,
     weather_types: BTreeMap<ContentId, WeatherType>,
@@ -119,6 +122,14 @@ impl Content {
 
     pub fn feature(&self, id: &str) -> Option<&Feature> {
         self.features.get(id)
+    }
+
+    pub fn landforms(&self) -> impl Iterator<Item = &Landform> {
+        self.landforms.values()
+    }
+
+    pub fn landform(&self, id: &str) -> Option<&Landform> {
+        self.landforms.get(id)
     }
 
     pub fn biome(&self, id: &str) -> Option<&Biome> {
@@ -306,6 +317,7 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
         effects,
         veins: BTreeMap::new(),
         features: BTreeMap::new(),
+        landforms: BTreeMap::new(),
         biomes: BTreeMap::new(),
         precipitation: BTreeMap::new(),
         weather_types: BTreeMap::new(),
@@ -323,6 +335,10 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
     for (label, text) in take("features") {
         let feature = world::parse_feature(&text, &content).map_err(|message| ContentError::new(&label, message))?;
         insert_unique(&mut content.features, feature.id.clone(), feature, &label)?;
+    }
+    for (label, text) in take("landforms") {
+        let landform = world::parse_landform(&text).map_err(|message| ContentError::new(&label, message))?;
+        insert_unique(&mut content.landforms, landform.id.clone(), landform, &label)?;
     }
     for (label, text) in take("biomes") {
         let biome = world::parse_biome(&text, &content).map_err(|message| ContentError::new(&label, message))?;

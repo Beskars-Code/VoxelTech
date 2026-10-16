@@ -30,6 +30,9 @@ pub struct WorldType {
     pub climate: Climate,
     /// Biome IDs. Each place gets the closest fitting one (see `Biome`).
     pub biomes: Vec<ContentId>,
+    /// Landform IDs, shaped onto the terrain in this order (see `Landform`).
+    #[serde(default)]
+    pub landforms: Vec<ContentId>,
     pub caves: Caves,
     pub veins: VeinPlacement,
     /// Weather types, effects, wind and precipitation. Left out, the sky stays clear and still.
@@ -72,6 +75,11 @@ pub struct Realistic {
     pub ocean_depth: f32,
     /// How far the highest peaks rise above sea level.
     pub mountain_height: f32,
+    /// Height of the rolling hills on all land, in blocks (0 for none). Some
+    /// areas are flatter than others; hills fade out at shores, rivers, lakes and landforms.
+    pub hill_height: f32,
+    /// Rough distance between hilltops, in blocks.
+    pub hill_spacing: f32,
     /// Rough distance between neighboring mountain ridges.
     pub ridge_spacing: f32,
     /// Steeper ground than this (height change per block) shows bare stone instead of soil.
@@ -169,14 +177,15 @@ pub(crate) fn parse_world_type(text: &str, content: &Content) -> Result<WorldTyp
         Terrain::Realistic(terrain) => check_realistic(terrain, &world, content)?,
     }
     check_climate(&world.climate)?;
-    check_biomes(&world.biomes, content)?;
+    check_landforms(&world.landforms, content)?;
+    check_biomes(&world.biomes, &world.landforms, content)?;
     check_caves(&world.caves, world.height)?;
     check_veins(&world.veins, world.height, content)?;
     if let Some(weather) = &world.weather {
         check_world_weather(weather, content)?;
     }
     if let Some(sky) = &world.sky {
-        check_world_sky(sky)?;
+        check_world_sky(sky, content)?;
     }
     Ok(world)
 }
@@ -186,7 +195,8 @@ fn check_realistic(terrain: &Realistic, world: &WorldType, content: &Content) ->
         check_variant(variant, content)?;
     }
     check_range("terrain floor_depth", terrain.floor_depth, 1, 8)?;
-    check_lengths("", &[("continent_size", terrain.continent_size), ("ridge_spacing", terrain.ridge_spacing)], 16.0)?;
+    check_lengths("", &[("continent_size", terrain.continent_size), ("ridge_spacing", terrain.ridge_spacing), ("hill_spacing", terrain.hill_spacing)], 16.0)?;
+    require(terrain.hill_height.is_finite() && (0.0..=60.0).contains(&terrain.hill_height), "'hill_height' must be from 0 to 60 blocks")?;
     require(
         terrain.ocean_border >= 0.0 && terrain.ocean_border * 2.0 < world.size as f32,
         "'ocean_border' must leave land in the middle",
@@ -208,11 +218,24 @@ fn check_climate(climate: &Climate) -> Result<(), String> {
     require(climate.cooling_per_block >= 0.0, "'climate.cooling_per_block' must not be negative")
 }
 
-/// Every place must get a biome: at least one land biome for any height, and one ocean biome.
-fn check_biomes(biomes: &[ContentId], content: &Content) -> Result<(), String> {
+fn check_landforms(landforms: &[ContentId], content: &Content) -> Result<(), String> {
+    for (index, id) in landforms.iter().enumerate() {
+        require(content.landform(id.as_str()).is_some(), &format!("'landforms': there is no landform '{id}'"))?;
+        require(!landforms[..index].contains(id), &format!("'landforms' lists '{id}' twice"))?;
+    }
+    Ok(())
+}
+
+/// Every place must get a biome: at least one land biome for any height and
+/// landform, and one ocean biome. A biome's landform must be one the world shapes.
+fn check_biomes(biomes: &[ContentId], landforms: &[ContentId], content: &Content) -> Result<(), String> {
     let mut places = Vec::new();
     for id in biomes {
         let biome = content.biome(id.as_str()).ok_or_else(|| format!("'biomes': there is no biome '{id}'"))?;
+        if let Some(landform) = &biome.landform {
+            require(landforms.contains(landform), &format!("biome '{id}' belongs to landform '{landform}', which 'landforms' does not list"))?;
+            continue;
+        }
         places.push((biome.place, biome.above));
     }
     let places: Vec<BiomePlace> = places.iter().filter(|&&(_, above)| above == 0).map(|&(place, _)| place).collect();

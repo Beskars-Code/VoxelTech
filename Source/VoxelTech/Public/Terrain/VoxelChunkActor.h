@@ -53,11 +53,14 @@ public:
 	 *  shells and liquid surfaces (without). */
 	void ShowMesh(const FVoxelSectionMeshes& Meshes, const FVoxelChunkMaterials& Materials);
 
-	/** Replaces the plants (grass, flowers): one instance per plant block, of its kind's mesh, without collision. */
-	void ShowPlants(const TArray<FVoxelBlockSpot>& Plants, const TMap<uint16, TObjectPtr<UStaticMesh>>& PlantMeshes);
+	/** Replaces the plants (grass, flowers): one instance per plant block, of its kind's mesh, without collision. A plant
+	 *  facing a side (a wall torch) shows its kind's wall mesh, when it has one, turned to its facing. */
+	void ShowPlants(const TArray<FVoxelBlockSpot>& Plants, const TMap<uint16, TObjectPtr<UStaticMesh>>& PlantMeshes,
+		const TMap<uint16, TObjectPtr<UStaticMesh>>& WallMeshes);
 
 	/** Replaces the point lights: one per block giving light, of its color, reaching its level in blocks,
-	 *  CandelaPerLevel bright per level. Lights kept from before stay as they are, so they never blink. */
+	 *  CandelaPerLevel bright per level, where its flame is (a wall torch's leans out from the wall). Lights kept
+	 *  from before stay as they are, so they never blink. */
 	void ShowLights(const TArray<FVoxelBlockSpot>& Lights, const TMap<uint16, FVoxelBlockLight>& BlockLights, float CandelaPerLevel);
 
 	/** Calls Visit with every flickering light (a torch's), its steady intensity and how much it flickers. */
@@ -70,11 +73,15 @@ public:
 	void SetRayTracingView(const FVector& Center, double Distance);
 
 private:
-	UInstancedStaticMeshComponent* PlantComponent(uint16 Number, UStaticMesh* PlantMesh);
+	/** Shows each kind's instances in ByKind with its mesh in Meshes, on its component in Components; clears the others. */
+	void ShowInstances(const TMap<uint16, TArray<FTransform>>& ByKind, const TMap<uint16, TObjectPtr<UStaticMesh>>& Meshes,
+		TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>>& Components);
+	UInstancedStaticMeshComponent* PlantComponent(uint16 Number, UStaticMesh* PlantMesh,
+		TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>>& Components);
 	/** Removes every light whose block is not in Wanted. */
-	void RemoveLightsBut(const TMap<FIntVector, const FVoxelBlockLight*>& Wanted);
-	/** A new point light for the block at Block, colored and sized by ShowLights. */
-	UPointLightComponent* NewLightComponent(const FIntVector& Block);
+	void RemoveLightsBut(const TMap<FIntVector, const FVoxelBlockSpot*>& Wanted);
+	/** A new point light, placed, colored and sized by ShowLights. */
+	UPointLightComponent* NewLightComponent();
 	void FinishSolidCollision();
 
 	void ShowSection(UProceduralMeshComponent& Target, int32 Section, const struct FVoxelSectionMesh& SectionMesh,
@@ -95,6 +102,10 @@ private:
 	/** One instanced mesh per plant kind (palette number) in this chunk column. */
 	UPROPERTY()
 	TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>> PlantComponents;
+
+	/** One instanced mesh per plant kind on walls (wall torches) in this chunk column. */
+	UPROPERTY()
+	TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>> WallComponents;
 
 	/** One point light per block giving light in this chunk column, by block position. */
 	UPROPERTY()

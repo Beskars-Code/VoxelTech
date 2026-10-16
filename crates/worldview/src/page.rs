@@ -46,6 +46,7 @@ const PAGE: &str = r##"<!doctype html>
   <h2>Zoom</h2><div id="zooms"></div>
   <h2>Under the cursor</h2><div id="hover">Move over the map.</div>
   <h2>Biomes</h2><div id="legend"></div>
+  <h2>Landforms</h2><div id="landform_legend"></div>
 </div>
 <div id="main">
   <div class="stack" id="stack"></div>
@@ -61,6 +62,7 @@ const $ = (id) => document.getElementById(id);
 
 $("meta").innerHTML = `${M.world}, seed ${M.seed}<br>sea level y=${M.seaLevel}, height ${M.height}<br>spawn x=${M.spawn[0]}, z=${M.spawn[1]}`;
 $("legend").innerHTML = M.biomes.map((b) => `<div><span class="swatch" style="background:${b.color}"></span>${b.name}</div>`).join("");
+$("landform_legend").innerHTML = M.landforms.map((l) => `<div><span class="swatch" style="background:${l.color}"></span>${l.name}</div>`).join("");
 $("opacity").oninput = render;
 
 function view() { return M.views[state.view]; }

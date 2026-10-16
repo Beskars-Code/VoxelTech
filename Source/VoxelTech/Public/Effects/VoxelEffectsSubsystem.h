@@ -37,6 +37,9 @@ protected:
 
 private:
 	void Start();
+	/** Spawns the actor drawing the particles, with the effect materials; false when they are missing or the
+	 *  content has no shape to draw (or more than the actor can). */
+	bool SpawnActor();
 	void HandleEffectSpots(const FIntPoint& Chunk, const TArray<FVoxelEffectSpot>& Spots);
 	void HandleBlocksRemoved(const TArray<FVoxelRemovedBlock>& Blocks);
 	/** Flickers the lights near the camera of blocks whose light flickers, as their flames do in M_VoxelGlowModel. */

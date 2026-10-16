@@ -6,5 +6,7 @@ version.workspace = true
 [dependencies]
 voxeltech-content = { path = "../content" }
 voxeltech-effects = { path = "../effects" }
+voxeltech-mesher = { path = "../mesher" }
 voxeltech-picture = { path = "../picture" }
+worldgen = { path = "../worldgen", default-features = false }
 png.workspace = true

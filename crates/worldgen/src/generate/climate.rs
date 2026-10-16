@@ -3,7 +3,7 @@
 //! know how warm, wet and open each place is. Rivers and lakes count as land
 //! here, which is close enough for weather.
 
-use content::{Content, Terrain, WorldType};
+use content::{Content, WorldType};
 
 use super::biomes::{BiomePlan, ClimateSample};
 use super::palette::Palette;
@@ -27,18 +27,17 @@ pub struct ClimatePoint {
 
 impl ClimatePlan {
     pub fn new(content: &Content, world_type: &WorldType, seed: u64, palette: &Palette) -> Result<Self, String> {
-        let terrain = match &world_type.terrain {
-            Terrain::Realistic(shape) => TerrainPlan::new(shape, world_type.size, palette)?,
-        };
-        let biomes = BiomePlan::new(&world_type.biomes, &world_type.climate, content, palette)?;
+        let terrain = TerrainPlan::new(world_type, content, palette)?;
+        let biomes = BiomePlan::new(&world_type.biomes, &world_type.landforms, &world_type.climate, content, palette)?;
         Ok(Self { seed, terrain, biomes })
     }
 
     /// The climate at `(x, z)`, in blocks.
     pub fn at(&self, x: f64, z: f64) -> ClimatePoint {
-        let elevation = self.terrain.shape(self.seed, x, z).elevation;
+        let shape = self.terrain.shape(self.seed, x, z);
+        let elevation = shape.elevation;
         let climate = self.biomes.climate(self.seed, x, z, elevation);
-        let biome = self.biomes.pick(self.seed, (x, z), elevation, elevation, elevation < 0.0, climate);
+        let biome = self.biomes.pick(self.seed, (x, z), elevation, elevation, elevation < 0.0, climate, shape.landform);
         ClimatePoint { biome, climate, elevation }
     }
 }

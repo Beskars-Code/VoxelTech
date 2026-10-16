@@ -1,0 +1,25 @@
+{
+  "id": "voxeltech:orange_sand",
+  "name": "Orange Sand",
+  "random_rotation": true,
+  "blends_with": ["voxeltech:sand", "voxeltech:red_sand"],
+  "model": {
+    "colors": {
+      "dark": "#c87528",
+      "base": "#db8a36",
+      "light": "#e9a24d",
+      "grain": "#a85d20"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["dark", "base", "base", "light"], "scale": 1.5, "seed": 5021 } },
+      { "spots": { "colors": ["grain"], "amount": 0.05, "scale": 1, "seed": 5022 } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 1, "scale": 5, "seed": 5023, "faces": ["top"] } },
+      { "bumps": { "height": 1, "scale": 4, "seed": 5024, "faces": ["north", "south", "east", "west"] } }
+    ]
+  }
+}

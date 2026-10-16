@@ -1,0 +1,68 @@
+{
+  "id": "voxeltech:hoodoo_valley",
+  "name": "Hoodoo Valley",
+  "place": "land",
+  "temperature": 0.63,
+  "humidity": 0.12,
+  "landform": "voxeltech:hoodoo_valley",
+  "surface": "voxeltech:red_sand",
+  "surface_patches": [
+    {
+      "block": "voxeltech:terracotta/white",
+      "amount": 0.2,
+      "size": 8
+    }
+  ],
+  "soil": "voxeltech:terracotta/orange",
+  "soil_depth": [
+    2,
+    4
+  ],
+  "strata": {
+    "bands": [
+      "voxeltech:terracotta/orange",
+      "voxeltech:terracotta/white",
+      "voxeltech:terracotta/red",
+      "voxeltech:terracotta/white",
+      "voxeltech:terracotta/yellow"
+    ],
+    "band_height": 2,
+    "depth": 60
+  },
+  "features": [
+    {
+      "spacing": 23,
+      "chance": 0.12,
+      "kinds": [
+        "voxeltech:spruce_tree"
+      ]
+    },
+    {
+      "spacing": 31,
+      "chance": 0.1,
+      "kinds": [
+        "voxeltech:dead_tree"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:dead_bush"
+      ],
+      "chance": 0.02
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/dry"
+      ],
+      "chance": 0.08,
+      "clumps": 0.6
+    }
+  ],
+  "map_color": "#df8a6a",
+  "weather": {
+    "wind": 1.3,
+    "precipitation": 0.4
+  }
+}

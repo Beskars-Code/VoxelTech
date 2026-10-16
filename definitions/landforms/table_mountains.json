@@ -1,0 +1,33 @@
+{
+  "id": "voxeltech:table_mountains",
+  "name": "Table Mountains",
+  "region": {
+    "size": 6000,
+    "amount": 0.35
+  },
+  "climate": {
+    "temperature": [
+      0.75,
+      1
+    ],
+    "humidity": [
+      0.62,
+      0.82
+    ]
+  },
+  "map_color": "#2e6e4a",
+  "shape": {
+    "spires": {
+      "spacing": 220,
+      "chance": 0.35,
+      "radius": [
+        30,
+        40
+      ],
+      "height": [
+        90,
+        150
+      ]
+    }
+  }
+}

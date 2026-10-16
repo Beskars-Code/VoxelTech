@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:cherry_planks",
+  "station": "hand",
+  "ingredients": [{ "item": "voxeltech:log/cherry", "count": 1 }],
+  "result": { "item": "voxeltech:planks/cherry", "count": 4 },
+  "seconds": 1
+}

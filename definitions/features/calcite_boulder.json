@@ -1,0 +1,18 @@
+{
+  "id": "voxeltech:calcite_boulder",
+  "name": "Calcite Boulder",
+  "weight": 2,
+  "shape": {
+    "boulder": {
+      "blocks": [
+        "voxeltech:calcite",
+        "voxeltech:calcite",
+        "voxeltech:stone"
+      ],
+      "radius": [
+        1,
+        3
+      ]
+    }
+  }
+}

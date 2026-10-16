@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:willow_planks",
+  "station": "hand",
+  "ingredients": [{ "item": "voxeltech:log/willow", "count": 1 }],
+  "result": { "item": "voxeltech:planks/willow", "count": 4 },
+  "seconds": 1
+}

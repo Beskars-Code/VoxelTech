@@ -57,11 +57,11 @@ void AVoxelWeatherActor::Setup(const FVoxelWeatherCore& Core)
 	}
 }
 
-void AVoxelWeatherActor::Show(const FVoxelWeatherSample& Weather, const FVector& Camera, float Flash, float MostWet, float Daylight, const FLinearColor& DaylightColor)
+void AVoxelWeatherActor::Show(const FVoxelWeatherSample& Weather, const FVector& Camera, float Flash, float MostWet, float Daylight)
 {
 	SetActorLocation(Camera);
 	WetGround->SetVisibility(MostWet > 0.01f && WetGround->GetDecalMaterial() != nullptr);
-	FogAndClouds->Apply(Weather, DaylightColor);
+	FogAndClouds->Apply(Weather);
 	if (Shelter) { Shelter->Update(*GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>(), Camera); }
 	const FVector4f ShelterArea = Shelter ? Shelter->Area(Camera) : FVector4f::Zero();
 	// Drops and flakes glow by themselves, so they dim with storms and the night like everything the sky lights.
@@ -72,7 +72,7 @@ void AVoxelWeatherActor::Show(const FVoxelWeatherSample& Weather, const FVector&
 		Precipitation[Index]->Show(Weather.Precipitation[Index], Weather.Wind, Camera, Brightness, ShelterTexture, ShelterArea);
 		if (Wets[Index]) { Rain = FMath::Max(Rain, Weather.Precipitation[Index]); }
 	}
-	Sound->SetWeather(Rain, Weather.Wind.Size(), Weather.Gusts);
+	Sound->SetRain(Rain);
 }
 
 void AVoxelWeatherActor::Thunder(float Delay, float Strength, float Distance)

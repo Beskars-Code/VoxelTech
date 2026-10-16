@@ -1,0 +1,70 @@
+{
+  "id": "voxeltech:leaf_litter",
+  "name": "Leaf Litter",
+  "opaque": false,
+  "plant": true,
+  "model": {
+    "colors": {
+      "litter": "#b07a3c",
+      "litter_top": "#c08a48",
+      "litter_dry": "#7a5834",
+      "litter_dry_light": "#93703f"
+    },
+    "steps": [
+      {"box": {"from": [0, 0, 0], "to": [30, 0, 30], "color": "litter"}},
+      {"spots": {"colors": ["empty"], "amount": 0.45, "scale": 2, "seed": 5121, "only": ["litter"]}},
+      {"box": {"from": [1, 1, 1], "to": [29, 1, 29], "color": "litter_top"}},
+      {"spots": {"colors": ["empty"], "amount": 0.82, "scale": 1.5, "seed": 5122, "only": ["litter_top"]}},
+      {"spots": {"colors": ["litter_dry", "litter_dry_light"], "amount": 0.12, "scale": 1.5, "seed": 5123, "only": ["litter", "litter_top"]}}
+    ]
+  },
+  "variants": {
+    "red": {
+      "name": "Red Leaf Litter",
+      "colors": {
+        "red_leaf_dark": "#8e2a1c",
+        "red_leaf": "#ab3622",
+        "red_leaf_light": "#c64b2c"
+      },
+      "steps": [
+        {"noise": {"colors": ["red_leaf_dark", "red_leaf", "red_leaf_light"], "scale": 1.5, "seed": 5124, "only": ["litter", "litter_top"]}}
+      ]
+    },
+    "orange": {
+      "name": "Orange Leaf Litter",
+      "colors": {
+        "orange_leaf_dark": "#b4561a",
+        "orange_leaf": "#d06c22",
+        "orange_leaf_light": "#e58835"
+      },
+      "steps": [
+        {"noise": {"colors": ["orange_leaf_dark", "orange_leaf", "orange_leaf_light"], "scale": 1.5, "seed": 5125, "only": ["litter", "litter_top"]}}
+      ]
+    },
+    "yellow": {
+      "name": "Yellow Leaf Litter",
+      "colors": {
+        "yellow_leaf_dark": "#c2921c",
+        "yellow_leaf": "#d9ac2a",
+        "yellow_leaf_light": "#eac748"
+      },
+      "steps": [
+        {"noise": {"colors": ["yellow_leaf_dark", "yellow_leaf", "yellow_leaf_light"], "scale": 1.5, "seed": 5126, "only": ["litter", "litter_top"]}}
+      ]
+    },
+    "pink": {
+      "name": "Cherry Petals",
+      "colors": {
+        "petal_dark": "#dc8aab",
+        "petal": "#eda5c0",
+        "petal_light": "#f8c6d8",
+        "petal_pale": "#fbe4ec"
+      },
+      "steps": [
+        {"spots": {"colors": ["empty"], "amount": 0.35, "scale": 1, "seed": 5127, "only": ["litter", "litter_top", "litter_dry", "litter_dry_light"]}},
+        {"noise": {"colors": ["petal_dark", "petal", "petal_light"], "scale": 1.5, "seed": 5128, "only": ["litter", "litter_top"]}},
+        {"noise": {"colors": ["petal_light", "petal_pale"], "scale": 1, "seed": 5129, "only": ["litter_dry", "litter_dry_light"]}}
+      ]
+    }
+  }
+}

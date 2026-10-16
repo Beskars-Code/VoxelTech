@@ -19,9 +19,29 @@ namespace
 	TAutoConsoleVariable<float> HeldHour(TEXT("voxel.Sky.Hour"), -1.f,
 		TEXT("Holds the sky at this hour (0 to 24) on this machine only, for tests and screenshots; -1 follows the world's clock."));
 
+	/** Where the sky's reach is felt around a covered block (blocks along x and z, at its height): 16 blocks out, past the widest tree crown. */
+	const FIntPoint AroundBlock[] = {{16, 0}, {-16, 0}, {0, 16}, {0, -16}, {11, 11}, {11, -11}, {-11, 11}, {-11, -11}};
+	/** Seconds for the under-rock value to move halfway to what the camera's place gives now. */
+	constexpr float UnderRockHalfLife = 0.5f;
+	/** IsUnderRock turns on above the first and off below the second. */
+	constexpr float EnterRock = 0.75f;
+	constexpr float LeaveRock = 0.25f;
+
 	UDbConnection* Connection(const UWorld* World)
 	{
 		return World->GetGameInstance()->GetSubsystem<UVoxelConnectionSubsystem>()->GetConnection();
+	}
+
+	/** How far under rock a block (world blocks) is: 0 when the sky reaches it, else the share of the blocks around it the sky does not reach either. */
+	float UnderRockAt(const UVoxelTerrainSubsystem& Terrain, const FIntVector& Block)
+	{
+		if (Terrain.IsOpenSky(Block)) { return 0.f; }
+		int32 Covered = 0;
+		for (const FIntPoint& Step : AroundBlock)
+		{
+			Covered += Terrain.IsOpenSky(Block + FIntVector(Step.X, 0, Step.Y)) ? 0 : 1;
+		}
+		return static_cast<float>(Covered) / static_cast<float>(UE_ARRAY_COUNT(AroundBlock));
 	}
 }
 
@@ -127,6 +147,7 @@ void UVoxelSkySubsystem::Tick(float DeltaTime)
 {
 	FVector Camera;
 	if (!Actor || !CameraLocation(Camera)) { return; }
+	MeasureUnderRock(Camera, DeltaTime);
 	if (!Core)
 	{
 		Actor->Show(nullptr, Camera, Weather);
@@ -143,14 +164,13 @@ FVoxelSkyNow UVoxelSkySubsystem::NowHere() const
 	return Core->At(FVoxelSkyCore::UtcNow(), ClockOffset, Held);
 }
 
-FString UVoxelSkySubsystem::GetClockText() const
+TOptional<int32> UVoxelSkySubsystem::GetClockMinute() const
 {
 	if (!Core)
 	{
-		return FString();
+		return {};
 	}
-	const int32 Minutes = FMath::FloorToInt32(NowHere().Time * 1440.0) % 1440;
-	return FString::Printf(TEXT("%02d:%02d"), Minutes / 60, Minutes % 60);
+	return FMath::FloorToInt32(NowHere().Time * 1440.0) % 1440;
 }
 
 bool UVoxelSkySubsystem::CameraLocation(FVector& Out) const
@@ -159,6 +179,18 @@ bool UVoxelSkySubsystem::CameraLocation(FVector& Out) const
 	if (!Player || !Player->PlayerCameraManager) { return false; }
 	Out = Player->PlayerCameraManager->GetCameraLocation();
 	return true;
+}
+
+void UVoxelSkySubsystem::MeasureUnderRock(const FVector& Camera, float DeltaTime)
+{
+	// Unreal's X, Y, Z are the world's x, z and height.
+	const double Size = FVoxelTerrainCore::BlockSize;
+	const FIntVector Eye(FMath::FloorToInt32(Camera.X / Size), FMath::FloorToInt32(Camera.Z / Size), FMath::FloorToInt32(Camera.Y / Size));
+	const float Here = UnderRockAt(*GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>(), Eye);
+	UnderRock = FMath::Lerp(Here, UnderRock, FMath::Pow(0.5f, DeltaTime / UnderRockHalfLife));
+	// Settle on it, so the fog stops changing once the camera's place does.
+	if (FMath::IsNearlyEqual(UnderRock, Here, 0.001f)) { UnderRock = Here; }
+	bUnderRock = UnderRock > (bUnderRock ? LeaveRock : EnterRock);
 }
 
 void UVoxelSkySubsystem::HandleClockInsert(const FEventContext& Context, const FWorldClockType& NewRow) { ReadClock(); }

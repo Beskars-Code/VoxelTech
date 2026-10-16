@@ -103,6 +103,18 @@ pub fn gullies(seed: u64, stream: u64, x: f64, z: f64, along_x: f64, along_z: f6
     sum / weights
 }
 
+/// The noise level an `amount` from 0 (nothing) to 1 (nearly everything) starts
+/// at: layered noise rarely leaves -0.5 to 0.5, so the amount spans that range.
+pub fn noise_level(amount: f64) -> f64 {
+    0.5 - amount
+}
+
+/// 0 at `edge0`, 1 at `edge1`, smooth in between (either way round).
+pub fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// Doubles the scale and rotates by about 37 degrees, so layers do not line up.
 fn turn(x: f64, z: f64) -> (f64, f64) {
     (1.6 * x - 1.2 * z + 17.3, 1.2 * x + 1.6 * z - 9.1)

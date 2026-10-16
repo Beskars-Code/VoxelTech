@@ -1,0 +1,31 @@
+{
+  "id": "voxeltech:atolls",
+  "name": "Atolls",
+  "region": {
+    "size": 6000,
+    "amount": 0.65,
+    "place": "sea"
+  },
+  "climate": {
+    "temperature": [
+      0.75,
+      1
+    ],
+    "humidity": [
+      0,
+      1
+    ]
+  },
+  "map_color": "#57d3cf",
+  "shape": {
+    "atolls": {
+      "spacing": 900,
+      "radius": [
+        90,
+        240
+      ],
+      "ring_width": 26,
+      "lagoon_depth": 5
+    }
+  }
+}

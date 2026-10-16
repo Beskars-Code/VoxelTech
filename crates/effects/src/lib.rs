@@ -14,7 +14,7 @@ mod random;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use content::{Content, Emitter, Rgb, SECTION_BLOCKS, Spawn};
+use content::{Content, Emitter, Facing, Rgb, SECTION_BLOCKS, Spawn};
 
 pub use colors::block_colors;
 use library::Library;
@@ -25,9 +25,9 @@ use random::Random;
 
 /// The most particles of one shape alive at once; that shape spawns none past
 /// it, so one effect (leaves in a forest) never crowds out another (a torch).
-pub const MOST_PER_SHAPE: usize = 1024;
+const MOST_PER_SHAPE: usize = 1024;
 /// Blocks play their ambient effects only within this many blocks of the camera.
-pub const AMBIENT_REACH: f64 = 32.0;
+const AMBIENT_REACH: f64 = 32.0;
 
 /// One effect of the library, by its place in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,10 +38,50 @@ pub struct EffectRef(usize);
 pub struct Source {
     /// The block's lowest corner, in blocks (y up).
     pub block: [i32; 3],
+    /// How it sits there: its effects turn and move with it (a wall torch's flame).
+    pub pose: Pose,
     /// Its voxels' colors, for emitters with `"colors": "block"`.
     pub colors: Arc<[Rgb]>,
     /// Whether the block right below it is air.
     pub air_below: bool,
+}
+
+/// How a placed block sits in its cell: the way it faces, and how far its effects move from where its
+/// model has them (a wall torch's tip), in blocks before turning to the facing.
+#[derive(Clone, Copy, Debug)]
+pub struct Pose {
+    pub facing: Facing,
+    pub shift: [f32; 3],
+}
+
+impl Pose {
+    /// A block as its model has it.
+    pub const UPRIGHT: Pose = Pose { facing: Facing::Up, shift: [0.0; 3] };
+
+    /// Where a point of the block's model (blocks from its lowest corner) is once the block sits this way.
+    fn place(&self, point: [f32; 3]) -> [f32; 3] {
+        self.facing.place(point, self.shift)
+    }
+}
+
+/// Where a particle is born: the lowest corner of its block (blocks, y up) and how the block sits.
+#[derive(Clone, Copy)]
+pub(crate) struct Spot {
+    corner: [f64; 3],
+    pose: Pose,
+}
+
+impl Spot {
+    /// A point given in the block's model (blocks from its corner), in the world.
+    pub(crate) fn place(&self, point: [f32; 3]) -> [f64; 3] {
+        let placed = self.pose.place(point);
+        std::array::from_fn(|axis| self.corner[axis] + f64::from(placed[axis]))
+    }
+
+    /// A direction given in the block's model, turned the way the block faces.
+    pub(crate) fn turn(&self, direction: [f32; 3]) -> [f32; 3] {
+        self.pose.facing.turn(direction)
+    }
 }
 
 /// What `step` needs to know about the world this frame.
@@ -57,7 +97,7 @@ pub struct Frame {
 /// One ambient emitter of a block, with how far it is to its next particle.
 struct Ambient {
     emitter: usize,
-    block: [f64; 3],
+    spot: Spot,
     colors: Arc<[Rgb]>,
     /// Particles owed; one spawns each time it passes 1.
     owed: f32,
@@ -97,8 +137,8 @@ impl Effects {
                 if self.library.emitters[emitter].needs_air_below && !source.air_below {
                     continue;
                 }
-                let block = source.block.map(f64::from);
-                ambient.push(Ambient { emitter, block, colors: source.colors.clone(), owed: self.random.unit() });
+                let spot = Spot { corner: source.block.map(f64::from), pose: source.pose };
+                ambient.push(Ambient { emitter, spot, colors: source.colors.clone(), owed: self.random.unit() });
             }
         }
         if ambient.is_empty() {
@@ -117,7 +157,7 @@ impl Effects {
             let Spawn::Burst(count) = self.library.emitters[emitter].spawn else { continue };
             played = true;
             for _ in 0..count {
-                self.spawn(emitter, block, colors);
+                self.spawn(emitter, Spot { corner: block, pose: Pose::UPRIGHT }, colors);
             }
         }
         played
@@ -155,13 +195,13 @@ impl Effects {
                 owe_particles(ambient, &self.library.emitters, frame.seconds, room, &mut due);
             }
         }
-        for (emitter, block, colors) in due {
-            self.spawn(emitter, block, &colors);
+        for (emitter, spot, colors) in due {
+            self.spawn(emitter, spot, &colors);
         }
     }
 
     /// A new particle of one of the emitter's shapes, unless that shape has no room left.
-    fn spawn(&mut self, emitter: usize, block: [f64; 3], colors: &[Rgb]) {
+    fn spawn(&mut self, emitter: usize, spot: Spot, colors: &[Rgb]) {
         let shapes = self.library.emitter_shapes[emitter].clone();
         let shape = shapes.start + (self.random.unit() * shapes.len() as f32) as usize;
         if self.counts[shape] >= MOST_PER_SHAPE {
@@ -169,12 +209,12 @@ impl Effects {
         }
         self.counts[shape] += 1;
         let settings = &self.library.emitters[emitter];
-        self.particles.push(Particle::spawn(emitter, settings, shape, block, colors, &mut self.random));
+        self.particles.push(Particle::spawn(emitter, settings, shape, spot, colors, &mut self.random));
     }
 }
 
-/// A particle owed: its emitter, the lowest corner of its block, and the block's colors.
-type Due = (usize, [f64; 3], Arc<[Rgb]>);
+/// A particle owed: its emitter, where its block is and how it sits, and the block's colors.
+type Due = (usize, Spot, Arc<[Rgb]>);
 
 /// Adds to `due` the particles a column's ambient emitters owe after `seconds`, while there is room.
 fn owe_particles(ambient: &mut [Ambient], emitters: &[Emitter], seconds: f32, room: usize, due: &mut Vec<Due>) {
@@ -184,7 +224,7 @@ fn owe_particles(ambient: &mut [Ambient], emitters: &[Emitter], seconds: f32, ro
         let whole = source.owed.floor();
         source.owed -= whole;
         let count = (whole as usize).min(room.saturating_sub(due.len()));
-        due.extend(std::iter::repeat_n((source.emitter, source.block, source.colors.clone()), count));
+        due.extend(std::iter::repeat_n((source.emitter, source.spot, source.colors.clone()), count));
     }
 }
 

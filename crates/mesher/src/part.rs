@@ -7,7 +7,7 @@ use content::{VOXELS_PER_SIDE, VoxelModel};
 use crate::block_shape::{Packed, pack};
 use crate::direction::{DIRECTIONS, Direction};
 use crate::greedy::merge_faces;
-use crate::mesh_data::MeshData;
+use crate::mesh_data::{MeshData, WHOLE_FACE};
 
 const VOXEL: f32 = 1.0 / VOXELS_PER_SIDE as f32;
 
@@ -25,7 +25,7 @@ pub fn mesh_part(model: &VoxelModel, origin: [f32; 3]) -> MeshData {
                 let along = if direction.positive { layer + 1 } else { layer };
                 let plane = origin[direction.axis] + along as f32 * VOXEL;
                 let span = |start: f32, from: usize, count: usize| [start + from as f32 * VOXEL, start + (from + count) as f32 * VOXEL];
-                mesh.add_quad(direction, plane, span(origin[u_axis], u, run), span(origin[v_axis], v, rows), color, 0);
+                mesh.add_quad(direction, plane, [span(origin[u_axis], u, run), span(origin[v_axis], v, rows)], WHOLE_FACE, color, 0);
             });
         }
     }

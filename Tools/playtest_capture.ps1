@@ -34,7 +34,9 @@ param(
     [int]$Settle = 15,
     [int]$WaitMinutes = 30,
     [int]$TimeoutSeconds = 300,
-    [switch]$Window
+    [switch]$Window,
+    [switch]$AbortOnOtherUnreal,
+    [ValidateRange(0, 1024)][double]$MinCommitHeadroomGiB = 0
 )
 
 function Wait-CaptureTurn($Mutex, [TimeSpan]$Timeout) {
@@ -42,6 +44,68 @@ function Wait-CaptureTurn($Mutex, [TimeSpan]$Timeout) {
     catch [System.Threading.AbandonedMutexException] { return $true }
 }
 
+function Get-CaptureGuardReason([int]$OwnGamePid = 0) {
+    if ($AbortOnOtherUnreal) {
+        $other = @(Get-Process UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $OwnGamePid })
+        if ($other.Count) { return "Another Unreal process is running: $($other.Id -join ',')." }
+    }
+    if ($MinCommitHeadroomGiB -gt 0) {
+        $memory = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory -ErrorAction Stop
+        if ($memory.CommitLimit -le 0) { throw 'System commit counter is unavailable.' }
+        $headroom = ([double]$memory.CommitLimit - [double]$memory.CommittedBytes) / 1GB
+        if ($headroom -lt $MinCommitHeadroomGiB) { return "Commit headroom $headroom GiB is below $MinCommitHeadroomGiB GiB." }
+    }
+    return ''
+}
+
+function Assert-CaptureGameOwnership($Game, [DateTime]$CreatedUtc) {
+    $current = Get-CimInstance Win32_Process -Filter "ProcessId = $($Game.Id)" -ErrorAction Stop
+    $projectArgument = '(?:^|\s)"?' + [regex]::Escape((Join-Path $project 'VoxelTech.uproject')) + '"?(?=\s|$)'
+    $shotArgument = '(?:^|\s)-VoxelPlaytest=(?:"' + [regex]::Escape($shot) + '"|' + [regex]::Escape($shot) + ')(?=\s|$)'
+    $checks = @(
+        $current.ProcessId -eq $Game.Id
+        $current.ParentProcessId -eq $PID
+        $current.ExecutablePath -eq $editor
+        $current.CreationDate.ToUniversalTime().ToString('yyyyMMddHHmmssffffff') -eq $CreatedUtc.ToString('yyyyMMddHHmmssffffff')
+        $current.CommandLine -match $projectArgument
+        $current.CommandLine -match $shotArgument
+    )
+    if ($checks -contains $false) { throw 'Game PID, creation time, executable, parent, project or capture flag did not match; refusing termination.' }
+}
+
+function Write-CaptureGuardReport([string]$Stage, [string]$Reason, [int]$GamePid = 0) {
+    try {
+        [void][IO.Directory]::CreateDirectory((Join-Path $project 'Saved/Diagnostics'))
+        [ordered]@{ Utc = [DateTime]::UtcNow.ToString('o'); Name = $Name; Stage = $Stage; Reason = $Reason; GamePid = $GamePid;
+            GameCreatedUtc = $(if ($GamePid) { $gameCreatedUtc.ToString('o') } else { $null }); Project = $project; Screenshot = $shot;
+            AbortOnOtherUnreal = [bool]$AbortOnOtherUnreal; MinCommitHeadroomGiB = $MinCommitHeadroomGiB } |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $project "Saved/Diagnostics/CaptureGuard_$Name.json") -Encoding UTF8 -ErrorAction Stop
+    } catch { Write-Warning "Capture guard could not save its report: $($_.Exception.Message)" -WarningAction Continue }
+}
+
+function Wait-GuardedGameExit($Game, [DateTime]$CreatedUtc) {
+    $cleanupNeeded = $false
+    while ($true) {
+        try {
+            if ($Game.HasExited) {
+                if ($cleanupNeeded) { Write-CaptureGuardReport 'cleanup_aborted' 'Interrupted wrapper cleanup confirmed owned game exit.' $Game.Id }
+                return
+            }
+            $cleanupNeeded = $true
+            Write-CaptureGuardReport 'cleanup_stop_requested' 'Wrapper cleanup requires confirmed owned game exit.' $Game.Id
+            Assert-CaptureGameOwnership $Game $CreatedUtc
+            $Game.Kill()
+            [void]$Game.WaitForExit(1000)
+        } catch {
+            Write-CaptureGuardReport 'cleanup_waiting' $_.Exception.Message $Game.Id
+            Start-Sleep -Seconds 1
+        }
+    }
+}
+
+$guarded = $AbortOnOtherUnreal -or $MinCommitHeadroomGiB -gt 0
+$game = $null
+$gameCreatedUtc = [DateTime]::MinValue
 $deadline = (Get-Date).AddMinutes($WaitMinutes)
 $captureMutex = [System.Threading.Mutex]::new($false, 'Local\VoxelTech.PlaytestCapture')
 $ownsCaptureMutex = $false
@@ -73,16 +137,56 @@ try {
         "-VoxelPlaytest=`"$shot`" -VoxelPlaytestSettle=$Settle $Options -log=$log -VoxelCaptureBinary=$captureBinary" +
         $(if ($Chat) { " -VoxelPlaytestChat=`"$Chat`"" } else { "" }) +
         $(if ($Shots) { " -VoxelPlaytestShots=`"$Shots`"" } else { "" })
+    try { $admissionReason = Get-CaptureGuardReason }
+    catch { $admissionReason = "Capture guard read failed: $($_.Exception.Message)" }
+    if ($admissionReason) {
+        Write-CaptureGuardReport 'admission_aborted' $admissionReason
+        Write-Output "ABORTED before launch: $admissionReason"
+        exit 1
+    }
     $launched = Get-Date
     $game = Start-Process -FilePath $editor -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    if ($guarded) { [void]$game.Handle }
+    $gameCreatedUtc = $game.StartTime.ToUniversalTime()
     $others = 0
     $closing = $null
+    $guardAbortReason = ''
+    $guardTerminationReason = ''
+    $stopRequested = $false
     while (-not $game.HasExited) {
+        if ($stopRequested) { [void]$game.WaitForExit(1000); continue }
+        if ($guarded -and -not $guardAbortReason) {
+            try { $guardAbortReason = Get-CaptureGuardReason $game.Id }
+            catch { $guardAbortReason = "Capture guard read failed: $($_.Exception.Message)" }
+        }
         if (Get-Process UnrealEditor -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $game.Id }) { $others++ }
         # Some shutdowns hang after the capture is written: give the game 15 s once it starts exiting.
         if (-not $closing -and (Test-Path $logPath) -and (Select-String -Path $logPath -Pattern "Exiting ShaderCompilingThread" -Quiet)) { $closing = Get-Date }
         $hung = $closing -and ((Get-Date) - $closing).TotalSeconds -gt 15
-        if ($hung -or ((Get-Date) - $game.StartTime).TotalSeconds -gt $TimeoutSeconds) {
+        if ($hung -or ((Get-Date) - $game.StartTime).TotalSeconds -gt $TimeoutSeconds -or $guardAbortReason) {
+            if ($guarded) {
+                $guardTerminationReason = if ($guardAbortReason) { $guardAbortReason }
+                    elseif ($hung) { 'Game shutdown remained active for more than 15 seconds.' }
+                    else { "Game exceeded the $TimeoutSeconds second timeout." }
+                try { Assert-CaptureGameOwnership $game $gameCreatedUtc }
+                catch {
+                    Write-CaptureGuardReport 'termination_refused' $_.Exception.Message $game.Id
+                    Write-Output "Capture guard could not verify its game: $($_.Exception.Message)"
+                    Start-Sleep -Seconds 1
+                    continue
+                }
+            }
+            if ($guarded) {
+                Write-CaptureGuardReport 'game_stop_requested' $guardTerminationReason $game.Id
+                try { $game.Kill(); $stopRequested = $true }
+                catch {
+                    Write-CaptureGuardReport 'termination_failed' $_.Exception.Message $game.Id
+                    Start-Sleep -Seconds 1
+                    continue
+                }
+                Write-Output "STOP requested for game $($game.Id): $guardTerminationReason"
+                continue
+            }
             $game.Kill()
             if (-not $hung) { Write-Output "KILLED after $TimeoutSeconds s" }
             break
@@ -103,7 +207,13 @@ try {
         Select-String -Path $logPath -Pattern "VoxelPlaytestShots:|Shot .*: no player" | ForEach-Object { $_.Line }
     } elseif (Test-Path $shot) { Write-Output "screenshot: $shot" } else { Write-Output "no screenshot" }
     Write-Output ("game ran {0:N0} s" -f ((Get-Date) - $launched).TotalSeconds)
+    if ($guardTerminationReason) {
+        Write-CaptureGuardReport 'game_aborted' $guardTerminationReason $game.Id
+        exit 1
+    }
+    if ($guarded) { Write-CaptureGuardReport 'completed' 'Owned game and wrapper cleanup completed without a guard abort.' $game.Id }
 } finally {
+    if ($guarded -and $game) { Wait-GuardedGameExit $game $gameCreatedUtc }
     if ($ownsCaptureMutex) { $captureMutex.ReleaseMutex() }
     $captureMutex.Dispose()
 }

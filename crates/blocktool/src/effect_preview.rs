@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use content::{Content, Effect, Rgb, Spawn, VOXELS_PER_SIDE, Variant, VoxelModel};
-use effects::{Effects, Frame, ParticleView, Shape, Source};
+use effects::{Effects, Frame, ParticleView, Pose, Shape, Source};
 
 use crate::preview::write_rgb_png;
 
@@ -65,7 +65,7 @@ fn start(effects: &mut Effects, reference: effects::EffectRef, effect: &Effect, 
         return (0.05, 0.15);
     }
     let sources: Vec<_> =
-        scene.blocks.iter().map(|&block| (reference, Source { block, colors: colors.clone(), air_below: true })).collect();
+        scene.blocks.iter().map(|&block| (reference, Source { block, pose: Pose::UPRIGHT, colors: colors.clone(), air_below: true })).collect();
     effects.set_column([0, 0], &sources);
     (WARM_UP_SECONDS, 0.25)
 }
@@ -115,7 +115,6 @@ fn frame_height(scene: &Scene) -> usize {
     ((scene.top + 0.5) * PIXELS_PER_BLOCK).round() as usize
 }
 
-/// One frame: ground, the blocks seen from the front, then the particles far to near.
 /// One voxel of a particle's shape, ready to paint: its middle (blocks), its side, color and opacity.
 struct Speck {
     center: [f64; 3],
@@ -160,6 +159,7 @@ fn tint(color: Rgb, by: Rgb) -> Rgb {
     std::array::from_fn(|channel| (u16::from(color[channel]) * u16::from(by[channel]) / 255) as u8)
 }
 
+/// One frame: ground, the blocks seen from the front, then the particles' voxels far to near.
 fn draw_frame(scene: &Scene, specks: &[Speck]) -> Vec<Rgb> {
     let (width, height) = (frame_width(scene), frame_height(scene));
     let mut canvas = Canvas { pixels: vec![BACKGROUND; width * height], width, height, scene };

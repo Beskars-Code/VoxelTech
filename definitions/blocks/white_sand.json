@@ -1,0 +1,27 @@
+{
+  "id": "voxeltech:white_sand",
+  "name": "White Sand",
+  "random_rotation": true,
+  "blends_with": ["voxeltech:sand"],
+  "model": {
+    "colors": {
+      "dark": "#e4dcc8",
+      "base": "#efe9d9",
+      "light": "#faf7ef",
+      "grain": "#d2c7ad",
+      "shell": "#ecc9ba"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["dark", "base", "base", "light"], "scale": 1.5, "seed": 5031 } },
+      { "spots": { "colors": ["grain"], "amount": 0.04, "scale": 1, "seed": 5032 } },
+      { "spots": { "colors": ["shell"], "amount": 0.015, "scale": 1, "seed": 5033 } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 1, "scale": 5, "seed": 5034, "faces": ["top"] } },
+      { "bumps": { "height": 1, "scale": 4, "seed": 5035, "faces": ["north", "south", "east", "west"] } }
+    ]
+  }
+}

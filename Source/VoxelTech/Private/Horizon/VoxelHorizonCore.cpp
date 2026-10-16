@@ -77,20 +77,26 @@ namespace
 	}
 }
 
-FVoxelHorizonMeshes FVoxelHorizonCore::Mesh(const FIntVector& Tile, const TArray<FVoxelHorizonColumn>& Columns, const TArray<float>& ParentHeights) const
+FVoxelHorizonMeshes FVoxelHorizonCore::Mesh(const FIntVector& Tile, const TArray<FVoxelHorizonStrip>& Strips, const TArray<float>& ParentHeights) const
 {
+	static_assert(sizeof(VtHorizonStrip::blocks) == sizeof(FVoxelHorizonStrip::Blocks));
 	const bool bParent = Morph.GetValueOnAnyThread() && ParentHeights.Num() == FVoxelHorizonSurface::Side * FVoxelHorizonSurface::Side;
 	const TArray<float> Empty;
 	const auto& Parent = bParent ? ParentHeights : Empty;
-	const FString Key = Cache->Key(Tile, Columns, Parent);
+	const FString Key = Cache->Key(Tile, Strips, Parent);
 	FVoxelHorizonMeshes Result;
 	if (Cache->Load(Key, Result)) { return Result; }
-	TArray<VtHorizonColumn> RawColumns;
-	for (const auto& Column : Columns)
+	TArray<VtHorizonStrip> RawStrips;
+	RawStrips.Reserve(Strips.Num());
+	for (const auto& Strip : Strips)
 	{
-		RawColumns.Add({Column.Block.X, Column.Block.Y, Column.SolidHeight, Column.LiquidHeight, Column.Solid, Column.Liquid});
+		VtHorizonStrip& Raw = RawStrips.AddDefaulted_GetRef();
+		Raw.x = Strip.Block.X;
+		Raw.z = Strip.Block.Y;
+		Raw.level = Strip.Level;
+		FMemory::Memcpy(Raw.blocks, Strip.Blocks, sizeof(Raw.blocks));
 	}
-	VtHorizonTile Raw = vt_horizon_mesh(Horizon, Tile.X, Tile.Y, static_cast<uint8>(Tile.Z), RawColumns.GetData(), RawColumns.Num(), Parent.GetData());
+	VtHorizonTile Raw = vt_horizon_mesh(Horizon, Tile.X, Tile.Y, static_cast<uint8>(Tile.Z), RawStrips.GetData(), RawStrips.Num(), Parent.GetData());
 	Result = {CopyMesh(Raw.meshes.solid), CopyMesh(Raw.meshes.liquid), CopySurface(Raw)};
 	vt_horizon_tile_free(Raw);
 	Cache->Store(Key, Result);

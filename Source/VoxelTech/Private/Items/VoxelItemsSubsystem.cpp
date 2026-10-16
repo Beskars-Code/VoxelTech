@@ -2,20 +2,14 @@
 
 #include "Connection/VoxelConnectionSubsystem.h"
 #include "Engine/GameInstance.h"
-#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Gameplay/VoxelGameplayCore.h"
 #include "Gameplay/VoxelGameplaySubsystem.h"
+#include "Items/VoxelItemIcons.h"
 #include "ModuleBindings/Tables/ContainerTable.g.h"
 #include "ModuleBindings/Tables/ItemStackTable.g.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVoxelItems, Log, All);
-
-namespace
-{
-	/** Icon texels per side: crisp at the slot size and a little above. */
-	constexpr int32 IconSize = 64;
-}
 
 bool UVoxelItemsSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -25,6 +19,8 @@ bool UVoxelItemsSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType
 void UVoxelItemsSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
+	Icons = NewObject<UVoxelItemIcons>(this);
+	Icons->Start(InWorld);
 	UVoxelConnectionSubsystem* ConnectionSubsystem = InWorld.GetGameInstance()->GetSubsystem<UVoxelConnectionSubsystem>();
 	if (ConnectionSubsystem->AreTablesReady())
 	{
@@ -191,18 +187,7 @@ FText UVoxelItemsSubsystem::ItemName(const FString& Item) const
 
 UTexture2D* UVoxelItemsSubsystem::ItemIcon(const FString& Item)
 {
-	if (const TObjectPtr<UTexture2D>* Known = Icons.Find(Item))
-	{
-		return *Known;
-	}
-	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
-	if (!Core)
-	{
-		return nullptr;
-	}
-	UTexture2D* Icon = Core->CreateItemIcon(Item, IconSize);
-	Icons.Add(Item, Icon);
-	return Icon;
+	return Icons ? Icons->Find(Item) : nullptr;
 }
 
 void UVoxelItemsSubsystem::PutStack(const FItemStackType& Stack)

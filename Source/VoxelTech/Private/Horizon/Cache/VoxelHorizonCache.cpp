@@ -12,7 +12,7 @@
 namespace
 {
 	constexpr uint32 Magic = 0x48435456;
-	constexpr uint32 Version = 5;
+	constexpr uint32 Version = 7;
 	constexpr int64 MaxDiskBytes = 512ll * 1024 * 1024;
 	constexpr int64 MaxPayloadBytes = 8ll * 1024 * 1024;
 	constexpr int32 MaxFiles = 4096;
@@ -167,17 +167,17 @@ void FVoxelHorizonCache::Index()
 	for (const auto& Path : Orphans) { IFileManager::Get().Delete(*Path, false, true); }
 }
 
-FString FVoxelHorizonCache::Key(const FIntVector& Tile, const TArray<FVoxelHorizonColumn>& Columns, const TArray<float>& ParentHeights) const
+FString FVoxelHorizonCache::Key(const FIntVector& Tile, const TArray<FVoxelHorizonStrip>& Strips, const TArray<float>& ParentHeights) const
 {
 	TArray<uint8> Bytes;
 	FMemoryWriter Archive(Bytes);
-	int32 X = Tile.X, Y = Tile.Y, Level = Tile.Z, Count = Columns.Num();
+	int32 X = Tile.X, Y = Tile.Y, Level = Tile.Z, Count = Strips.Num();
 	Archive << X << Y << Level << Count;
 	for (float Height : ParentHeights) { Archive << Height; }
-	for (const auto& Column : Columns)
+	for (FVoxelHorizonStrip Strip : Strips)
 	{
-		FVoxelHorizonColumn Value = Column;
-		Archive << Value.Block.X << Value.Block.Y << Value.SolidHeight << Value.LiquidHeight << Value.Solid << Value.Liquid;
+		Archive << Strip.Block.X << Strip.Block.Y << Strip.Level;
+		for (uint16& Block : Strip.Blocks) { Archive << Block; }
 	}
 	return World / (Digest(Bytes) + TEXT(".vth"));
 }

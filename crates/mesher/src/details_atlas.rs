@@ -2,13 +2,14 @@
 //! holding the face's whole details pattern (`DETAIL_PATTERN_BLOCKS` blocks
 //! wide), which the details material lays over the world by position. Each
 //! texel is the detail's color (the face's own color under it when the
-//! detail has none) and its height in alpha (`DETAIL_ALPHA_PER_VOXEL` per
-//! voxel, 0 for none). Details are only drawn up close, read one texel at a
-//! time, so the atlas has no mips.
+//! detail has none) and, in alpha, its height (`DETAIL_ALPHA_PER_VOXEL` per
+//! voxel, 0 for none) plus how brightly that color glows (0 to
+//! `DETAIL_GLOW_LEVELS`). Details are only drawn up close, read one texel at
+//! a time, so the atlas has no mips.
 
 use content::{DETAIL_PATTERN_BLOCKS, DETAIL_VOXELS, VOXELS_PER_SIDE};
 
-use crate::block_shape::BlockShape;
+use crate::block_shape::{BlockShape, pack};
 use crate::direction::{DIRECTIONS, Direction};
 
 const SIDE: usize = VOXELS_PER_SIDE;
@@ -17,8 +18,11 @@ const LAST: usize = SIDE - 1;
 const PATTERN: usize = SIDE * DETAIL_PATTERN_BLOCKS;
 /// Texels per tile side: the pattern plus one padding texel, like the face tiles.
 pub const DETAIL_TILE_TEXELS: usize = PATTERN + 1;
-/// Detail height to alpha: 8 voxels make 248.
-const DETAIL_ALPHA_PER_VOXEL: u8 = 255 / DETAIL_VOXELS;
+/// Detail height to alpha, leaving each height room for the glow under the
+/// next: 8 voxels make 224, and the brightest glow adds 27 (251).
+pub const DETAIL_ALPHA_PER_VOXEL: u8 = 255 / (DETAIL_VOXELS + 1);
+/// The brightest glow a detail texel's alpha holds on top of its height.
+const DETAIL_GLOW_LEVELS: u8 = DETAIL_ALPHA_PER_VOXEL - 1;
 const TILES_PER_ROW: usize = 16;
 
 /// RGBA8 pixels, `tiles_per_row * DETAIL_TILE_TEXELS` wide and `tile_rows * DETAIL_TILE_TEXELS` tall.
@@ -52,16 +56,14 @@ impl DetailsAtlas {
 
 /// One texel of a face's details tile. `(row, col)` count across the whole
 /// pattern (the padding repeats its last texel), so they reach past the
-/// outermost voxel layer's first block; the face's own color under it
-/// repeats every block.
+/// outermost voxel layer's first block.
 fn texel(shape: &BlockShape, direction: Direction, (row, col): (usize, usize)) -> [u8; 4] {
     let Some(details) = &shape.details else { return [0; 4] };
     let (row, col) = (row.min(PATTERN - 1), col.min(PATTERN - 1));
-    let (height, color) = details.pattern.at(direction.axis, direction.positive, direction.cell(LAST, col, row));
+    let (height, [r, g, b]) = details.pattern.at(direction.axis, direction.positive, direction.cell(LAST, col, row));
     if height == 0 {
         return [0; 4];
     }
-    let base = shape.voxel(direction.cell(LAST, col % SIDE, row % SIDE));
-    let [r, g, b] = color.unwrap_or([(base >> 16) as u8, (base >> 8) as u8, base as u8]);
-    [r, g, b, height * DETAIL_ALPHA_PER_VOXEL]
+    let glow = (f32::from(shape.glow(pack([r, g, b]))) / 255.0 * f32::from(DETAIL_GLOW_LEVELS)).round() as u8;
+    [r, g, b, height * DETAIL_ALPHA_PER_VOXEL + glow]
 }

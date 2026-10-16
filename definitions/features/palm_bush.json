@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:palm_bush",
+  "name": "Palm Bush",
+  "weight": 1,
+  "shape": {
+    "bush": {
+      "leaves": "voxeltech:leaves/palm",
+      "radius": [
+        1,
+        2
+      ]
+    }
+  }
+}

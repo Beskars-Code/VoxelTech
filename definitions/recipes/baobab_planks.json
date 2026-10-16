@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:baobab_planks",
+  "station": "hand",
+  "ingredients": [{ "item": "voxeltech:log/baobab", "count": 1 }],
+  "result": { "item": "voxeltech:planks/baobab", "count": 4 },
+  "seconds": 1
+}

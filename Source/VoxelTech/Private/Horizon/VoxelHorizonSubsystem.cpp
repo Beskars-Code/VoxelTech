@@ -15,7 +15,6 @@
 #include "RHIGlobals.h"
 #include "ShaderCore.h"
 #include "Sky/VoxelSkySubsystem.h"
-#include "Weather/VoxelWeatherSubsystem.h"
 #include "ModuleBindings/Tables/BlockPaletteTable.g.h"
 #include "ModuleBindings/Tables/DefinitionFileTable.g.h"
 #include "ModuleBindings/Tables/SectionTable.g.h"
@@ -38,6 +37,13 @@ namespace
 	constexpr int32 RootLevel = 13;
 	constexpr int32 MaskSide = 128;
 	constexpr int32 SectionSide = 15;
+	constexpr int32 SectionVolume = SectionSide * SectionSide * SectionSide;
+	/** The seam where far terrain takes over from detailed chunks (UpdateSeam): it fades in over them across the last
+	 *  SeamShare of the detailed radius, covers them out to SeamOverhang centimeters past it (a drawn column reaches at
+	 *  most its diagonal, 21 m, farther), and is drawn SeamPull of its distance nearer the camera there to win over them. */
+	constexpr float SeamShare = 0.125f;
+	constexpr float SeamOverhang = 3000.f;
+	constexpr float SeamPull = 0.03f;
 
 	int64 Budget() { return static_cast<int64>(FMath::Clamp(CacheMiB.GetValueOnGameThread(), 32, 1024)) * 1024 * 1024; }
 	int32 FloorDiv(int32 Value, int32 Divisor) { return FMath::FloorToInt(static_cast<double>(Value) / Divisor); }
@@ -87,10 +93,19 @@ void UVoxelHorizonSubsystem::Start()
 	WorldId = World->Id;
 	const uint64 Seed = World->Seed;
 	if (!CreateMaterials()) { bActive = false; return; }
+	FollowEditedSections(Net);
+	BuildGenerator(Seed);
+}
+
+void UVoxelHorizonSubsystem::FollowEditedSections(UDbConnection* Net)
+{
 	Net->Db->Section->OnInsert.AddDynamic(this, &UVoxelHorizonSubsystem::Inserted);
 	Net->Db->Section->OnUpdate.AddDynamic(this, &UVoxelHorizonSubsystem::Updated);
 	Net->Db->Section->OnDelete.AddDynamic(this, &UVoxelHorizonSubsystem::Deleted);
-	BuildGenerator(Seed);
+	for (const FSectionType& Row : Net->Db->Section->Iter())
+	{
+		if (IsEditedSection(Row)) { RememberSection(Row); }
+	}
 }
 
 void UVoxelHorizonSubsystem::BuildGenerator(uint64 Seed)
@@ -163,7 +178,6 @@ void UVoxelHorizonSubsystem::Tick(float DeltaTime)
 	if (!Core) { return; }
 	Upload();
 	if (!RenderEnabled()) { return; }
-	Prepare();
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (!Player) { return; }
 	FRotator Rotation;
@@ -175,7 +189,6 @@ void UVoxelHorizonSubsystem::Tick(float DeltaTime)
 		Projection.Update(*Player, View);
 		Select(View);
 		UpdateCoverage(View);
-		UpdateAmbient();
 		Prioritize();
 		Evict();
 		NextSelection = Now + 0.25;
@@ -684,12 +697,16 @@ void UVoxelHorizonSubsystem::UpdateCoverage(const FVector& Camera)
 	if (!IsReady()) { return; }
 	DetailedHandoffs.Reset();
 	UVoxelTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>();
-	const double Radius = FMath::Clamp(DetailRange.GetValueOnGameThread(), 60.f, 750.f);
+	// Long caves would open onto the far terrain, which has no underside: under rock, every received column is drawn.
+	const bool bUnderRock = GetWorld()->GetSubsystem<UVoxelSkySubsystem>()->IsUnderRock();
+	const double Radius = bUnderRock ? 1.0e18 : FMath::Clamp(DetailRange.GetValueOnGameThread(), 60.f, 750.f);
 	TSet<FIntPoint> Held;
 	PrepareDetailedHandoff(Camera, Radius, Held);
 	Terrain->SetDetailView(Camera, Radius * 100.0, Held);
+	UpdateSeam(Radius * 100.0);
 	TSet<FIntPoint> Columns;
 	Terrain->GetRenderedChunks(Columns);
+	DropSeamColumns(Columns, Camera, Radius * 100.0);
 	ReconcileDetailed(Columns);
 }
 
@@ -740,6 +757,18 @@ void UVoxelHorizonSubsystem::ReconcileDetailed(const TSet<FIntPoint>& Columns)
 	for (const auto& Column : DetailedColumns) { if (!Columns.Contains(Column)) { RetireDetailed(Column); } }
 	for (const auto& Column : Columns) { if (!DetailedColumns.Contains(Column)) { DirtyDetailed(Column); } }
 	DetailedColumns = Columns;
+}
+
+/** Leaves out the columns reaching the seam: they keep their far tiles, which fade in over them there (UpdateSeam). */
+void UVoxelHorizonSubsystem::DropSeamColumns(TSet<FIntPoint>& Columns, const FVector& Camera, double DetailRadius)
+{
+	const double SeamStart = DetailRadius * (1.0 - SeamShare);
+	for (auto It = Columns.CreateIterator(); It; ++It)
+	{
+		const double FarX = FMath::Max(FMath::Abs(Camera.X - It->X * 1500.0), FMath::Abs(Camera.X - (It->X + 1) * 1500.0));
+		const double FarY = FMath::Max(FMath::Abs(Camera.Y - It->Y * 1500.0), FMath::Abs(Camera.Y - (It->Y + 1) * 1500.0));
+		if (FarX * FarX + FarY * FarY >= SeamStart * SeamStart) { It.RemoveCurrent(); }
+	}
 }
 
 void UVoxelHorizonSubsystem::RetireDetailed(const FIntPoint& Column)
@@ -808,18 +837,15 @@ void UVoxelHorizonSubsystem::UploadCoverage(const FIntPoint& Origin, const TArra
 	Values->SetScalarParameterValue(TEXT("HorizonDistance"), MaskRange * 100.0);
 }
 
-void UVoxelHorizonSubsystem::UpdateAmbient()
+void UVoxelHorizonSubsystem::UpdateSeam(double DetailRadius)
 {
-	const auto* Weather = GetWorld()->GetSubsystem<UVoxelWeatherSubsystem>()->GetLocal();
-	const float Darkness = Weather ? Weather->Darkness : 0.f;
-	// Dark at night like the land the sky lights (UVoxelSkySubsystem).
-	const float Ambient = FMath::Lerp(0.25f, 0.12f, FMath::Clamp(Darkness, 0.f, 1.f)) * GetWorld()->GetSubsystem<UVoxelSkySubsystem>()->GetDaylight();
-	GetWorld()->GetParameterCollectionInstance(Parameters)->SetVectorParameterValue(TEXT("AmbientLight"), FLinearColor(Ambient, Ambient, Ambient, 1));
+	const float Radius = static_cast<float>(DetailRadius);
+	const FLinearColor Seam(Radius * (1.f - SeamShare), Radius, Radius + SeamOverhang, SeamPull);
+	GetWorld()->GetParameterCollectionInstance(Parameters)->SetVectorParameterValue(TEXT("DetailSeam"), Seam);
 }
 
 void UVoxelHorizonSubsystem::LaunchJobs()
 {
-	if (Preparing.IsSet()) { return; }
 	if (Jobs >= FMath::Clamp(Workers.GetValueOnGameThread(), 1, 4)) { return; }
 	for (const auto& Entry : JobQueue)
 	{
@@ -893,12 +919,12 @@ bool UVoxelHorizonSubsystem::UseDetailedColumn(const FIntVector& Key, FNode& Nod
 void UVoxelHorizonSubsystem::Launch(const FIntVector& Key)
 {
 	FNode& Node = Nodes.FindChecked(Key);
-	const uint32 Revision = Node.Revision;
-	Node.Pending = Revision;
+	Node.Pending = Node.Revision;
 	++Jobs;
-	Preparing = FPreparation{Key, Revision};
-	CaptureParent(*Preparing);
-	Preparing->Columns.Reserve(17 * 17);
+	FPreparation Input{Key, Node.Revision};
+	CaptureParent(Input);
+	for (int32 Index = 0; Index < 17 * 17; ++Index) { AddStrips(Input, Index); }
+	Dispatch(MoveTemp(Input));
 }
 
 void UVoxelHorizonSubsystem::CaptureParent(FPreparation& Input) const
@@ -915,59 +941,23 @@ void UVoxelHorizonSubsystem::CaptureParent(FPreparation& Input) const
 	Input.ParentRevision = Node->Revision;
 }
 
-void UVoxelHorizonSubsystem::Prepare()
+/** The edited sections' strips at sample `Index` of the tile's 17 by 17 grid, which carries a one-cell border ring. */
+void UVoxelHorizonSubsystem::AddStrips(FPreparation& Input, int32 Index) const
 {
-	if (!Preparing.IsSet()) { return; }
-	const double Began = FPlatformTime::Seconds();
-	while (Preparing->Next < 17 * 17)
-	{
-		PrepareColumn(Preparing->Next++);
-		if (FPlatformTime::Seconds() - Began >= 0.00075) { return; }
-	}
-	FPreparation Input = MoveTemp(*Preparing);
-	Preparing.Reset();
-	Dispatch(MoveTemp(Input));
-}
-
-void UVoxelHorizonSubsystem::PrepareColumn(int32 Index)
-{
-	const FIntVector Key = Preparing->Key;
-	const int32 Stride = 1 << Key.Z;
-	const int32 Span = FVoxelHorizonCore::Span(Key);
+	const int32 Stride = 1 << Input.Key.Z;
+	const int32 Span = FVoxelHorizonCore::Span(Input.Key);
 	const int32 Border = Core->HalfSize();
-	const int32 X = FMath::Clamp(Key.X * Span + (Index % 17 - 1) * Stride, -Border, Border - 1);
-	const int32 Z = FMath::Clamp(Key.Y * Span + (Index / 17 - 1) * Stride, -Border, Border - 1);
-	const auto Column = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->SampleColumn(X, Z);
-	if (Column.IsSet())
+	const int32 X = FMath::Clamp(Input.Key.X * Span + (Index % 17 - 1) * Stride, -Border, Border - 1);
+	const int32 Z = FMath::Clamp(Input.Key.Y * Span + (Index / 17 - 1) * Stride, -Border, Border - 1);
+	const FIntPoint Chunk(FloorDiv(X, SectionSide), FloorDiv(Z, SectionSide));
+	const FEditedLevels* Levels = EditedSections.Find(Chunk);
+	if (!Levels) { return; }
+	const int32 Line = X - Chunk.X * SectionSide + (Z - Chunk.Y * SectionSide) * SectionSide;
+	for (const auto& Section : *Levels)
 	{
-		Preparing->Columns.Add({FIntPoint(X, Z), Column->SolidHeight, Column->LiquidHeight, Column->Solid, Column->Liquid});
-		return;
+		FVoxelHorizonStrip& Strip = Input.Strips.Add_GetRef({FIntPoint(X, Z), Section.Key});
+		for (int32 Y = 0; Y < FVoxelHorizonStrip::Height; ++Y) { Strip.Blocks[Y] = Section.Value[Line + Y * SectionSide * SectionSide]; }
 	}
-	if (IsEmptyColumn(X, Z)) { Preparing->Columns.Add({FIntPoint(X, Z), 0, 0, 0, 0}); }
-}
-
-void UVoxelHorizonSubsystem::MarkEmptyColumn(const FIntPoint& Column, bool bEmpty)
-{
-	const FIntPoint PageKey(FloorDiv(Column.X, 64), FloorDiv(Column.Y, 64));
-	TBitArray<>* Page = EmptyColumnPages.Find(PageKey);
-	if (!Page)
-	{
-		if (!bEmpty) { return; }
-		Page = &EmptyColumnPages.Add(PageKey);
-		Page->Init(false, 64 * 64);
-	}
-	const FIntPoint Local = Column - PageKey * 64;
-	(*Page)[Local.X + Local.Y * 64] = bEmpty;
-}
-
-bool UVoxelHorizonSubsystem::IsEmptyColumn(int32 X, int32 Z) const
-{
-	const FIntPoint Column(FloorDiv(X, 15), FloorDiv(Z, 15));
-	const FIntPoint PageKey(FloorDiv(Column.X, 64), FloorDiv(Column.Y, 64));
-	const TBitArray<>* Page = EmptyColumnPages.Find(PageKey);
-	if (!Page) { return false; }
-	const FIntPoint Local = Column - PageKey * 64;
-	return (*Page)[Local.X + Local.Y * 64];
 }
 
 void UVoxelHorizonSubsystem::Dispatch(FPreparation Input)
@@ -976,7 +966,7 @@ void UVoxelHorizonSubsystem::Dispatch(FPreparation Input)
 	TWeakObjectPtr<UVoxelHorizonSubsystem> Weak(this);
 	Async(EAsyncExecution::ThreadPool, [Weak, Generator, Input = MoveTemp(Input)]()
 	{
-		FResult Result{Input.Key, Input.Revision, Generator->Mesh(Input.Key, Input.Columns, Input.ParentHeights), Input.ParentRevision};
+		FResult Result{Input.Key, Input.Revision, Generator->Mesh(Input.Key, Input.Strips, Input.ParentHeights), Input.ParentRevision};
 		AsyncTask(ENamedThreads::GameThread, [Weak, Result = MoveTemp(Result)]() mutable
 		{
 			if (!Weak.IsValid() || !Weak->bActive) { return; }
@@ -1000,8 +990,8 @@ void UVoxelHorizonSubsystem::Upload()
 
 void UVoxelHorizonSubsystem::Accept(FResult Result)
 {
-	// Uncooked Unreal retains component data, render-buffer CPU streams and GPU buffers.
-	const int64 Bytes = Result.Meshes.Bytes() * 3 + 8192;
+	// One immutable CPU mesh and its GPU streams; upload arrays are transient.
+	const int64 Bytes = Result.Meshes.Bytes() * 2 + 8192;
 	RecordMeshCost(Result.Key, Result.Revision, Bytes);
 	FNode* Node = Nodes.Find(Result.Key);
 	if (!Node) { return; }
@@ -1212,10 +1202,20 @@ void UVoxelHorizonSubsystem::InvalidateLevel(const FIntPoint& Column, int32 Leve
 	}
 }
 
+bool UVoxelHorizonSubsystem::IsEditedSection(const FSectionType& Row) const
+{
+	return Row.Edited && Row.WorldId == WorldId && Row.Blocks.Num() == SectionVolume;
+}
+
+void UVoxelHorizonSubsystem::RememberSection(const FSectionType& Row)
+{
+	EditedSections.FindOrAdd(FIntPoint(Row.ChunkX, Row.ChunkZ)).Add(Row.Level, Row.Blocks);
+}
+
 void UVoxelHorizonSubsystem::Inserted(const FEventContext& Context, const FSectionType& Row)
 {
-	if (Row.WorldId != WorldId) { return; }
-	MarkEmptyColumn(FIntPoint(Row.ChunkX, Row.ChunkZ), false);
+	if (!IsEditedSection(Row)) { return; }
+	RememberSection(Row);
 	Invalidate(FIntPoint(Row.ChunkX, Row.ChunkZ));
 }
 
@@ -1226,10 +1226,13 @@ void UVoxelHorizonSubsystem::Updated(const FEventContext& Context, const FSectio
 
 void UVoxelHorizonSubsystem::Deleted(const FEventContext& Context, const FSectionType& Row)
 {
-	if (Row.WorldId != WorldId) { return; }
-	const auto Remaining = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->SampleColumn(Row.ChunkX * 15, Row.ChunkZ * 15);
-	MarkEmptyColumn(FIntPoint(Row.ChunkX, Row.ChunkZ), !Remaining.IsSet());
-	Invalidate(FIntPoint(Row.ChunkX, Row.ChunkZ));
+	if (!IsEditedSection(Row)) { return; }
+	const FIntPoint Chunk(Row.ChunkX, Row.ChunkZ);
+	FEditedLevels* Levels = EditedSections.Find(Chunk);
+	if (!Levels) { return; }
+	Levels->Remove(Row.Level);
+	if (Levels->IsEmpty()) { EditedSections.Remove(Chunk); }
+	Invalidate(Chunk);
 }
 
 void UVoxelHorizonSubsystem::Deinitialize()

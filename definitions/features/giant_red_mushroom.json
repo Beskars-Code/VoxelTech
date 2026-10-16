@@ -1,0 +1,20 @@
+{
+  "id": "voxeltech:giant_red_mushroom",
+  "name": "Giant Red Mushroom",
+  "weight": 1,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:mushroom_block/stem",
+      "leaves": "voxeltech:mushroom_block/red_cap",
+      "trunk_height": [
+        5,
+        8
+      ],
+      "crown": "round",
+      "crown_radius": [
+        3,
+        4
+      ]
+    }
+  }
+}

@@ -176,6 +176,11 @@ void UVoxelTerrainSubsystem::Deinitialize()
 		ConnectionSubsystem->OnTablesReady.Remove(TablesReadyHandle);
 		if (UDbConnection* Connection = ConnectionSubsystem->GetConnection())
 		{
+			if (SectionCells)
+			{
+				SectionCells->OnReceived.RemoveAll(this);
+				SectionCells->Stop();
+			}
 			Connection->Db->Section->OnInsert.RemoveAll(this);
 			Connection->Db->Section->OnUpdate.RemoveAll(this);
 			Connection->Db->Section->OnDelete.RemoveAll(this);
@@ -196,6 +201,9 @@ void UVoxelTerrainSubsystem::StartTerrain()
 	{
 		return;
 	}
+	SectionCells = NewObject<UVoxelSectionCells>(this);
+	SectionCells->Start(Connection, WorldId);
+	SectionCells->OnReceived.AddUObject(this, &UVoxelTerrainSubsystem::HandleCellsReceived);
 	Connection->Db->Section->OnInsert.AddDynamic(this, &UVoxelTerrainSubsystem::HandleSectionInsert);
 	Connection->Db->Section->OnUpdate.AddDynamic(this, &UVoxelTerrainSubsystem::HandleSectionUpdate);
 	Connection->Db->Section->OnDelete.AddDynamic(this, &UVoxelTerrainSubsystem::HandleSectionDelete);
@@ -203,6 +211,7 @@ void UVoxelTerrainSubsystem::StartTerrain()
 	Connection->Db->WorldSpawn->OnUpdate.AddDynamic(this, &UVoxelTerrainSubsystem::HandleSpawnUpdate);
 	OnCoreReady.Broadcast();
 
+	// Only the sections players edited are here yet: the land near the player arrives in cells (RefreshDetailWork).
 	for (const FSectionType& Row : Connection->Db->Section->Iter())
 	{
 		StoreSection(Row);
@@ -215,7 +224,7 @@ void UVoxelTerrainSubsystem::StartTerrain()
 	UE_LOG(LogVoxelTerrain, Log, TEXT("Meshing %d sections of world %u"), Sections.Num(), WorldId);
 	InitializeFirstLoad();
 	MeshQueueOrigin = WorkOrigin();
-	CompleteEmptyFirstLoad();
+	TryCompleteFirstLoad();
 	RefreshDetailWork();
 	GetWorld()->GetTimerManager().SetTimer(DetailRefreshTimer, this, &UVoxelTerrainSubsystem::RefreshDetailWork, 0.5f, true);
 	for (const TPair<FSectionKey, TArray<uint16>>& Section : Sections)
@@ -242,8 +251,13 @@ void UVoxelTerrainSubsystem::CancelQueuedWork()
 bool UVoxelTerrainSubsystem::IsSpawnNeighborhood(const FSectionKey& Key) const
 {
 	if (!SpawnColumn) { return true; }
-	const FIntPoint Center(FloorDiv(SpawnColumn->X, Side), FloorDiv(SpawnColumn->Y, Side));
+	const FIntPoint Center = SpawnChunk();
 	return FMath::Abs(Key.X - Center.X) <= 1 && FMath::Abs(Key.Z - Center.Y) <= 1;
+}
+
+FIntPoint UVoxelTerrainSubsystem::SpawnChunk() const
+{
+	return FIntPoint(FloorDiv(SpawnColumn->X, Side), FloorDiv(SpawnColumn->Y, Side));
 }
 
 bool UVoxelTerrainSubsystem::IsInitialMesh(const FSectionKey& Key) const
@@ -267,11 +281,23 @@ void UVoxelTerrainSubsystem::InitializeFirstLoad()
 	FirstLoadTotal = FirstLoadRequired.Num();
 }
 
-void UVoxelTerrainSubsystem::CompleteEmptyFirstLoad()
+void UVoxelTerrainSubsystem::TryCompleteFirstLoad()
 {
-	if (!FirstLoadKeys.IsEmpty()) { return; }
+	if (bFirstLoadDone || !FirstLoadKeys.IsEmpty() || !IsFirstLoadReceived()) { return; }
 	if (Sections.IsEmpty()) { UE_LOG(LogVoxelTerrain, Warning, TEXT("The world has no sections yet. Run worldgen (see HOWTOSTART.md).")); }
 	CompleteFirstLoad();
+}
+
+bool UVoxelTerrainSubsystem::IsFirstLoadReceived() const
+{
+	// Without a spawn there is no area to wait for.
+	return !SpawnColumn || SectionCells->IsReceived({SpawnChunk(), 1});
+}
+
+float UVoxelTerrainSubsystem::FirstLoadProgress() const
+{
+	if (!IsFirstLoadReceived()) { return 0.f; }
+	return 1.f - static_cast<float>(FirstLoadKeys.Num()) / FMath::Max(FirstLoadTotal, 1);
 }
 
 void UVoxelTerrainSubsystem::TrackFirstLoad(const FSectionKey& Key)
@@ -339,24 +365,35 @@ void UVoxelTerrainSubsystem::LoadMaterials()
 	UMaterialInterface* GlowModelMaterial = LoadMaterialOrDefault(GlowModelMaterialPath);
 	for (const TPair<uint16, FVoxelSectionMesh>& Plant : Core->GetPlantMeshes())
 	{
-		UMaterialInterface* PlantKindMaterial = PlantMaterial;
-		if (const FVoxelBlockLight* Light = Core->GetLights().Find(Plant.Key))
+		UMaterialInterface* KindMaterial = PlantKindMaterial(Plant.Key, PlantMaterial, GlowModelMaterial);
+		PlantMeshes.Add(Plant.Key, MakeVoxelPlantMesh(Plant.Value, KindMaterial, this));
+		if (const FVoxelSectionMesh* Wall = Core->GetWallMeshes().Find(Plant.Key))
 		{
-			// A lit model (a torch) flickers with its light (UVoxelEffectsSubsystem).
-			UMaterialInstanceDynamic* Lit = UMaterialInstanceDynamic::Create(GlowModelMaterial, this);
-			Lit->SetScalarParameterValue(TEXT("Flicker"), Light->Flicker);
-			PlantKindMaterial = Lit;
+			WallMeshes.Add(Plant.Key, MakeVoxelPlantMesh(*Wall, KindMaterial, this));
 		}
-		PlantMeshes.Add(Plant.Key, MakeVoxelPlantMesh(Plant.Value, PlantKindMaterial, this));
 	}
 	LightBrightness = CVarLightBrightness.GetValueOnGameThread();
+}
+
+UMaterialInterface* UVoxelTerrainSubsystem::PlantKindMaterial(uint16 Number, UMaterialInterface* Plant, UMaterialInterface* GlowModel)
+{
+	const FVoxelBlockLight* Light = Core->GetLights().Find(Number);
+	if (!Light) { return Plant; }
+	// A lit model (a torch) flickers with its light (UVoxelEffectsSubsystem).
+	UMaterialInstanceDynamic* Lit = UMaterialInstanceDynamic::Create(GlowModel, this);
+	Lit->SetScalarParameterValue(TEXT("Flicker"), Light->Flicker);
+	return Lit;
 }
 
 void UVoxelTerrainSubsystem::StoreSection(const FSectionType& Row)
 {
 	if (Row.WorldId == WorldId)
 	{
-		Sections.Add(FSectionKey(Row.ChunkX, Row.Level, Row.ChunkZ), Row.Blocks);
+		const FSectionKey Key(Row.ChunkX, Row.Level, Row.ChunkZ);
+		Sections.Add(Key, Row.Blocks);
+		StoreFacings(Key, Row);
+		if (Row.Edited) { EditedSections.Add(Key); }
+		else { EditedSections.Remove(Key); }
 		StoredLevelsByColumn.FindOrAdd(FIntPoint(Row.ChunkX, Row.ChunkZ)).Add(Row.Level);
 		HighestLevel = FMath::Max<int32>(HighestLevel, Row.Level);
 	}
@@ -387,18 +424,21 @@ void UVoxelTerrainSubsystem::TellRemovedBlocks(const FSectionType& OldRow, const
 
 void UVoxelTerrainSubsystem::HandleSectionDelete(const FEventContext& Context, const FSectionType& DeletedRow)
 {
-	if (DeletedRow.WorldId == WorldId)
+	// Cleared by the world generator, or unloaded: its cell ended because the player went away.
+	if (DeletedRow.WorldId != WorldId) { return; }
+	const FSectionKey Key(DeletedRow.ChunkX, DeletedRow.Level, DeletedRow.ChunkZ);
+	Sections.Remove(Key);
+	SectionFacings.Remove(Key);
+	EditedSections.Remove(Key);
+	const FIntPoint Column(Key.X, Key.Z);
+	if (auto* Levels = StoredLevelsByColumn.Find(Column))
 	{
-		const FSectionKey Key(DeletedRow.ChunkX, DeletedRow.Level, DeletedRow.ChunkZ);
-		Sections.Remove(Key);
-		const FIntPoint Column(Key.X, Key.Z);
-		if (auto* Levels = StoredLevelsByColumn.Find(Column))
-		{
-			Levels->Remove(Key.Y);
-			if (Levels->IsEmpty()) { StoredLevelsByColumn.Remove(Column); }
-		}
-		RequestMeshWithNeighbors(Key);
+		Levels->Remove(Key.Y);
+		if (Levels->IsEmpty()) { StoredLevelsByColumn.Remove(Column); }
 	}
+	RequestMeshWithNeighbors(Key);
+	// A mesh still on its way keeps its version, so it arrives stale and FinishMesh drops it with the version.
+	if (!InFlightMeshes.Contains(Key)) { MeshVersions.Remove(Key); }
 }
 
 void UVoxelTerrainSubsystem::RequestMeshWithNeighbors(const FSectionKey& Key)
@@ -419,7 +459,7 @@ void UVoxelTerrainSubsystem::RequestMesh(const FSectionKey& Key)
 	if (!Sections.Contains(Key))
 	{
 		PendingMeshes.Remove(Key);
-		ShowMesh(Key, Version, FVoxelSectionMeshes());
+		ShowMesh(Key, Version, FVoxelCachedSectionMeshes());
 		return;
 	}
 	TrackFirstLoad(Key);
@@ -477,9 +517,9 @@ bool UVoxelTerrainSubsystem::DispatchMesh(const FSectionKey& Key)
 	InFlightMeshes.Add(Key);
 	const uint32 Version = MeshVersions.FindRef(Key);
 	TWeakObjectPtr<UVoxelTerrainSubsystem> WeakThis(this);
-	UE::Tasks::Launch(UE_SOURCE_LOCATION, [WeakThis, CoreRef = Core, Key, Version, Blocks = PaddedBlocks(Key)]()
+	UE::Tasks::Launch(UE_SOURCE_LOCATION, [WeakThis, CoreRef = Core, Key, Version, Blocks = PaddedBlocks(Key), Facings = SectionFacings.FindRef(Key)]()
 	{
-		FVoxelSectionMeshes Mesh = CoreRef->MeshSection(Blocks);
+		FVoxelCachedSectionMeshes Mesh = CoreRef->MeshSection(Blocks, Facings);
 		AsyncTask(ENamedThreads::GameThread, [WeakThis, Key, Version, Mesh = MoveTemp(Mesh)]() mutable
 		{
 			if (UVoxelTerrainSubsystem* This = WeakThis.Get())
@@ -491,17 +531,22 @@ bool UVoxelTerrainSubsystem::DispatchMesh(const FSectionKey& Key)
 	return true;
 }
 
-void UVoxelTerrainSubsystem::FinishMesh(const FSectionKey& Key, uint32 Version, FVoxelSectionMeshes Mesh)
+void UVoxelTerrainSubsystem::FinishMesh(const FSectionKey& Key, uint32 Version, FVoxelCachedSectionMeshes Mesh)
 {
 	if (!Core) { return; }
 	InFlightMeshes.Remove(Key);
-	if (WantsColumn(FIntPoint(Key.X, Key.Z))) { ShowMesh(Key, Version, MoveTemp(Mesh)); }
-	else if (Sections.Contains(Key)) { PendingMeshes.Add(Key); }
-	if (PendingMeshes.Contains(Key) && Sections.Contains(Key)) { EnqueueMesh(Key); }
 	ScheduleMeshDispatch();
+	if (!Sections.Contains(Key))
+	{
+		MeshVersions.Remove(Key);
+		return;
+	}
+	if (WantsColumn(FIntPoint(Key.X, Key.Z))) { ShowMesh(Key, Version, MoveTemp(Mesh)); }
+	else { PendingMeshes.Add(Key); }
+	EnqueueMesh(Key);
 }
 
-void UVoxelTerrainSubsystem::ShowMesh(const FSectionKey& Key, uint32 Version, FVoxelSectionMeshes Mesh)
+void UVoxelTerrainSubsystem::ShowMesh(const FSectionKey& Key, uint32 Version, FVoxelCachedSectionMeshes Mesh)
 {
 	// A newer mesh for this section is already on its way; this one is stale.
 	if (MeshVersions.FindRef(Key) != Version) { return; }
@@ -509,7 +554,7 @@ void UVoxelTerrainSubsystem::ShowMesh(const FSectionKey& Key, uint32 Version, FV
 	FinishFirstLoad(Key);
 }
 
-void UVoxelTerrainSubsystem::ApplyMesh(const FSectionKey& Key, FVoxelSectionMeshes Mesh)
+void UVoxelTerrainSubsystem::ApplyMesh(const FSectionKey& Key, FVoxelCachedSectionMeshes Mesh)
 {
 	if (Mesh.IsEmpty())
 	{
@@ -517,14 +562,16 @@ void UVoxelTerrainSubsystem::ApplyMesh(const FSectionKey& Key, FVoxelSectionMesh
 	}
 	else
 	{
-		SectionMeshes.Add(Key, MoveTemp(Mesh));
+		const FVoxelCachedSectionMeshes& Stored = SectionMeshes.Add(Key, MoveTemp(Mesh));
+		UE_LOG(LogVoxelTerrain, Verbose, TEXT("Near mesh cache: section %d,%d,%d, vertices %lld, canonical %lld bytes"),
+			Key.X, Key.Y, Key.Z, Stored.VertexCount(), Stored.Bytes());
 	}
 	MarkChunk(FIntPoint(Key.X, Key.Z));
 }
 
 FIntPoint UVoxelTerrainSubsystem::WorkOrigin() const
 {
-	if (!bFirstLoadDone && SpawnColumn) { return FIntPoint(FloorDiv(SpawnColumn->X, Side), FloorDiv(SpawnColumn->Y, Side)); }
+	if (!bFirstLoadDone && SpawnColumn) { return SpawnChunk(); }
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (!Player) { return FIntPoint::ZeroValue; }
 	FVector Location;
@@ -555,6 +602,8 @@ bool UVoxelTerrainSubsystem::MeshBefore(const FSectionKey& A, const FSectionKey&
 
 void UVoxelTerrainSubsystem::MarkChunk(const FIntPoint& Chunk)
 {
+	// A column outside the detail work has no actor; it is redrawn once wanted again (ResumeColumn).
+	if (!WantsColumn(Chunk)) { return; }
 	DirtyChunks.Add(Chunk);
 	ScheduleRebuild();
 }
@@ -619,7 +668,7 @@ void UVoxelTerrainSubsystem::RebuildChunk(const FIntPoint& Chunk)
 	}
 	AVoxelChunkActor* Actor = FindOrSpawnActor(Chunk);
 	Actor->ShowMesh(Merged, {Material, CutoutMaterial, DetailsMaterial, LiquidMaterial});
-	Actor->ShowPlants(Merged.Plants, PlantMeshes);
+	Actor->ShowPlants(Merged.Plants, PlantMeshes, WallMeshes);
 	Actor->ShowLights(Merged.Lights, Core->GetLights(), LightBrightness);
 	UpdateRayTracing(*Actor);
 	// The horizon hides detailed chunks it draws itself (SetDetailView); the ground stays solid either way.
@@ -632,25 +681,26 @@ FVoxelSectionMeshes UVoxelTerrainSubsystem::MergeColumn(const FIntPoint& Chunk) 
 	FVoxelSectionMeshes Merged;
 	for (int32 Level = 0; Level <= HighestLevel; ++Level)
 	{
-		if (const FVoxelSectionMeshes* Section = SectionMeshes.Find(FSectionKey(Chunk.X, Level, Chunk.Y)))
+		if (const FVoxelCachedSectionMeshes* Section = SectionMeshes.Find(FSectionKey(Chunk.X, Level, Chunk.Y)))
 		{
 			const FVector Offset(0.0, 0.0, Level * SectionSize);
-			Merged.Solid.Append(Section->Solid, Offset);
-			Merged.Cutout.Append(Section->Cutout, Offset);
-			Merged.Lit.Append(Section->Lit, Offset);
-			Merged.Details.Append(Section->Details, Offset);
-			Merged.Liquid.Append(Section->Liquid, Offset);
+			Section->Solid.AppendTo(Merged.Solid, Offset);
+			Section->Cutout.AppendTo(Merged.Cutout, Offset);
+			Section->Lit.AppendTo(Merged.Lit, Offset);
+			Section->Details.AppendTo(Merged.Details, Offset);
+			Section->Liquid.AppendTo(Merged.Liquid, Offset);
+			const FIntVector Up(0, Level * Side, 0);
 			for (const FVoxelBlockSpot& Plant : Section->Plants)
 			{
-				Merged.Plants.Add({Plant.Number, Plant.Block + FIntVector(0, Level * Side, 0)});
+				Merged.Plants.Add({Plant.Number, Plant.Block + Up, Plant.Facing});
 			}
 			for (const FVoxelBlockSpot& Light : Section->Lights)
 			{
-				Merged.Lights.Add({Light.Number, Light.Block + FIntVector(0, Level * Side, 0)});
+				Merged.Lights.Add({Light.Number, Light.Block + Up, Light.Facing});
 			}
 			for (const FVoxelEffectSpot& Spot : Section->EffectSpots)
 			{
-				Merged.EffectSpots.Add({Spot.Number, Spot.Block + FIntVector(0, Level * Side, 0), Spot.bAirBelow});
+				Merged.EffectSpots.Add({Spot.Number, Spot.Block + Up, Spot.bAirBelow, Spot.Facing});
 			}
 		}
 	}
@@ -664,7 +714,7 @@ void UVoxelTerrainSubsystem::TellEffectSpots(const FIntPoint& Chunk, const TArra
 	Spots.Reserve(ColumnSpots.Num());
 	for (const FVoxelEffectSpot& Spot : ColumnSpots)
 	{
-		Spots.Add({Spot.Number, Corner + Spot.Block, Spot.bAirBelow});
+		Spots.Add({Spot.Number, Corner + Spot.Block, Spot.bAirBelow, Spot.Facing});
 	}
 	OnEffectSpotsChanged.Broadcast(Chunk, Spots);
 }
@@ -766,10 +816,15 @@ void UVoxelTerrainSubsystem::LogWorkStats() const
 
 void UVoxelTerrainSubsystem::FinishFirstLoad(const FSectionKey& Key)
 {
-	if (!bFirstLoadDone && FirstLoadKeys.Remove(Key) > 0 && FirstLoadKeys.IsEmpty())
-	{
-		CompleteFirstLoad();
-	}
+	if (FirstLoadKeys.Remove(Key) > 0) { TryCompleteFirstLoad(); }
+}
+
+void UVoxelTerrainSubsystem::HandleCellsReceived()
+{
+	// Mesh the columns that just arrived now (first load, arrival ground, view) rather than at the next refresh.
+	RefreshDetailWork();
+	TryCompleteFirstLoad();
+	TryPlacePlayer();
 }
 
 void UVoxelTerrainSubsystem::CompleteFirstLoad()
@@ -808,7 +863,7 @@ FVoxelTerrainLoad UVoxelTerrainSubsystem::GetLoad() const
 	else if (!bFirstLoadDone)
 	{
 		Load.Stage = EStage::Loading;
-		Load.Progress = 1.f - static_cast<float>(FirstLoadKeys.Num()) / FMath::Max(FirstLoadTotal, 1);
+		Load.Progress = FirstLoadProgress();
 	}
 	else if (!SpawnLocation)
 	{
@@ -824,6 +879,21 @@ FVoxelTerrainLoad UVoxelTerrainSubsystem::GetLoad() const
 		Load.Progress = 1.f;
 	}
 	return Load;
+}
+
+void UVoxelTerrainSubsystem::StoreFacings(const FSectionKey& Key, const FSectionType& Row)
+{
+	if (Row.Facings.IsEmpty())
+	{
+		SectionFacings.Remove(Key);
+		return;
+	}
+	TArray<EFacingType>& Facings = SectionFacings.Add(Key);
+	Facings.Init(EFacingType::Up, Side * Side * Side);
+	for (const FCellFacingType& Entry : Row.Facings)
+	{
+		if (Facings.IsValidIndex(Entry.Cell)) { Facings[Entry.Cell] = Entry.Facing; }
+	}
 }
 
 TArray<uint16> UVoxelTerrainSubsystem::PaddedBlocks(const FSectionKey& Key) const
@@ -869,7 +939,7 @@ void UVoxelTerrainSubsystem::UseSpawn(const FWorldSpawnType& Row)
 		SpawnColumn = FIntPoint(static_cast<int32>(Row.X), static_cast<int32>(Row.Z));
 		InitializeFirstLoad();
 		ReprioritizeMeshes();
-		CompleteEmptyFirstLoad();
+		TryCompleteFirstLoad();
 	}
 }
 
@@ -887,6 +957,81 @@ uint16 UVoxelTerrainSubsystem::BlockAt(const FIntVector& Block) const
 		return 0;
 	}
 	return (*Section)[BlockIndex(FloorMod(Block.X, Side), FloorMod(Block.Y, Side), FloorMod(Block.Z, Side), Side)];
+}
+
+EFacingType UVoxelTerrainSubsystem::FacingAt(const FIntVector& Block) const
+{
+	const TArray<EFacingType>* Facings = SectionFacings.Find(FSectionKey(FloorDiv(Block.X, Side), FloorDiv(Block.Y, Side), FloorDiv(Block.Z, Side)));
+	return Facings ? (*Facings)[BlockIndex(FloorMod(Block.X, Side), FloorMod(Block.Y, Side), FloorMod(Block.Z, Side), Side)] : EFacingType::Up;
+}
+
+bool UVoxelTerrainSubsystem::IsAimedAt(const FIntVector& Block, const FVector& Start, const FVector& Direction) const
+{
+	const uint16 Number = BlockAt(Block);
+	const EFacingType Facing = FacingAt(Block);
+	const FVector Corner(Block.X, Block.Y, Block.Z);
+	return Core && Core->AimHits(Number, Facing, FVoxelFacing::PlantTurns(Number, Block, Facing), Start - Corner, Direction);
+}
+
+FBox UVoxelTerrainSubsystem::AimBox(const FIntVector& Block) const
+{
+	const uint16 Number = BlockAt(Block);
+	const EFacingType Facing = FacingAt(Block);
+	const FBox InBlock = Core ? Core->AimBox(Number, Facing, FVoxelFacing::PlantTurns(Number, Block, Facing)) : FBox(FVector::ZeroVector, FVector::OneVector);
+	return InBlock.ShiftBy(FVector(Block.X, Block.Y, Block.Z));
+}
+
+FVoxelBlockState UVoxelTerrainSubsystem::ReadBlockState(const FIntVector& Block) const
+{
+	const FSectionKey Key(FloorDiv(Block.X, Side), FloorDiv(Block.Y, Side), FloorDiv(Block.Z, Side));
+	FVoxelBlockState State;
+	if (Sections.Contains(Key)) { State.bEdited = EditedSections.Contains(Key); }
+	if (const TArray<EFacingType>* Facings = SectionFacings.Find(Key))
+	{
+		State.Facing = (*Facings)[BlockIndex(FloorMod(Block.X, Side), FloorMod(Block.Y, Side), FloorMod(Block.Z, Side), Side)];
+	}
+	return State;
+}
+
+FVoxelCellLight UVoxelTerrainSubsystem::ReadLight(const FIntVector& Cell) const
+{
+	FVoxelCellLight Light;
+	Light.bOpenSky = IsOpenSky(Cell);
+	// A block light reaches at most a section's width, so only the 27 sections around the cell's own can hold one reaching it.
+	const FSectionKey Center(FloorDiv(Cell.X, Side), FloorDiv(Cell.Y, Side), FloorDiv(Cell.Z, Side));
+	for (int32 Step = 0; Step < 27; ++Step)
+	{
+		const FIntVector Around(Step % 3 - 1, Step / 3 % 3 - 1, Step / 9 - 1);
+		Light.Block = FMath::Max(Light.Block, BlockLightFrom(Center + Around, Cell));
+	}
+	return Light;
+}
+
+bool UVoxelTerrainSubsystem::IsOpenSky(const FIntVector& Cell) const
+{
+	const TOptional<FVoxelColumnSurface> Column = SampleColumn(Cell.X, Cell.Z);
+	if (!Column) { return true; }
+	// As in Minecraft, the sky's light passes leaves and other see-through blocks: only an opaque block up to the column's top covers the cell.
+	for (int32 Y = Cell.Y; Y < Column->SolidHeight; ++Y)
+	{
+		const uint16 Number = BlockAt(FIntVector(Cell.X, Y, Cell.Z));
+		if (IsSolid(Number) && !Core->IsSeeThrough(Number)) { return false; }
+	}
+	return true;
+}
+
+int32 UVoxelTerrainSubsystem::BlockLightFrom(const FSectionKey& Key, const FIntVector& Cell) const
+{
+	const FVoxelCachedSectionMeshes* Meshes = SectionMeshes.Find(Key);
+	if (!Meshes || !Core) { return 0; }
+	int32 Strongest = 0;
+	for (const FVoxelBlockSpot& Spot : Meshes->Lights)
+	{
+		const FVoxelBlockLight* Light = Core->GetLights().Find(Spot.Number);
+		const double Distance = FVector(Key * Side + Spot.Block - Cell).Size();
+		Strongest = FMath::Max(Strongest, Light ? FMath::FloorToInt32(Light->Level - Distance) : 0);
+	}
+	return Strongest;
 }
 
 bool UVoxelTerrainSubsystem::IsLiquidAt(const FVector& Location) const
@@ -915,8 +1060,13 @@ bool UVoxelTerrainSubsystem::CanPlacePlayer() const
 
 bool UVoxelTerrainSubsystem::IsGroundReady(const FVector& Feet) const
 {
+	if (!SectionCells) { return false; }
 	const FIntPoint Center(FloorDiv(FMath::FloorToInt(Feet.X), Side), FloorDiv(FMath::FloorToInt(Feet.Z), Side));
-	if (!HasColumn(Center)) { return false; }
+	return SectionCells->IsReceived({Center, 1}) && HasColumn(Center) && AreGroundColumnsReady(Center);
+}
+
+bool UVoxelTerrainSubsystem::AreGroundColumnsReady(const FIntPoint& Center) const
+{
 	for (int32 Z = -1; Z <= 1; ++Z)
 	{
 		for (int32 X = -1; X <= 1; ++X)
@@ -980,6 +1130,7 @@ UStaticMesh* UVoxelTerrainSubsystem::GetPlantMesh(uint16 Number) const
 TOptional<FVoxelColumnSurface> UVoxelTerrainSubsystem::SampleColumn(int32 X, int32 Z) const
 {
 	const int32 ChunkX = FloorDiv(X, Side), ChunkZ = FloorDiv(Z, Side);
+	if (!IsColumnLoaded(FIntPoint(ChunkX, ChunkZ))) { return {}; }
 	const int32 LocalX = FloorMod(X, Side), LocalZ = FloorMod(Z, Side);
 	TOptional<FVoxelColumnSurface> Surface;
 	for (int32 Level = HighestLevel; Level >= 0; --Level)

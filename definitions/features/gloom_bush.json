@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:gloom_bush",
+  "name": "Gloom Bush",
+  "weight": 3,
+  "shape": {
+    "bush": {
+      "leaves": "voxeltech:leaves/gloom",
+      "radius": [
+        1,
+        2
+      ]
+    }
+  }
+}

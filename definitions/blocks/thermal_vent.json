@@ -1,0 +1,36 @@
+{
+  "id": "voxeltech:thermal_vent",
+  "name": "Thermal Vent",
+  "blends_with": ["voxeltech:calcite"],
+  "effects": { "ambient": ["voxeltech:thermal_vent_steam"] },
+  "model": {
+    "base": "voxeltech:calcite",
+    "colors": {
+      "stain_dark": "#b9934e",
+      "stain": "#cfb36e",
+      "stain_light": "#e0cd94",
+      "rim": "#4b4541",
+      "hole": "#221e1c",
+      "hole_deep": "#0f0d0c"
+    },
+    "steps": [
+      { "box": { "from": [11, 29, 7], "to": [19, 30, 23], "color": "stain" } },
+      { "box": { "from": [7, 29, 11], "to": [23, 30, 19], "color": "stain" } },
+      { "box": { "from": [9, 29, 8], "to": [21, 30, 22], "color": "stain" } },
+      { "box": { "from": [8, 29, 9], "to": [22, 30, 21], "color": "stain" } },
+      { "noise": { "colors": ["base", "stain_dark", "stain", "stain_light", "light"], "scale": 1.5, "seed": 5081, "only": ["stain"] } },
+      { "box": { "from": [13, 27, 10], "to": [17, 30, 20], "color": "rim" } },
+      { "box": { "from": [10, 27, 13], "to": [20, 30, 17], "color": "rim" } },
+      { "box": { "from": [11, 27, 11], "to": [19, 30, 19], "color": "rim" } },
+      { "box": { "from": [13, 26, 12], "to": [17, 30, 18], "color": "hole" } },
+      { "box": { "from": [12, 26, 13], "to": [18, 30, 17], "color": "hole" } },
+      { "box": { "from": [14, 26, 14], "to": [16, 30, 16], "color": "hole_deep" } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 2, "scale": 3, "seed": 5082, "faces": ["north", "south", "east", "west", "bottom"] } },
+      { "bumps": { "height": 1, "scale": 3, "seed": 5083, "faces": ["top"] } }
+    ]
+  }
+}

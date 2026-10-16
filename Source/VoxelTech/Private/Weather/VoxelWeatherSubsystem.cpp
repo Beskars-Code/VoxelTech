@@ -216,7 +216,7 @@ void UVoxelWeatherSubsystem::Tick(float DeltaTime)
 	UpdateCollection(DeltaTime);
 	UVoxelSkySubsystem* Sky = GetWorld()->GetSubsystem<UVoxelSkySubsystem>();
 	Sky->SetWeather(FVoxelSkyWeather{Local->Darkness, FlashLevel});
-	Actor->Show(*Local, Camera, FlashLevel, Map ? Map->GetMostWet() : 0.f, Sky->GetDaylight(), Sky->GetDaylightColor());
+	Actor->Show(*Local, Camera, FlashLevel, Map ? Map->GetMostWet() : 0.f, Sky->GetDaylight());
 	// Lightning sets it again every frame it shines.
 	FlashLevel = 0.f;
 	PlayEvents(Camera);
@@ -296,9 +296,24 @@ FString UVoxelWeatherSubsystem::GetLocalWeatherType() const
 	return Core && Local ? Core->TypeIds()[Local->Weather] : FString();
 }
 
+FString UVoxelWeatherSubsystem::GetLocalWeatherName() const
+{
+	return Core && Local ? Core->TypeNames()[Local->Weather] : FString();
+}
+
 TOptional<float> UVoxelWeatherSubsystem::GetLocalTemperature() const
 {
 	return Local ? TOptional<float>(CameraPlace.Temperature) : TOptional<float>();
+}
+
+TOptional<float> UVoxelWeatherSubsystem::GetLocalHumidity() const
+{
+	return Local ? TOptional<float>(CameraPlace.Humidity) : TOptional<float>();
+}
+
+TOptional<FVoxelWeatherPlace> UVoxelWeatherSubsystem::GetPlace(int32 X, int32 Z) const
+{
+	return Core ? TOptional<FVoxelWeatherPlace>(Core->Place(X + 0.5, Z + 0.5)) : TOptional<FVoxelWeatherPlace>();
 }
 
 void UVoxelWeatherSubsystem::Flash(float Strength)

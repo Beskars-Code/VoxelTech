@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::check::{check_chance, check_range, check_variant, require};
+use super::check::{check_chance, check_lengths, check_range, check_variant, require};
 use crate::Content;
 use crate::content_id::ContentId;
 use crate::model::{Rgb, parse_hex};
@@ -20,12 +20,27 @@ pub struct Biome {
     /// A place gets the biome whose climate is closest to its own.
     pub temperature: f32,
     pub humidity: f32,
+    /// From 0 to 1: a third climate map that makes biomes of a similar
+    /// temperature and humidity take turns, in patches. 0.5 is the middle.
+    #[serde(default = "middle")]
+    pub variety: f32,
+    /// The landform (world `landforms`) the biome belongs to. It then appears
+    /// only where that landform stands, and wins there over the biomes of the
+    /// same place without one (an atoll's lagoon is an ocean biome, its islands a shore one).
+    #[serde(default)]
+    pub landform: Option<ContentId>,
     /// Variant on top of the ground.
     pub surface: String,
+    /// Other variants on top of the ground in patches, tried in order.
+    #[serde(default)]
+    pub surface_patches: Vec<SurfacePatch>,
     /// Variant under the surface, down to `soil_depth`.
     pub soil: String,
     /// `[thinnest, thickest]` soil in blocks, surface included.
     pub soil_depth: [u32; 2],
+    /// Level bands of rock instead of plain stone near the surface and on cliffs (mesas, canyon walls).
+    #[serde(default)]
+    pub strata: Option<Strata>,
     /// Only ground at least this many blocks above sea level gets the biome (snowy peaks).
     #[serde(default)]
     pub above: u32,
@@ -56,6 +71,33 @@ pub enum BiomePlace {
     Shore,
     /// Under the sea.
     Ocean,
+}
+
+/// Patches of another variant on top of the ground (stone showing through grass, snow on gravel).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SurfacePatch {
+    pub block: String,
+    /// From 0 (none) to 1 (nearly all the ground).
+    pub amount: f32,
+    /// Rough width of a patch, in blocks.
+    pub size: f32,
+    /// Whether the biome's plants grow on it too (grass patches in a bog); bare by default.
+    #[serde(default)]
+    pub plants: bool,
+}
+
+/// Level bands of rock, repeating up the world, that replace plain stone
+/// from the surface down to `depth` and on bare cliffs.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Strata {
+    /// Variants from the bottom band up; the list repeats.
+    pub bands: Vec<String>,
+    /// Blocks per band.
+    pub band_height: u32,
+    /// How far below the ground the bands reach, in blocks.
+    pub depth: u32,
 }
 
 /// One plant a biome grows on single blocks.
@@ -93,6 +135,10 @@ pub enum CoverPlace {
 
 fn single() -> [u32; 2] {
     [1, 1]
+}
+
+fn middle() -> f32 {
+    0.5
 }
 
 /// One kind of feature placement in a biome: a grid of square cells, at most
@@ -142,14 +188,35 @@ impl Biome {
     }
 }
 
+fn check_patch(patch: &SurfacePatch, content: &Content) -> Result<(), String> {
+    check_variant(&patch.block, content)?;
+    check_chance("surface_patches.amount", patch.amount)?;
+    check_lengths("surface_patches.", &[("size", patch.size)], 2.0)
+}
+
+fn check_strata(strata: &Strata, content: &Content) -> Result<(), String> {
+    require(!strata.bands.is_empty(), "'strata.bands' must list at least one variant")?;
+    strata.bands.iter().try_for_each(|band| check_variant(band, content))?;
+    require(strata.band_height >= 1, "'strata.band_height' must be at least 1")?;
+    require((1..=200).contains(&strata.depth), "'strata.depth' must be from 1 to 200 blocks")
+}
+
 pub(crate) fn parse_biome(text: &str, content: &Content) -> Result<Biome, String> {
     let biome: Biome = serde_json::from_str(text).map_err(|err| err.to_string())?;
     require(!biome.name.trim().is_empty(), "'name' must not be empty")?;
     check_chance("temperature", biome.temperature)?;
     check_chance("humidity", biome.humidity)?;
+    check_chance("variety", biome.variety)?;
+    if let Some(landform) = &biome.landform {
+        require(content.landform(landform.as_str()).is_some(), &format!("'landform': there is no landform '{landform}'"))?;
+    }
     check_variant(&biome.surface, content)?;
+    biome.surface_patches.iter().try_for_each(|patch| check_patch(patch, content))?;
     check_variant(&biome.soil, content)?;
     check_range("soil_depth", biome.soil_depth, 1, 16)?;
+    if let Some(strata) = &biome.strata {
+        check_strata(strata, content)?;
+    }
     if let Some(ice) = &biome.frozen_water {
         require(biome.place == BiomePlace::Ocean, "'frozen_water' only works on an ocean biome: everything under water takes one")?;
         check_variant(ice, content)?;

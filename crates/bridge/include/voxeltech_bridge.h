@@ -40,7 +40,7 @@ typedef struct VtMesh
 	const float* normals;    /* 3 per vertex */
 	const float* tangents;   /* 3 per vertex: where texture u grows */
 	const float* bitangents; /* 3 per vertex: where texture v grows */
-	const float* uvs;        /* 2 per vertex: 0 to 1 across the face */
+	const float* uvs;        /* 2 per vertex: 0 to 1 across the face (a details shell reaches past its outer edges) */
 	const uint32_t* tiles;   /* 1 per vertex: the face's atlas tile */
 	const uint8_t* colors;   /* 4 per vertex, RGBA: terrain faces keep blend bits in R, a random-turn flag in G (255 or 0), open sides in A */
 	const float* neighbors;  /* 4 per vertex: tiles of the flush faces past +u, -u, +v, -v (-1 for none) */
@@ -102,21 +102,73 @@ VtVoxelAtlas vt_terrain_voxel_atlas(const VtTerrain* terrain);
 /* Whether a palette number is a liquid, such as water. */
 bool vt_terrain_is_liquid(const VtTerrain* terrain, uint16_t number);
 
+/* Whether a palette number is a see-through terrain block (leaves), drawn cut out: light from the sky passes it. */
+bool vt_terrain_is_see_through(const VtTerrain* terrain, uint16_t number);
+
 /* A plant's voxel mesh (grass, flowers, a torch), centered on its block's bottom face, in
  * blocks; empty (vertex_count 0) for any other block. A block with light marks its glowing
  * voxels with vertex alpha 255 (0 for the rest). Free it with vt_mesh_free. */
 VtMesh vt_terrain_plant_mesh(const VtTerrain* terrain, uint16_t number);
 
+/* Which way a placed block faces, numbered as content's Facing::ALL: up unless it hangs on a wall
+ * (a wall torch faces away from its wall). */
+enum
+{
+	VT_FACING_UP = 0,
+	VT_FACING_DOWN = 1,
+	VT_FACING_NORTH = 2,
+	VT_FACING_EAST = 3,
+	VT_FACING_SOUTH = 4,
+	VT_FACING_WEST = 5,
+};
+
+/* A plant's voxel mesh on a wall (a wall torch), placed like vt_terrain_plant_mesh and drawn
+ * hanging on a south wall facing north; empty for blocks without one (on a wall they show their
+ * own mesh turned). Free it with vt_mesh_free. */
+VtMesh vt_terrain_wall_mesh(const VtTerrain* terrain, uint16_t number);
+
+/* Whether a ray from origin (blocks from the block's lowest corner: x, height, z) along direction
+ * hits the block of a palette number facing facing (VT_FACING_*): anywhere in its cube for a full
+ * block, only on one of its voxels for a plant (a torch's stick, not the air beside it). A plant
+ * facing up is drawn turned turns quarter turns from north (a meadow's random turn); one facing a
+ * side is turned to it. */
+bool vt_terrain_aim_hits(const VtTerrain* terrain, uint16_t number, uint8_t facing, uint8_t turns,
+	const float origin[3], const float direction[3]);
+
+/* A box in a block: its lowest and highest corners, in blocks from the block's lowest corner
+ * (x, height, z). */
+typedef struct VtBox
+{
+	float low[3];
+	float high[3];
+} VtBox;
+
+/* The box around what can be aimed at in a block (as vt_terrain_aim_hits takes it): the whole
+ * cube for a full block, the box its voxels fill for a plant. */
+VtBox vt_terrain_aim_box(const VtTerrain* terrain, uint16_t number, uint8_t facing, uint8_t turns);
+
 /* The light a block gives off, such as a torch's: level is how many blocks it reaches (1 to 15, 0 for none),
- * color its sRGB color, flicker how much it flickers like a flame (0 steady to 1). */
+ * color its sRGB color, flicker how much it flickers like a flame (0 steady to 1), spots where it shines
+ * from when the block faces each way (VT_FACING_* order; blocks from its lowest corner: x, height, z),
+ * a wall torch's at its tip. */
 typedef struct VtLight
 {
 	uint8_t level;
 	uint8_t color[3];
 	float flicker;
+	float spots[6][3];
 } VtLight;
 
 VtLight vt_terrain_light(const VtTerrain* terrain, uint16_t number);
+
+/* The average color seen looking down on a block (sRGB), which maps draw it in; found is false for air. */
+typedef struct VtTopColor
+{
+	bool found;
+	uint8_t color[3];
+} VtTopColor;
+
+VtTopColor vt_terrain_top_color(const VtTerrain* terrain, uint16_t number);
 
 /* Whether blocks of this palette number play ambient effects (a torch's flame, leaves falling):
  * their spots go to vt_effects_set_column. */
@@ -131,7 +183,8 @@ typedef struct VtAtlas
 	uint32_t tile_texels;  /* 32 for face tiles: 31 voxels plus one padding texel */
 	uint32_t mip_count;
 	float relief_depth;    /* depth of the lowest height, as a share of a block side */
-	/* Face tiles' alpha: for see-through blocks the height (0 for a gap); for solid blocks 255, or 0 where the voxel glows. */
+	/* Face tiles' alpha: for see-through blocks the height (0 for a gap); for solid blocks 255 minus how brightly the
+	 * voxel glows (0 for a light's glow colors, 255 - round(strength * 255) for a 'glow' color, 255 for none). */
 } VtAtlas;
 
 VtAtlas vt_terrain_atlas(const VtTerrain* terrain);
@@ -144,8 +197,10 @@ const uint8_t* vt_terrain_atlas_mip(const VtTerrain* terrain, uint32_t level);
  * face's whole details pattern (4 by 4 blocks), tile_texels the pattern plus one padding texel; no mips. */
 VtAtlas vt_terrain_details_atlas(const VtTerrain* terrain);
 
-/* RGBA8 pixels of the details atlas: each face's raised details pattern, color in RGB and height
- * in alpha (31 per voxel, 0 for none). Valid while the terrain lives. */
+/* RGBA8 pixels of the details atlas: each face's raised details pattern, color in RGB and, in alpha,
+ * height * 28 + glow: the height in voxels (0 to 8, 0 for none, where the whole texel is 0) and how brightly
+ * the texel's color glows (0 to 27, 27 as bright as a light's glow colors), so at most 251.
+ * Decode with height = floor(a / 28), glow = (a - height * 28) / 27. Valid while the terrain lives. */
 const uint8_t* vt_terrain_details_atlas_pixels(const VtTerrain* terrain);
 
 void vt_free_error(char* error);
@@ -170,19 +225,23 @@ typedef struct VtHorizonInfo
 
 VtHorizonInfo vt_horizon_info(const VtHorizon* horizon);
 
-typedef struct VtHorizonColumn
+/* The 15 blocks of one edited section's vertical line at sampled block column
+ * (x, z), bottom to top: palette numbers, 0 for air. `level` is the section's
+ * level (its bottom block is at y = 15 * level). */
+typedef struct VtHorizonStrip
 {
     int32_t x;
     int32_t z;
-    int32_t solid_height;
-    int32_t liquid_height;
-    uint16_t solid;
-    uint16_t liquid;
-} VtHorizonColumn;
+    int32_t level;
+    uint16_t blocks[15];
+} VtHorizonStrip;
 
 /* A tile is 15 * 2^level blocks wide, level 0..13. Coordinates index tiles,
- * including negative ones. At most 17 * 17 sampled authoritative columns
- * override the generator. Heights are top block y + 1 (zero means air).
+ * including negative ones. Every sample is the generated column; at a sample
+ * with strips, their blocks replace the generated ones at their levels, and
+ * that sample gets no predicted trees or crowns. At most 17 * 17 samples times
+ * the world's section levels (height / 15, rounded up) strips are read.
+ * Heights are top block y + 1 (zero means air).
  * Every cell is a block column: a flat top at its sampled height, walls down to
  * lower neighbors, flat colors. Safe on several workers. */
 typedef struct VtHorizonTile
@@ -198,7 +257,7 @@ typedef struct VtHorizonTile
 /* parent_tops is null or the parent tile's 16 * 16 column tops: each vertex then carries in
  * u how far it starts above its place, so the tile can settle from the parent's shape. */
 VtHorizonTile vt_horizon_mesh(const VtHorizon* horizon, int32_t tile_x, int32_t tile_z,
-	uint8_t level, const VtHorizonColumn* columns, size_t column_count, const float* parent_tops);
+	uint8_t level, const VtHorizonStrip* strips, size_t strip_count, const float* parent_tops);
 void vt_horizon_tile_free(VtHorizonTile tile);
 
 /* ---- Creatures, items and movement (crates/bridge/src/gameplay.rs) ---- */
@@ -252,6 +311,21 @@ bool vt_icon(const VtGameplay* gameplay, VtText id, VtIcon* out);
 /* The icon ID a weather type shows, or an empty text when it has none. It lives as long as the gameplay. */
 VtText vt_weather_type_icon(const VtGameplay* gameplay, VtText weather_type);
 
+/* The icon IDs a world type shows beside its clock, temperature, humidity and wind; they live as long as the gameplay. */
+typedef struct VtWorldIcons
+{
+	VtText clock;        /* its sky's clock_icon, or empty when it has no sky */
+	VtText temperature;  /* its weather's temperature_icon, or empty when it has no weather */
+	VtText humidity;     /* its weather's humidity_icon, or empty when it has no weather */
+	VtText wind;         /* its weather's wind_icon (drawn pointing up), or empty when it has no weather */
+} VtWorldIcons;
+
+VtWorldIcons vt_world_icons(const VtGameplay* gameplay, VtText world_type);
+
+/* The name of a world type's biome by index (as vt_weather_place gives it), or an empty text when there is none. It
+ * lives as long as the gameplay. */
+VtText vt_world_biome_name(const VtGameplay* gameplay, VtText world_type, uint32_t index);
+
 typedef struct VtPart
 {
 	VtText name;
@@ -299,9 +373,14 @@ bool vt_item(const VtGameplay* gameplay, VtText id, VtItem* out);
 uint32_t vt_item_count(const VtGameplay* gameplay);
 VtText vt_item_id(const VtGameplay* gameplay, uint32_t index);
 
-/* Draws an item's icon (a worn item's wearable, or a block's model): size * size RGBA8, rows top to bottom, transparent
- * where empty. Returns false when the item has nothing to draw yet. */
-bool vt_item_icon(const VtGameplay* gameplay, VtText id, uint32_t size, uint8_t* out_rgba);
+/* How many frames item id's icon loops through: 0 when it has nothing to draw, 1 when it is still, animated_frames (the
+ * game's choice) when its block animates it (a torch's flame flickers). */
+uint32_t vt_item_icon_frames(const VtGameplay* gameplay, VtText id, uint32_t animated_frames);
+
+/* Draws frame `frame` of `frames` of an item's icon (a worn item's wearable, or a block's model, framed to fill the
+ * square, with a thin dark outline): size * size RGBA8, rows top to bottom, transparent around it. Returns false when
+ * the item has nothing to draw yet. */
+bool vt_item_icon(const VtGameplay* gameplay, VtText id, uint32_t size, uint32_t frame, uint32_t frames, uint8_t* out_rgba);
 
 /* Some number of one item. */
 typedef struct VtItemCount
@@ -544,7 +623,8 @@ VtEffects* vt_effects_new(const VtDefinitionFile* files, size_t file_count, cons
 void vt_effects_free(VtEffects* effects);
 
 /* A block that may play ambient effects: its lowest corner (blocks: x, height, z), its palette
- * number, and whether the block below it is air (0 or 1). */
+ * number, whether the block below it is air (0 or 1), and the way it faces (VT_FACING_*): its
+ * effects turn and move with it, like a wall torch's flame. */
 typedef struct VtEffectSpot
 {
 	int32_t x;
@@ -552,6 +632,7 @@ typedef struct VtEffectSpot
 	int32_t z;
 	uint16_t number;
 	uint8_t air_below;
+	uint8_t facing;
 } VtEffectSpot;
 
 /* Replaces the ambient effects of a chunk column (in sections) with those of its blocks in spots

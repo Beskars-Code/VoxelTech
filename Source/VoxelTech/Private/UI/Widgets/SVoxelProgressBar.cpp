@@ -12,12 +12,12 @@ void SVoxelProgressBar::Construct(const FArguments& InArgs)
 	ChildSlot
 	[
 		SNew(SBox)
-		.HeightOverride(FVoxelTheme::Px(FVoxelTheme::ProgressBarPixels))
+		.HeightOverride(FVoxelTheme::Px(InArgs._Thickness.Get(FVoxelTheme::ProgressBarPixels)))
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([Done]() { return FMath::Clamp(Done.Get(), 0.f, 1.f); }))
 			[
-				SNew(SImage).Image(FCoreStyle::Get().GetBrush("GenericWhiteBox")).ColorAndOpacity(FVoxelTheme::ProgressBar())
+				SNew(SImage).Image(FCoreStyle::Get().GetBrush("GenericWhiteBox")).ColorAndOpacity(InArgs._Color.Get(FVoxelTheme::ProgressBar()))
 			]
 			+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([Done]() { return 1.f - FMath::Clamp(Done.Get(), 0.f, 1.f); }))
 		]

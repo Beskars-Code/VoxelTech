@@ -1,0 +1,31 @@
+{
+  "id": "voxeltech:basalt_coast",
+  "name": "Basalt Coast",
+  "region": {
+    "size": 3000,
+    "amount": 0.3,
+    "place": "coast"
+  },
+  "climate": {
+    "temperature": [
+      0.65,
+      1
+    ],
+    "humidity": [
+      0.3,
+      1
+    ]
+  },
+  "map_color": "#3c4448",
+  "shape": {
+    "sea_cliffs": {
+      "height": 26,
+      "stack_spacing": 45,
+      "stack_chance": 0.45,
+      "stack_radius": [
+        2,
+        6
+      ]
+    }
+  }
+}

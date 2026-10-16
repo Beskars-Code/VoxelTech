@@ -1,0 +1,28 @@
+{
+  "id": "voxeltech:black_sand_beach",
+  "name": "Black Sand Beach",
+  "place": "shore",
+  "temperature": 0.78,
+  "humidity": 0.45,
+  "variety": 0.95,
+  "surface": "voxeltech:black_sand",
+  "soil": "voxeltech:black_sand",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 31,
+      "chance": 0.15,
+      "kinds": [
+        "voxeltech:basalt_boulder"
+      ]
+    }
+  ],
+  "map_color": "#2c2c30",
+  "weather": {
+    "wind": 1.5,
+    "precipitation": 0.9
+  }
+}

@@ -40,9 +40,6 @@ impl DetailedBlock<'_> {
         outer[axis] = if positive { LAST } else { 0 };
         let outer = to_base(outer);
         let (height, color) = self.details.at(axis, positive, outer);
-        if out > i32::from(height) {
-            return None;
-        }
-        color.or_else(|| self.base.color_at(outer[0], outer[1], outer[2]))
+        (out <= i32::from(height)).then_some(color)
     }
 }

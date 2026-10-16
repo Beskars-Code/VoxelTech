@@ -20,6 +20,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogVoxelEffects, Log, All);
 namespace
 {
 	const TCHAR* EffectMaterialPath = TEXT("/Game/Effects/M_VoxelEffect.M_VoxelEffect");
+	const TCHAR* SeeThroughMaterialPath = TEXT("/Game/Effects/M_VoxelEffectSeeThrough.M_VoxelEffectSeeThrough");
 	/** Block lights flicker within this many centimeters of the camera; farther ones are too far to tell. */
 	constexpr double FlickerReach = 4000.0;
 	/** The longest step particles take at once, so a hitch never flings them. */
@@ -114,21 +115,42 @@ void UVoxelEffectsSubsystem::Start()
 		UE_LOG(LogVoxelEffects, Error, TEXT("Effects: %s"), *Error);
 		return;
 	}
-	UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, EffectMaterialPath);
-	if (!Material)
+	if (!SpawnActor())
 	{
-		UE_LOG(LogVoxelEffects, Error, TEXT("Effects: /Game/Effects/M_VoxelEffect is missing; run Tools/setup_editor_assets.py with the editor closed."));
 		Core.Reset();
 		return;
 	}
-	FActorSpawnParameters Parameters;
-	Parameters.Name = TEXT("VoxelEffects");
-	Actor = GetWorld()->SpawnActor<AVoxelEffectsActor>(Parameters);
-	Actor->Setup(Material, Core->ShapeMeshes());
 	UVoxelTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>();
 	Terrain->OnEffectSpotsChanged.AddUObject(this, &UVoxelEffectsSubsystem::HandleEffectSpots);
 	Terrain->OnBlocksRemoved.AddUObject(this, &UVoxelEffectsSubsystem::HandleBlocksRemoved);
 	UE_LOG(LogVoxelEffects, Log, TEXT("Effects: started."));
+}
+
+bool UVoxelEffectsSubsystem::SpawnActor()
+{
+	UMaterialInterface* Solid = LoadObject<UMaterialInterface>(nullptr, EffectMaterialPath);
+	UMaterialInterface* SeeThrough = LoadObject<UMaterialInterface>(nullptr, SeeThroughMaterialPath);
+	if (!Solid || !SeeThrough)
+	{
+		UE_LOG(LogVoxelEffects, Error, TEXT("Effects: /Game/Effects materials are missing; run Tools/setup_editor_assets.py with the editor closed."));
+		return false;
+	}
+	TArray<FVoxelEffectShape> Shapes = Core->Shapes();
+	if (Shapes.IsEmpty())
+	{
+		UE_LOG(LogVoxelEffects, Log, TEXT("Effects: none to draw: the definitions have no effects."));
+		return false;
+	}
+	if (Shapes.Num() > AVoxelEffectsActor::MostShapes)
+	{
+		UE_LOG(LogVoxelEffects, Error, TEXT("Effects: none drawn: %d particle shapes, at most %d can be."), Shapes.Num(), AVoxelEffectsActor::MostShapes);
+		return false;
+	}
+	FActorSpawnParameters Parameters;
+	Parameters.Name = TEXT("VoxelEffects");
+	Actor = GetWorld()->SpawnActor<AVoxelEffectsActor>(Parameters);
+	Actor->Setup(Solid, SeeThrough, MoveTemp(Shapes));
+	return true;
 }
 
 void UVoxelEffectsSubsystem::Tick(float DeltaTime)

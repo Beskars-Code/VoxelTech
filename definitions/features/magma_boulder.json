@@ -1,0 +1,19 @@
+{
+  "id": "voxeltech:magma_boulder",
+  "name": "Magma Boulder",
+  "weight": 2,
+  "shape": {
+    "boulder": {
+      "blocks": [
+        "voxeltech:basalt",
+        "voxeltech:basalt",
+        "voxeltech:basalt",
+        "voxeltech:magma"
+      ],
+      "radius": [
+        2,
+        3
+      ]
+    }
+  }
+}

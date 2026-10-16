@@ -71,7 +71,7 @@ Give each part spare room around the bare body (the player has 1 voxel, and 3 ab
 | `icon` | The icon beside its bar (see Icons below). |
 | `color` | Its bar's color, as `#rrggbb`. |
 
-The server keeps each player's values in the private `player_stat` table, and each player reads their own through the `my_stat` view (`owner`, `stat`, `value`). A player gets a full row for each stat when they connect, also for a stat added later; a removed stat's row is ignored. No reducer lets a client change one.
+The server keeps each player's values in the private `player_stat` table, and each player reads their own through the `my_stat` view (`owner`, `stat`, `value`). A player gets a full row for each stat when they connect, also for a stat added later, and a value above a lowered `max` comes down to it; a removed stat's row is ignored. No reducer lets a client change one.
 
 ## Wearables: `definitions/wearables/`
 
@@ -111,13 +111,13 @@ A wearable paints one slot of one creature: a skin, a face, a haircut, a shirt, 
 | Field | Meaning |
 | --- | --- |
 | `stack` | Optional, 1 by default: how many fit in one slot, up to 999. |
-| `wear` | Optional: the wearable it shows when worn. It goes in that wearable's equipment slot and always stacks to 1. Its icon is drawn from that wearable's voxels. |
+| `wear` | Optional: the wearable it shows when worn. It goes in that wearable's equipment slot and always stacks to 1. Its icon is drawn from that wearable's voxels, seen from the front, a little from above and its left; look at it with `blocktool item-icons voxeltech:jeans` (see [blocks.md](blocks.md#icon)). |
 
 Items sit in container slots on the server: each player has a backpack (27 slots) and an equipment container (one slot per equipment slot, in order). Only the server moves items (`move_stack`, `quick_move`), and an equipment slot only takes an item worn there.
 
 ## Icons: `definitions/icons/`
 
-Small pixel-art pictures for the screens: a heart beside health, a sun for clear weather. Stats and weather types name the icon they show.
+Small pixel-art pictures for the screens: a heart beside health, a sun for clear weather. Stats and weather types name the icon they show, and a world names the icons beside its clock, temperature, humidity and wind (`sky.clock_icon` in `docs/sky.md`, `weather.temperature_icon`, `humidity_icon` and `wind_icon` in `docs/weather.md`); code never names one.
 
 ```json
 {
@@ -136,4 +136,4 @@ Small pixel-art pictures for the screens: a heart beside health, a sun for clear
 | `pixels` | Rows from the top, 1 to 16 of them, each with the same 1 to 16 characters. `.` is a transparent pixel; any other character is a palette color. |
 | `palette` | Each character of `pixels` and its color as `#rrggbb`. Every one is used. |
 
-Draw them 11 by 11 (9 by 9 inside a dark outline reads well on light and dark panels). Look at one with `blocktool preview voxeltech:heart`: it is drawn scaled up, on a dark and a light background, into `Saved/BlockPreviews/icon_voxeltech_heart.png`. The game draws them with nearest filtering, so pixels stay sharp.
+Draw them 11 by 11 (9 by 9 inside a dark outline reads well on light and dark panels). Look at one with `blocktool preview voxeltech:heart`: it is drawn scaled up, on a dark and a light background, into `Saved/BlockPreviews/icon_voxeltech_heart.png`. The game draws each icon pixel as one GUI pixel, with nearest filtering, so pixels stay sharp at any icon size.

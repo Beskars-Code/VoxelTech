@@ -5,11 +5,18 @@ mod assemble;
 mod block_file;
 mod block_type;
 mod effects;
+mod facing;
+mod glow;
 mod hardness;
+mod icon;
 mod light;
+mod placement;
 
 pub(crate) use assemble::assemble;
 pub use block_type::{BlockId, BlockType, Variant, VariantId};
 pub use effects::BlockEffects;
+pub use facing::Facing;
+pub use glow::Glow;
 pub use hardness::Hardness;
+pub use icon::IconAnimation;
 pub use light::BlockLight;

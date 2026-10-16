@@ -27,7 +27,7 @@ public:
 	virtual EHorizontalAlignment GetPlacement() const override { return HAlign_Fill; }
 	virtual EVerticalAlignment GetVerticalPlacement() const override { return VAlign_Fill; }
 	virtual bool IsFramed() const override { return false; }
-	/** Its belt and Queue panel take the place of the HUD's hotbar and craft strip. */
+	/** Its belt and queue take the place of the HUD's hotbar and craft strip. */
 	virtual bool CoversHud() const override { return true; }
 	virtual TSharedRef<SWidget> BuildContent() override;
 	virtual bool HandleKey(const FKey& Key) override;
@@ -47,16 +47,16 @@ private:
 		uint32 Slot = 0;
 	};
 
-	/** Top to bottom: room for the world strip, the player's picture (drag to turn), room for the stat bars, the Equipment panel. */
+	/** Top to bottom: the world strip over the player's picture (drag to turn), the stat bars, the equipment panel. */
 	TSharedRef<SWidget> BuildLeft();
 	/** What the player wears, wrapping at the panel's width, with room kept for EquipmentRows rows. */
 	TSharedRef<SWidget> BuildEquipment();
 	/** The server's last refusal, one short red line. */
 	TSharedRef<SWidget> BuildRefusal();
-	/** The Crafting panel above the Backpack panel and the belt. */
+	/** The crafting panel above the panel of the backpack and the belt. */
 	TSharedRef<SWidget> BuildMiddle();
 	TSharedRef<SWidget> BuildCarried();
-	/** The Queue panel, as tall as the middle. */
+	/** The queued crafts in a column, starting level with the top of the middle. */
 	TSharedRef<SWidget> BuildQueue(const TSharedRef<SWidget>& Middle);
 	TSharedRef<SWidget> BuildBrowser();
 	/** The pointer came over a slot of that container, an equipment slot, or an item of the list or a recipe. */

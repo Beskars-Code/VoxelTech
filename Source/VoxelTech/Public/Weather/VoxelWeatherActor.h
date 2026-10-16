@@ -15,7 +15,7 @@ class UVoxelWeatherAudioComponent;
 /**
  * What the weather looks and sounds like around the camera, which it follows: clouds and
  * fog, one precipitation layer per kind the world uses, wet ground (a decal reading the
- * weather map), and the rain, wind and thunder sound. Spawned and driven by UVoxelWeatherSubsystem.
+ * weather map), and the rain and thunder sound. Spawned and driven by UVoxelWeatherSubsystem.
  */
 UCLASS()
 class VOXELTECH_API AVoxelWeatherActor : public AActor
@@ -30,10 +30,9 @@ public:
 
 	/**
 	 * Shows the weather at the camera; Flash (0 to 1) is lightning's light, MostWet the wettest
-	 * ground nearby (0 hides the wet-ground decal), Daylight how bright the sky lights things and DaylightColor
-	 * that light in color (UVoxelSkySubsystem).
+	 * ground nearby (0 hides the wet-ground decal), Daylight how bright the sky lights things (UVoxelSkySubsystem).
 	 */
-	void Show(const FVoxelWeatherSample& Weather, const FVector& Camera, float Flash, float MostWet, float Daylight, const FLinearColor& DaylightColor);
+	void Show(const FVoxelWeatherSample& Weather, const FVector& Camera, float Flash, float MostWet, float Daylight);
 
 	/** Thunder heard after Delay seconds, from a strike Distance centimeters away. */
 	void Thunder(float Delay, float Strength, float Distance);

@@ -20,6 +20,18 @@ struct FVoxelStatInfo
 	FString Icon;
 };
 
+/** The icon IDs screens show beside a world's time of day, temperature, humidity and wind (see Icon). */
+struct FVoxelWorldIcons
+{
+	/** Its sky's clock_icon, or empty when the world has no sky. */
+	FString Clock;
+	/** Its weather's temperature_icon, humidity_icon and wind_icon, each empty when the world has no weather. */
+	FString Temperature;
+	FString Humidity;
+	/** Drawn pointing up: screens turn it to where the wind blows. */
+	FString Wind;
+};
+
 /** An icon from definitions/icons: Width by Height RGBA8 pixels, rows top to bottom. */
 struct FVoxelIconPixels
 {
@@ -180,6 +192,10 @@ public:
 	TOptional<FVoxelIconPixels> Icon(const FString& Id) const;
 	/** The icon ID a weather type shows (such as "voxeltech:sun" for "voxeltech:clear"), or empty when it has none. */
 	FString WeatherIcon(const FString& WeatherType) const;
+	/** The icons a world type (such as "voxeltech:terra") shows beside its clock, temperature, humidity and wind, all empty for no such type. */
+	FVoxelWorldIcons WorldIcons(const FString& WorldType) const;
+	/** The name of a world type's biome by index (FVoxelWeatherPlace::Biome), such as "Forest"; empty when there is none. */
+	FString BiomeName(const FString& WorldType, int32 Biome) const;
 
 	/** Every part in the default appearance wearing these item IDs (ones it cannot wear are skipped), in part order. */
 	TArray<FVoxelPartMesh> MeshEntity(uint32 Entity, const TArray<FString>& WornItems) const;
@@ -188,12 +204,16 @@ public:
 	/** Every item ID (files and placeable blocks), in ID order. */
 	TArray<FString> ItemIds() const;
 	FVoxelBlockInfo Block(uint16 Number) const;
+	/** The block variant a palette number stands for, such as "voxeltech:log/oak", which is also its item's ID; empty for air or an unknown number. */
+	FString Variant(uint16 Number) const { return Variants.FindRef(Number); }
 	/** Every recipe, in ID order. The server crafts them; the game shows them and asks. */
 	TArray<FVoxelRecipe> Recipes() const;
 	/** The recipe the crafting grid makes, as the server matches it. NineCells: row by row from the top left, an empty Item for an empty cell. */
 	FVoxelGridMatch MatchGrid(const TArray<FVoxelItemCount>& NineCells) const;
-	/** The item's icon as a texture, or null when it has nothing to draw yet. */
-	UTexture2D* CreateItemIcon(const FString& Id, int32 Size) const;
+	/** How many frames the item's icon loops through: 0 when it has nothing to draw yet, 1 when it is still, AnimatedFrames when it is animated (a torch's flame flickers). */
+	int32 ItemIconFrames(const FString& Id, int32 AnimatedFrames) const;
+	/** Frame Frame of Frames of the item's icon: Size by Size RGBA8, rows top to bottom, transparent around it, and filling the square for linear filtering. */
+	TArray<uint8> DrawItemIcon(const FString& Id, int32 Size, int32 Frame, int32 Frames) const;
 	/** One part of a creature (such as the player's head) seen from the front, wearing the given items, as a texture; null when it has no such part. */
 	UTexture2D* CreatePartIcon(uint32 Entity, const FString& Part, const TArray<FString>& WornItems, int32 Size) const;
 	/** The whole creature wearing the given items, turned Yaw degrees from facing the viewer, as a texture. */
@@ -216,4 +236,6 @@ private:
 	void DrawEntityPicture(uint32 Entity, const TArray<FString>& WornItems, float Yaw, int32 Size, TArray<uint8>& OutPixels) const;
 
 	VtGameplay* Gameplay;
+	/** The server's block palette: each palette number's variant ID. */
+	TMap<uint16, FString> Variants;
 };

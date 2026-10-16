@@ -2,7 +2,8 @@
 //! from above (top, east and south faces), from below (bottom, west and
 //! north faces), and straight at the south face. A creature shows four:
 //! front and back from above, then straight at its front and its right side.
-//! An icon shows two, scaled up: on a dark background and on a light one.
+//! An icon shows two, scaled up: on a dark background and on a light one. A
+//! feature shows three samples of itself (see `feature_preview`).
 
 use std::fs::File;
 use std::io::BufWriter;
@@ -57,13 +58,29 @@ pub fn write_icon_png(icon: &Icon, path: &Path) -> Result<(), String> {
     write_rgb_png(&pixels, width, view_height + 2 * GAP_PIXELS, path)
 }
 
+/// Several scenes side by side, each seen along `direction` and fitted to its own size.
+pub fn write_voxel_views<V: Voxels>(scenes: &[V], direction: Vec3, path: &Path) -> Result<(), String> {
+    let views: Vec<_> = scenes
+        .iter()
+        .map(|scene| {
+            let [x, y, z] = scene.size().map(|side| side as f32);
+            picture::render(scene, direction, 0.5 * (x * x + y * y + z * z).sqrt() + 1.0, VIEW_PIXELS)
+        })
+        .collect();
+    write_views(views, path)
+}
+
 fn write_png(voxels: &impl Voxels, views: &[Vec3], half_extent: f32, path: &Path) -> Result<(), String> {
+    write_views(views.iter().map(|direction| picture::render(voxels, *direction, half_extent, VIEW_PIXELS)).collect(), path)
+}
+
+/// Rendered views side by side on the background.
+fn write_views(views: Vec<Vec<Option<Rgb>>>, path: &Path) -> Result<(), String> {
     let width = views.len() * VIEW_PIXELS + (views.len() + 1) * GAP_PIXELS;
     let height = VIEW_PIXELS + 2 * GAP_PIXELS;
     let mut pixels = vec![BACKGROUND; width * height];
-    for (index, direction) in views.iter().enumerate() {
+    for (index, view) in views.into_iter().enumerate() {
         let left = GAP_PIXELS + index * (VIEW_PIXELS + GAP_PIXELS);
-        let view = picture::render(voxels, *direction, half_extent, VIEW_PIXELS);
         for (at, color) in view.into_iter().enumerate() {
             if let Some(color) = color {
                 pixels[(GAP_PIXELS + at / VIEW_PIXELS) * width + left + at % VIEW_PIXELS] = color;

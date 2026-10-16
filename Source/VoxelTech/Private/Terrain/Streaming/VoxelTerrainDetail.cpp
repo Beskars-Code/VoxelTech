@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "HAL/IConsoleManager.h"
+#include "Player/VoxelCharacter.h"
 #include "Player/VoxelLocationSubsystem.h"
 #include "Terrain/VoxelChunkActor.h"
 
@@ -11,15 +12,33 @@ namespace
 {
 	TAutoConsoleVariable<int32> LazyDetail(TEXT("voxel.Terrain.LazyDetail"), 1, TEXT("Build detailed geometry only near the camera, arrival and player collision area."));
 	constexpr double ColumnSpan = 1500.0;
+	/** The detail range when the horizon sets none (it is off or not started), in Unreal centimeters. */
+	constexpr double FallbackDetailRadius = 38400.0;
+	/** A detail radius past this asks for every stored column: the horizon is off. */
+	constexpr double UnlimitedDetailRadius = 1.0e10;
+	/** Chunk columns received past the detail range, so the columns its meshes read beside them are there too. */
+	constexpr int32 ReceiveMarginChunks = 2;
+
 	FIntPoint GroundColumn(const FVector& Position)
 	{
 		return FIntPoint(FMath::FloorToInt(Position.X / ColumnSpan), FMath::FloorToInt(Position.Y / ColumnSpan));
+	}
+
+	/** The chunk column holding a world block position (x east, z south). */
+	FIntPoint BlockColumn(double X, double Z)
+	{
+		return GroundColumn(FVector(X * 100.0, Z * 100.0, 0.0));
 	}
 }
 
 bool UVoxelTerrainSubsystem::WantsColumn(const FIntPoint& Column) const
 {
 	return !LazyDetail.GetValueOnGameThread() || WantedMeshColumns.Contains(Column);
+}
+
+bool UVoxelTerrainSubsystem::IsColumnLoaded(const FIntPoint& Column) const
+{
+	return SectionCells && StoredLevelsByColumn.Contains(Column) && SectionCells->IsReceived({Column, 0});
 }
 
 void UVoxelTerrainSubsystem::AddViewColumns(TSet<FIntPoint>& Out, const FVector& Center, double Radius) const
@@ -31,8 +50,7 @@ void UVoxelTerrainSubsystem::AddViewColumns(TSet<FIntPoint>& Out, const FVector&
 		for (int32 X = First.X; X <= Last.X; ++X)
 		{
 			const FIntPoint Column(X, Y);
-			if (!StoredLevelsByColumn.Contains(Column)) { continue; }
-			if (IsInsideDetailRange(Column, Center, Radius)) { Out.Add(Column); }
+			if (IsColumnLoaded(Column) && IsInsideDetailRange(Column, Center, Radius)) { Out.Add(Column); }
 		}
 	}
 }
@@ -44,7 +62,7 @@ void UVoxelTerrainSubsystem::AddGroundColumns(TSet<FIntPoint>& Out, const FIntPo
 		for (int32 X = -1; X <= 1; ++X)
 		{
 			const FIntPoint Column = Center + FIntPoint(X, Y);
-			if (StoredLevelsByColumn.Contains(Column)) { Out.Add(Column); }
+			if (IsColumnLoaded(Column)) { Out.Add(Column); }
 		}
 	}
 }
@@ -58,17 +76,18 @@ void UVoxelTerrainSubsystem::AddCollisionColumns(TSet<FIntPoint>& Out) const
 	}
 	if (const auto Saved = GetWorld()->GetSubsystem<UVoxelLocationSubsystem>()->GetLocation(WorldId))
 	{
-		AddGroundColumns(Out, GroundColumn(FVector(Saved->X * 100.0, Saved->Z * 100.0, 0)));
+		AddGroundColumns(Out, BlockColumn(Saved->X, Saved->Z));
 	}
 	if (!SpawnLocation && SpawnColumn)
 	{
-		AddGroundColumns(Out, GroundColumn(FVector(SpawnColumn->X * 100.0, SpawnColumn->Y * 100.0, 0)));
+		AddGroundColumns(Out, SpawnChunk());
 	}
 }
 
 void UVoxelTerrainSubsystem::RefreshDetailWork()
 {
-	if (!Core) { return; }
+	if (!Core || !SectionCells) { return; }
+	SectionCells->Follow(SquaresToReceive());
 	const TSet<FIntPoint> Previous = MoveTemp(WantedMeshColumns);
 	WantedMeshColumns = BuildWantedColumns();
 	for (const auto& Column : Previous.Difference(WantedMeshColumns)) { RetireDetailColumn(Column); }
@@ -77,14 +96,49 @@ void UVoxelTerrainSubsystem::RefreshDetailWork()
 	for (const auto& Pair : ChunkActors) { UpdateRayTracing(*Pair.Value); }
 }
 
+TArray<FVoxelChunkSquare> UVoxelTerrainSubsystem::SquaresToReceive() const
+{
+	TArray<FVoxelChunkSquare> Squares;
+	if (const TOptional<FIntPoint> Player = PlayerChunk()) { Squares.Add({*Player, ReceiveRadius()}); }
+	// Placing spawn needs its ground, even for a player who arrives elsewhere.
+	if (SpawnColumn && !SpawnLocation) { Squares.Add({SpawnChunk(), 1}); }
+	return Squares;
+}
+
+TOptional<FIntPoint> UVoxelTerrainSubsystem::PlayerChunk() const
+{
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	const AVoxelCharacter* Character = Controller ? Cast<AVoxelCharacter>(Controller->GetPawn()) : nullptr;
+	if (Character && Character->HasArrived()) { return GroundColumn(Character->GetActorLocation()); }
+	return ArrivalChunk();
+}
+
+TOptional<FIntPoint> UVoxelTerrainSubsystem::ArrivalChunk() const
+{
+	const UVoxelLocationSubsystem* Locations = GetWorld()->GetSubsystem<UVoxelLocationSubsystem>();
+	if (!Locations->IsReady()) { return {}; }
+	if (const TOptional<FVector> Saved = Locations->GetLocation(WorldId)) { return BlockColumn(Saved->X, Saved->Z); }
+	if (!SpawnColumn) { return {}; }
+	return SpawnChunk();
+}
+
+int32 UVoxelTerrainSubsystem::ReceiveRadius() const
+{
+	const double Radius = DetailCenter && DetailRadius <= UnlimitedDetailRadius ? DetailRadius : FallbackDetailRadius;
+	return FMath::CeilToInt32(Radius / ColumnSpan) + ReceiveMarginChunks;
+}
+
 TSet<FIntPoint> UVoxelTerrainSubsystem::BuildWantedColumns() const
 {
 	TSet<FIntPoint> Next = DetailHeldColumns;
 	AddCollisionColumns(Next);
 	if (!bFirstLoadDone) { Next.Append(FirstLoadColumns); }
-	if (!LazyDetail.GetValueOnGameThread() || DetailRadius > 1.0e10)
+	if (!LazyDetail.GetValueOnGameThread() || DetailRadius > UnlimitedDetailRadius)
 	{
-		for (const auto& Pair : StoredLevelsByColumn) { Next.Add(Pair.Key); }
+		for (const auto& Pair : StoredLevelsByColumn)
+		{
+			if (IsColumnLoaded(Pair.Key)) { Next.Add(Pair.Key); }
+		}
 	}
 	else
 	{
@@ -98,7 +152,7 @@ void UVoxelTerrainSubsystem::AddCameraColumns(TSet<FIntPoint>& Out) const
 	FVector Center = FVector::ZeroVector;
 	FRotator Rotation;
 	if (const auto* Controller = GetWorld()->GetFirstPlayerController()) { Controller->GetPlayerViewPoint(Center, Rotation); }
-	AddViewColumns(Out, DetailCenter.Get(Center), DetailCenter.IsSet() ? DetailRadius : 38400.0);
+	AddViewColumns(Out, DetailCenter.Get(Center), DetailCenter.IsSet() ? DetailRadius : FallbackDetailRadius);
 }
 
 void UVoxelTerrainSubsystem::ResumeColumn(const FIntPoint& Column)

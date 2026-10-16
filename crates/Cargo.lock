@@ -130,7 +130,9 @@ dependencies = [
  "png",
  "voxeltech-content",
  "voxeltech-effects",
+ "voxeltech-mesher",
  "voxeltech-picture",
+ "worldgen",
 ]
 
 [[package]]

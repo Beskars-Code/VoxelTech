@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Containers/Queue.h"
+#include "Containers/SortedMap.h"
 #include "ModuleBindings/SpacetimeDBClient.g.h"
 #include "Horizon/VoxelHorizonCore.h"
 #include "Horizon/VoxelHorizonView.h"
@@ -69,13 +70,15 @@ private:
 	{
 		FIntVector Key;
 		uint32 Revision;
-		int32 Next = 0;
-		TArray<FVoxelHorizonColumn> Columns;
+		TArray<FVoxelHorizonStrip> Strips;
 		TArray<float> ParentHeights;
 		TOptional<uint32> ParentRevision;
 	};
+	/** An edited chunk column's sections by level: 15 * 15 * 15 blocks, x fastest, then z, then y. */
+	using FEditedLevels = TSortedMap<uint8, TArray<uint16>>;
 	struct FQueuedTile { FIntVector Key; double Priority; bool bCovered = false; };
 	void Start();
+	void FollowEditedSections(UDbConnection* Net);
 	void BuildGenerator(uint64 Seed);
 	void FinishStart(TSharedPtr<FVoxelHorizonCore, ESPMode::ThreadSafe> Built, const FString& Error);
 	bool RenderEnabled();
@@ -107,7 +110,7 @@ private:
 	bool SurfaceNeedsDetail(const FIntVector& Key, const FBox& Bounds) const;
 	void CaptureParent(FPreparation& Input) const;
 	bool CanMorph(const FIntVector& Key, const FReady& Ready, const TSet<FIntVector>& Previous) const;
-	void UpdateAmbient();
+	void UpdateSeam(double DetailRadius);
 	double ViewRange() const;
 	void Collect(const FIntVector& Key, const FVector2D& Camera);
 	void CacheCoverage();
@@ -134,6 +137,7 @@ private:
 	void PrepareDetailedHandoff(const FVector& Camera, double Radius, TSet<FIntPoint>& Held);
 	TOptional<FIntVector> DesiredLeaf(const FIntPoint& Column) const;
 	void ReconcileDetailed(const TSet<FIntPoint>& Columns);
+	static void DropSeamColumns(TSet<FIntPoint>& Columns, const FVector& Camera, double DetailRadius);
 	void RetireDetailed(const FIntPoint& Column);
 	void DirtyDetailed(const FIntPoint& Column);
 	TArray<uint8> MakeCoverageMask(const TSet<FIntPoint>& Columns, const FIntPoint& Origin) const;
@@ -147,10 +151,7 @@ private:
 	bool IsEssential(const FIntVector& Key) const;
 	bool UseDetailedColumn(const FIntVector& Key, FNode& Node);
 	void Launch(const FIntVector& Key);
-	void Prepare();
-	void PrepareColumn(int32 Index);
-	void MarkEmptyColumn(const FIntPoint& Column, bool bEmpty);
-	bool IsEmptyColumn(int32 X, int32 Z) const;
+	void AddStrips(FPreparation& Input, int32 Index) const;
 	void Dispatch(FPreparation Input);
 	void Upload();
 	void Accept(FResult Result);
@@ -172,6 +173,8 @@ private:
 	void TrimBudget();
 	void Invalidate(const FIntPoint& Column);
 	void InvalidateLevel(const FIntPoint& Column, int32 Level);
+	bool IsEditedSection(const FSectionType& Row) const;
+	void RememberSection(const FSectionType& Row);
 	static TArray<FIntVector> Children(const FIntVector& Key);
 	static FIntVector Parent(const FIntVector& Key);
 	static double Distance(const FIntVector& Key, const FVector2D& Camera);
@@ -185,9 +188,8 @@ private:
 
 	TSharedPtr<FVoxelHorizonCore, ESPMode::ThreadSafe> Core;
 	TMap<FIntVector, FNode> Nodes;
-	/** Sparse 64 by 64 column bitmaps. A whole Terra needs at most about 13 MiB of bits. */
-	TMap<FIntPoint, TBitArray<>> EmptyColumnPages;
-	TOptional<FPreparation> Preparing;
+	/** Sections players edited, by chunk column. Every other section equals the generator's output, so the horizon never reads it. */
+	TMap<FIntPoint, FEditedLevels> EditedSections;
 	TSet<FIntVector> Wanted;
 	TSet<FIntVector> Split;
 	TSet<FIntVector> DesiredSplits;

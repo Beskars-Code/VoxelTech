@@ -38,7 +38,11 @@ FLinearColor FVoxelTheme::ProgressBar() { return Hex(TEXT("FFFFFF"), 0.9f); }
 FLinearColor FVoxelTheme::LoadingBackdrop() { return Hex(TEXT("1E2228")); }
 FLinearColor FVoxelTheme::ProgressFill() { return Hex(TEXT("3FA34D")); }
 FLinearColor FVoxelTheme::TooltipFill() { return Hex(TEXT("1A1F27"), 0.92f); }
+FLinearColor FVoxelTheme::StatIconWell() { return Hex(TEXT("1A1F27"), 0.85f); }
 FLinearColor FVoxelTheme::KeyFill() { return Hex(TEXT("FFFFFF"), 0.18f); }
+FLinearColor FVoxelTheme::MinimapUnknown() { return Hex(TEXT("0B0E13"), 0.8f); }
+FLinearColor FVoxelTheme::MinimapArrow() { return Hex(TEXT("FFFFFF")); }
+FLinearColor FVoxelTheme::MinimapArrowOutline() { return Hex(TEXT("000000"), 0.65f); }
 
 FSlateFontInfo FVoxelTheme::Font(int32 Size)
 {
@@ -72,6 +76,17 @@ const FTextBlockStyle& FVoxelTheme::BodyText()
 const FTextBlockStyle& FVoxelTheme::SmallText()
 {
 	static const FTextBlockStyle Style = GlassText(SmallFont());
+	return Style;
+}
+
+const FTextBlockStyle& FVoxelTheme::OutlinedSmallText()
+{
+	static const FTextBlockStyle Style = []()
+	{
+		FSlateFontInfo Outlined = SmallFont();
+		Outlined.OutlineSettings = FFontOutlineSettings(FMath::RoundToInt32(Px(TextOutlinePixels)), TextShadow().CopyWithNewOpacity(1.f));
+		return GlassText(Outlined);
+	}();
 	return Style;
 }
 

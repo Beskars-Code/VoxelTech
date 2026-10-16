@@ -1,0 +1,20 @@
+{
+  "id": "voxeltech:aspen_tree",
+  "name": "Aspen",
+  "weight": 4,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/birch",
+      "leaves": "voxeltech:leaves/aspen",
+      "trunk_height": [
+        9,
+        14
+      ],
+      "crown": "round",
+      "crown_radius": [
+        2,
+        3
+      ]
+    }
+  }
+}

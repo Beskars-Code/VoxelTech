@@ -16,7 +16,11 @@ void SVoxelItemEntry::Construct(const FArguments& InArgs)
 	OnClicked = InArgs._OnClicked;
 	OnHovered = InArgs._OnHovered;
 	OnUnhovered = InArgs._OnUnhovered;
-	SetToolTip(SNew(SVoxelTooltip).Items(Items).Item(Item));
+	// A tooltip given with .ToolTip(), already set by Slate, replaces the item's.
+	if (!InArgs._ToolTip.IsSet())
+	{
+		SetToolTip(SNew(SVoxelTooltip).Items(Items).Item(Item));
+	}
 
 	const float Side = FVoxelTheme::Px(InArgs._Big ? FVoxelTheme::OutputSlotPixels : FVoxelTheme::SlotPixels);
 	const float IconSide = FVoxelTheme::Px(InArgs._Big ? FVoxelTheme::OutputIconPixels : FVoxelTheme::IconPixels);

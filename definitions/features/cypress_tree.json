@@ -1,0 +1,20 @@
+{
+  "id": "voxeltech:cypress_tree",
+  "name": "Cypress",
+  "weight": 3,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/cypress",
+      "leaves": "voxeltech:leaves/cypress",
+      "trunk_height": [
+        14,
+        22
+      ],
+      "crown": "cone",
+      "crown_radius": [
+        2,
+        3
+      ]
+    }
+  }
+}

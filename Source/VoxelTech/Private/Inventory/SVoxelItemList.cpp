@@ -49,9 +49,14 @@ void SVoxelItemList::Construct(const FArguments& InArgs)
 				[
 					SAssignNew(Grid, SUniformGridPanel)
 				]
+				// Over the grid, so it must let the pointer through to the entries under it.
 				+ SOverlay::Slot()
 				[
-					SAssignNew(Empty, STextBlock).TextStyle(&FVoxelTheme::SmallText()).ColorAndOpacity(FVoxelTheme::FaintText()).AutoWrapText(true)
+					SAssignNew(Empty, STextBlock)
+					.Visibility(EVisibility::HitTestInvisible)
+					.TextStyle(&FVoxelTheme::SmallText())
+					.ColorAndOpacity(FVoxelTheme::FaintText())
+					.AutoWrapText(true)
 				]
 			]
 		]

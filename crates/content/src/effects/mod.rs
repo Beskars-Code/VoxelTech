@@ -1,5 +1,5 @@
-//! Visual effects (`definitions/effects/*.json`): small voxel cubes that
-//! appear, move, fade and glow, such as a torch's flame and smoke or leaves
+//! Visual effects (`definitions/effects/*.json`): particles, small voxel shapes
+//! that appear, move, fade and glow, such as a torch's flame and smoke or leaves
 //! falling. Blocks name the effects they play; the game runs them
 //! (`crates/effects`), the server only carries the files.
 

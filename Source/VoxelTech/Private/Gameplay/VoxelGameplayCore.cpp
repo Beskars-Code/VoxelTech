@@ -72,7 +72,12 @@ TSharedPtr<FVoxelGameplayCore> FVoxelGameplayCore::Create(
 		vt_free_error(Error);
 		return nullptr;
 	}
-	return MakeShareable(new FVoxelGameplayCore(Gameplay));
+	const TSharedPtr<FVoxelGameplayCore> Core = MakeShareable(new FVoxelGameplayCore(Gameplay));
+	for (const FBlockPaletteType& Entry : Palette)
+	{
+		Core->Variants.Add(Entry.Number, Entry.Variant);
+	}
+	return Core;
 }
 
 FVoxelGameplayCore::~FVoxelGameplayCore()
@@ -132,6 +137,19 @@ FString FVoxelGameplayCore::WeatherIcon(const FString& WeatherType) const
 {
 	FVoxelBridgeStrings Strings;
 	return ToFString(vt_weather_type_icon(Gameplay, Strings.Add(WeatherType)));
+}
+
+FVoxelWorldIcons FVoxelGameplayCore::WorldIcons(const FString& WorldType) const
+{
+	FVoxelBridgeStrings Strings;
+	const VtWorldIcons Raw = vt_world_icons(Gameplay, Strings.Add(WorldType));
+	return FVoxelWorldIcons{ToFString(Raw.clock), ToFString(Raw.temperature), ToFString(Raw.humidity), ToFString(Raw.wind)};
+}
+
+FString FVoxelGameplayCore::BiomeName(const FString& WorldType, int32 Biome) const
+{
+	FVoxelBridgeStrings Strings;
+	return Biome < 0 ? FString() : ToFString(vt_world_biome_name(Gameplay, Strings.Add(WorldType), static_cast<uint32>(Biome)));
 }
 
 FVoxelPartInfo FVoxelGameplayCore::Part(uint32 Entity, int32 PartIndex) const
@@ -280,16 +298,19 @@ FVoxelGridMatch FVoxelGameplayCore::MatchGrid(const TArray<FVoxelItemCount>& Nin
 	return FVoxelGridMatch{Recipe, static_cast<int32>(Crafts)};
 }
 
-UTexture2D* FVoxelGameplayCore::CreateItemIcon(const FString& Id, int32 Size) const
+int32 FVoxelGameplayCore::ItemIconFrames(const FString& Id, int32 AnimatedFrames) const
+{
+	FVoxelBridgeStrings Strings;
+	return static_cast<int32>(vt_item_icon_frames(Gameplay, Strings.Add(Id), static_cast<uint32>(AnimatedFrames)));
+}
+
+TArray<uint8> FVoxelGameplayCore::DrawItemIcon(const FString& Id, int32 Size, int32 Frame, int32 Frames) const
 {
 	FVoxelBridgeStrings Strings;
 	TArray<uint8> Pixels;
-	Pixels.SetNumUninitialized(Size * Size * 4);
-	if (!vt_item_icon(Gameplay, Strings.Add(Id), Size, Pixels.GetData()))
-	{
-		return nullptr;
-	}
-	return MakeIconTexture(Pixels, Size, TEXT("ItemIcon_") + Id);
+	Pixels.SetNumZeroed(Size * Size * 4);
+	vt_item_icon(Gameplay, Strings.Add(Id), Size, Frame, Frames, Pixels.GetData());
+	return Pixels;
 }
 
 UTexture2D* FVoxelGameplayCore::CreatePartIcon(uint32 Entity, const FString& Part, const TArray<FString>& WornItems, int32 Size) const

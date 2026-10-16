@@ -4,6 +4,8 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
+use super::cell_facing_type::CellFacing;
+
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
 pub struct Section {
@@ -14,6 +16,7 @@ pub struct Section {
     pub level: u8,
     pub blocks: Vec<u16>,
     pub edited: bool,
+    pub facings: Vec<CellFacing>,
 }
 
 impl __sdk::InModule for Section {
@@ -31,6 +34,7 @@ pub struct SectionCols {
     pub level: __sdk::__query_builder::Col<Section, u8>,
     pub blocks: __sdk::__query_builder::Col<Section, Vec<u16>>,
     pub edited: __sdk::__query_builder::Col<Section, bool>,
+    pub facings: __sdk::__query_builder::Col<Section, Vec<CellFacing>>,
 }
 
 impl __sdk::__query_builder::HasCols for Section {
@@ -44,6 +48,7 @@ impl __sdk::__query_builder::HasCols for Section {
             level: __sdk::__query_builder::Col::new(table_name, "level"),
             blocks: __sdk::__query_builder::Col::new(table_name, "blocks"),
             edited: __sdk::__query_builder::Col::new(table_name, "edited"),
+            facings: __sdk::__query_builder::Col::new(table_name, "facings"),
         }
     }
 }

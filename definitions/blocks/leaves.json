@@ -79,6 +79,162 @@
       "steps": [
         { "noise": { "colors": ["dark_oak_leaf_dark", "dark_oak_leaf", "dark_oak_leaf_light"], "scale": 1.5, "seed": 98, "only": ["leaf"] } }
       ]
+    },
+    "redwood": {
+      "name": "Redwood Leaves",
+      "colors": {
+        "redwood_leaf_dark": "#1b3a3c",
+        "redwood_leaf": "#255050",
+        "redwood_leaf_light": "#316663"
+      },
+      "steps": [
+        { "noise": { "colors": ["redwood_leaf_dark", "redwood_leaf", "redwood_leaf_light"], "scale": 1.5, "seed": 2101, "only": ["leaf"] } }
+      ]
+    },
+    "maple_red": {
+      "name": "Red Maple Leaves",
+      "colors": {
+        "maple_red_leaf_dark": "#8c1a22",
+        "maple_red_leaf": "#ad2430",
+        "maple_red_leaf_light": "#c93a3c"
+      },
+      "steps": [
+        { "noise": { "colors": ["maple_red_leaf_dark", "maple_red_leaf", "maple_red_leaf_light"], "scale": 1.5, "seed": 2102, "only": ["leaf"] } }
+      ]
+    },
+    "maple_orange": {
+      "name": "Orange Maple Leaves",
+      "colors": {
+        "maple_orange_leaf_dark": "#b3501a",
+        "maple_orange_leaf": "#d16a22",
+        "maple_orange_leaf_light": "#e5852e"
+      },
+      "steps": [
+        { "noise": { "colors": ["maple_orange_leaf_dark", "maple_orange_leaf", "maple_orange_leaf_light"], "scale": 1.5, "seed": 2103, "only": ["leaf"] } }
+      ]
+    },
+    "maple_yellow": {
+      "name": "Yellow Maple Leaves",
+      "colors": {
+        "maple_yellow_leaf_dark": "#b8841a",
+        "maple_yellow_leaf": "#d19e22",
+        "maple_yellow_leaf_light": "#e0b436"
+      },
+      "steps": [
+        { "noise": { "colors": ["maple_yellow_leaf_dark", "maple_yellow_leaf", "maple_yellow_leaf_light"], "scale": 1.5, "seed": 2104, "only": ["leaf"] } }
+      ]
+    },
+    "aspen": {
+      "name": "Aspen Leaves",
+      "colors": {
+        "aspen_leaf_dark": "#dcbc2c",
+        "aspen_leaf": "#ecd03e",
+        "aspen_leaf_light": "#f6e05e"
+      },
+      "steps": [
+        { "noise": { "colors": ["aspen_leaf_dark", "aspen_leaf", "aspen_leaf_light"], "scale": 1.5, "seed": 2105, "only": ["leaf"] } }
+      ]
+    },
+    "cherry": {
+      "name": "Cherry Leaves",
+      "colors": {
+        "cherry_leaf_dark": "#d27a9a",
+        "cherry_leaf": "#e597b2",
+        "cherry_leaf_light": "#f2b6ca",
+        "cherry_petal": "#fbe4ec"
+      },
+      "steps": [
+        { "noise": { "colors": ["cherry_leaf_dark", "cherry_leaf", "cherry_leaf_light"], "scale": 1.5, "seed": 2106, "only": ["leaf"] } },
+        { "spots": { "colors": ["cherry_petal", "cherry_leaf_light"], "amount": 0.22, "scale": 1.5, "seed": 2107, "only": ["cherry_leaf_dark", "cherry_leaf", "cherry_leaf_light"] } }
+      ]
+    },
+    "snowblossom": {
+      "name": "Snowblossom Leaves",
+      "colors": {
+        "snowblossom_leaf_dark": "#e6d6dc",
+        "snowblossom_leaf": "#f2e6ea",
+        "snowblossom_leaf_light": "#fbf4f6"
+      },
+      "steps": [
+        { "noise": { "colors": ["snowblossom_leaf_dark", "snowblossom_leaf", "snowblossom_leaf_light"], "scale": 1.5, "seed": 2108, "only": ["leaf"] } }
+      ]
+    },
+    "jacaranda": {
+      "name": "Jacaranda Leaves",
+      "colors": {
+        "jacaranda_leaf_dark": "#6a44a0",
+        "jacaranda_leaf": "#8358bd",
+        "jacaranda_leaf_light": "#9c72d4"
+      },
+      "steps": [
+        { "noise": { "colors": ["jacaranda_leaf_dark", "jacaranda_leaf", "jacaranda_leaf_light"], "scale": 1.5, "seed": 2109, "only": ["leaf"] } }
+      ]
+    },
+    "moonlit": {
+      "name": "Moonlit Leaves",
+      "colors": {
+        "moonlit_leaf_dark": "#1c7a86",
+        "moonlit_leaf": "#27a0a8",
+        "moonlit_leaf_light": "#3ec4c4"
+      },
+      "steps": [
+        { "noise": { "colors": ["moonlit_leaf_dark", "moonlit_leaf", "moonlit_leaf_light"], "scale": 1.5, "seed": 2110, "only": ["leaf"] } }
+      ]
+    },
+    "gloom": {
+      "name": "Gloom Leaves",
+      "colors": {
+        "gloom_leaf_dark": "#352c3e",
+        "gloom_leaf": "#463b50",
+        "gloom_leaf_light": "#574b62"
+      },
+      "steps": [
+        { "noise": { "colors": ["gloom_leaf_dark", "gloom_leaf", "gloom_leaf_light"], "scale": 1.5, "seed": 2111, "only": ["leaf"] } }
+      ]
+    },
+    "willow": {
+      "name": "Willow Leaves",
+      "colors": {
+        "willow_leaf_dark": "#86a83e",
+        "willow_leaf": "#9dbf50",
+        "willow_leaf_light": "#b3d264"
+      },
+      "steps": [
+        { "noise": { "colors": ["willow_leaf_dark", "willow_leaf", "willow_leaf_light"], "scale": 1.5, "seed": 2112, "only": ["leaf"] } }
+      ]
+    },
+    "cypress": {
+      "name": "Cypress Leaves",
+      "colors": {
+        "cypress_leaf_dark": "#384419",
+        "cypress_leaf": "#475623",
+        "cypress_leaf_light": "#57682e"
+      },
+      "steps": [
+        { "noise": { "colors": ["cypress_leaf_dark", "cypress_leaf", "cypress_leaf_light"], "scale": 1.5, "seed": 2113, "only": ["leaf"] } }
+      ]
+    },
+    "baobab": {
+      "name": "Baobab Leaves",
+      "colors": {
+        "baobab_leaf_dark": "#2f6e3a",
+        "baobab_leaf": "#3f8a48",
+        "baobab_leaf_light": "#51a058"
+      },
+      "steps": [
+        { "noise": { "colors": ["baobab_leaf_dark", "baobab_leaf", "baobab_leaf_light"], "scale": 1.5, "seed": 2114, "only": ["leaf"] } }
+      ]
+    },
+    "palm": {
+      "name": "Palm Leaves",
+      "colors": {
+        "palm_leaf_dark": "#4aa02e",
+        "palm_leaf": "#5cbb38",
+        "palm_leaf_light": "#72d046"
+      },
+      "steps": [
+        { "noise": { "colors": ["palm_leaf_dark", "palm_leaf", "palm_leaf_light"], "scale": 1.5, "seed": 2115, "only": ["leaf"] } }
+      ]
     }
   }
 }

@@ -37,12 +37,13 @@ UTexture2D* UVoxelIconsSubsystem::Icon(const FString& Id)
 		return *Known;
 	}
 	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
-	const TOptional<FVoxelIconPixels> Pixels = Core ? Core->Icon(Id) : TOptional<FVoxelIconPixels>();
-	if (!Pixels)
+	if (!Core)
 	{
 		return nullptr;
 	}
-	UTexture2D* Texture = MakeTexture(*Pixels, Id);
+	const TOptional<FVoxelIconPixels> Pixels = Core->Icon(Id);
+	UTexture2D* Texture = Pixels ? MakeTexture(*Pixels, Id) : nullptr;
+	// A miss is remembered too: the core is built once, so an unknown ID stays unknown and is not looked up every frame.
 	Icons.Add(Id, Texture);
 	return Texture;
 }

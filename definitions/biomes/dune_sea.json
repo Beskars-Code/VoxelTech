@@ -1,0 +1,34 @@
+{
+  "id": "voxeltech:dune_sea",
+  "name": "Dune Sea",
+  "place": "land",
+  "temperature": 0.95,
+  "humidity": 0.05,
+  "landform": "voxeltech:dune_seas",
+  "surface": "voxeltech:sand",
+  "soil": "voxeltech:sand",
+  "soil_depth": [
+    6,
+    10
+  ],
+  "strata": {
+    "bands": [
+      "voxeltech:sand"
+    ],
+    "band_height": 1,
+    "depth": 40
+  },
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:dead_bush"
+      ],
+      "chance": 0.003
+    }
+  ],
+  "map_color": "#edd290",
+  "weather": {
+    "wind": 1.6,
+    "precipitation": 0.02
+  }
+}

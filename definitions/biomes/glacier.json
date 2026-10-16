@@ -1,0 +1,51 @@
+{
+  "id": "voxeltech:glacier",
+  "name": "Glacier",
+  "place": "land",
+  "temperature": 0.02,
+  "humidity": 0.5,
+  "variety": 0.5,
+  "landform": "voxeltech:glacier_crevasses",
+  "surface": "voxeltech:snow",
+  "surface_patches": [
+    {
+      "block": "voxeltech:packed_ice",
+      "amount": 0.4,
+      "size": 14
+    }
+  ],
+  "soil": "voxeltech:packed_ice",
+  "soil_depth": [
+    3,
+    6
+  ],
+  "strata": {
+    "bands": [
+      "voxeltech:packed_ice",
+      "voxeltech:ice"
+    ],
+    "band_height": 4,
+    "depth": 40
+  },
+  "features": [
+    {
+      "spacing": 23,
+      "chance": 0.15,
+      "kinds": [
+        "voxeltech:ice_spike"
+      ]
+    },
+    {
+      "spacing": 31,
+      "chance": 0.2,
+      "kinds": [
+        "voxeltech:ice_boulder"
+      ]
+    }
+  ],
+  "map_color": "#cfe9f7",
+  "weather": {
+    "wind": 1.4,
+    "precipitation": 0.8
+  }
+}

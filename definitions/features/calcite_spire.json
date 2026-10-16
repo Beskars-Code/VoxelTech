@@ -1,0 +1,20 @@
+{
+  "id": "voxeltech:calcite_spire",
+  "name": "Calcite Spire",
+  "weight": 2,
+  "shape": {
+    "spire": {
+      "bands": [
+        "voxeltech:calcite"
+      ],
+      "height": [
+        3,
+        7
+      ],
+      "radius": [
+        1,
+        2
+      ]
+    }
+  }
+}

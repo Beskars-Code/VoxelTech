@@ -1,0 +1,21 @@
+{
+  "id": "voxeltech:termite_mound",
+  "name": "Termite Mound",
+  "weight": 2,
+  "shape": {
+    "spire": {
+      "bands": [
+        "voxeltech:coarse_dirt",
+        "voxeltech:mud"
+      ],
+      "height": [
+        3,
+        6
+      ],
+      "radius": [
+        1,
+        2
+      ]
+    }
+  }
+}

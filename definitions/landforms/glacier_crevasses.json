@@ -1,0 +1,27 @@
+{
+  "id": "voxeltech:glacier_crevasses",
+  "name": "Glacier Crevasses",
+  "region": {
+    "size": 3500,
+    "amount": 0.4
+  },
+  "climate": {
+    "temperature": [
+      0,
+      0.12
+    ],
+    "humidity": [
+      0.25,
+      1
+    ]
+  },
+  "map_color": "#a8d8f0",
+  "shape": {
+    "canyons": {
+      "lift": 25,
+      "depth": 30,
+      "width": 10,
+      "spacing": 90
+    }
+  }
+}

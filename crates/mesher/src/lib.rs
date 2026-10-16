@@ -18,11 +18,11 @@ mod voxel_atlas;
 
 use std::collections::HashMap;
 
-use content::{BlockLight, BlockType, Content, Variant};
+use content::{BlockLight, BlockType, Content, Facing, VOXELS_PER_SIDE, Variant, VoxelModel};
 
 pub use atlas::{RELIEF_VOXELS, TILE_TEXELS, TileAtlas};
 use block_shape::{BlockShape, pack};
-pub use details_atlas::{DETAIL_TILE_TEXELS, DetailsAtlas};
+pub use details_atlas::{DETAIL_ALPHA_PER_VOXEL, DETAIL_TILE_TEXELS, DetailsAtlas};
 pub use greedy::merge_faces;
 pub use mesh_data::MeshData;
 pub use part::mesh_part;
@@ -120,14 +120,38 @@ impl Mesher {
     /// x and z from -0.5 to 0.5, y from 0 to 1, in blocks. `None` for other blocks.
     pub fn plant_mesh(&self, number: u16) -> Option<MeshData> {
         let shape = self.shape(number)?;
-        let mut mesh = part::mesh_part(shape.plant.as_ref()?, [-0.5, 0.0, -0.5]);
-        if shape.light.is_some() {
-            // A lit model's vertex alpha says which voxels glow (255) and which do not (0).
-            for color in &mut mesh.colors {
-                color[3] = if shape.glows(pack([color[0], color[1], color[2]])) { 255 } else { 0 };
-            }
-        }
-        Some(mesh)
+        Some(model_mesh(shape, &shape.plant.as_ref()?.model))
+    }
+
+    /// A plant's voxel mesh on a wall (a wall torch), placed like `plant_mesh` and drawn hanging on a
+    /// south wall, facing north. `None` for blocks without one.
+    pub fn wall_mesh(&self, number: u16) -> Option<MeshData> {
+        let shape = self.shape(number)?;
+        Some(model_mesh(shape, &shape.wall.as_ref()?.model))
+    }
+
+    /// Whether a ray from `origin` (blocks from the block's lowest corner: x east, y up, z south) along `direction`
+    /// hits the block of a palette entry facing `facing`: anywhere in its cube for a full block, only on one of its
+    /// voxels for a plant (a torch's stick, not the air beside it). A plant facing up is drawn turned `turns` quarter
+    /// turns from north (a meadow's random turn); one facing a side is turned to it.
+    pub fn aim_hits(&self, number: u16, facing: Facing, turns: u8, origin: [f32; 3], direction: [f32; 3]) -> bool {
+        let Some(form) = self.shape(number).and_then(|shape| shape.plant_model(facing)) else { return true };
+        let turn = drawn_turn(facing, turns);
+        let side = VOXELS_PER_SIDE as f32;
+        let [x, y, z] = turn.unturn([origin[0] - 0.5, origin[1], origin[2] - 0.5]);
+        form.model.hit_by([(x + 0.5) * side, y * side, (z + 0.5) * side], turn.unturn(direction))
+    }
+
+    /// The box around what can be aimed at in the block of a palette entry (as `aim_hits` takes it), as its lowest
+    /// and highest corners in blocks from the block's lowest corner: the whole cube for a full block, the box its
+    /// voxels fill for a plant.
+    pub fn aim_box(&self, number: u16, facing: Facing, turns: u8) -> ([f32; 3], [f32; 3]) {
+        let form = self.shape(number).and_then(|shape| shape.plant_model(facing));
+        let Some((low, high)) = form.and_then(|form| form.bounds) else { return ([0.0; 3], [1.0; 3]) };
+        let side = VOXELS_PER_SIDE as f32;
+        let corners = [low.map(|voxel| voxel as f32 / side), high.map(|voxel| (voxel + 1) as f32 / side)];
+        let [a, b] = corners.map(|corner| drawn_turn(facing, turns).place(corner, [0.0; 3]));
+        (std::array::from_fn(|axis| a[axis].min(b[axis])), std::array::from_fn(|axis| a[axis].max(b[axis])))
     }
 
     /// The light a palette entry gives off, or `None` for one that gives none (and for air).
@@ -138,6 +162,11 @@ impl Mesher {
     /// Whether a palette entry is a liquid (water), for telling when the camera is under it.
     pub fn is_liquid(&self, number: u16) -> bool {
         self.shape(number).is_some_and(|shape| shape.liquid)
+    }
+
+    /// Whether a palette entry is a see-through terrain block (leaves), drawn cut out: light from the sky passes it.
+    pub fn is_see_through(&self, number: u16) -> bool {
+        self.shape(number).is_some_and(BlockShape::is_see_through)
     }
 
     fn shape(&self, number: u16) -> Option<&BlockShape> {
@@ -154,6 +183,24 @@ fn variants_by_id(content: &Content) -> HashMap<&str, (&Variant, &BlockType)> {
         }
     }
     variants
+}
+
+/// The side a plant's model, drawn facing north, faces as the game draws it: its facing on a side, otherwise turned
+/// `turns` quarter turns (east is one).
+fn drawn_turn(facing: Facing, turns: u8) -> Facing {
+    if facing.is_side() { facing } else { Facing::SIDES[usize::from(turns % 4)] }
+}
+
+/// One of a plant's models as a mesh centered on its block's bottom face. A lit model's vertex alpha says
+/// which voxels glow (255, its light's glow colors) and which do not (0).
+fn model_mesh(shape: &BlockShape, model: &VoxelModel) -> MeshData {
+    let mut mesh = part::mesh_part(model, [-0.5, 0.0, -0.5]);
+    if shape.light.is_some() {
+        for color in &mut mesh.colors {
+            color[3] = shape.glow(pack([color[0], color[1], color[2]]));
+        }
+    }
+    mesh
 }
 
 fn unpack(color: block_shape::Packed) -> [u8; 3] {

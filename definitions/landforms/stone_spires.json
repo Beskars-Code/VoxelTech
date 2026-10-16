@@ -1,0 +1,33 @@
+{
+  "id": "voxeltech:stone_spires",
+  "name": "Stone Spires",
+  "region": {
+    "size": 2200,
+    "amount": 0.25
+  },
+  "climate": {
+    "temperature": [
+      0.4,
+      0.65
+    ],
+    "humidity": [
+      0.15,
+      0.45
+    ]
+  },
+  "map_color": "#8c8c8c",
+  "shape": {
+    "spires": {
+      "spacing": 34,
+      "chance": 0.5,
+      "radius": [
+        5,
+        11
+      ],
+      "height": [
+        25,
+        70
+      ]
+    }
+  }
+}

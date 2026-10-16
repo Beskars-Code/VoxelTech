@@ -23,6 +23,7 @@ namespace
 	constexpr float BoundsScale = 2000.f;
 
 	static_assert(AVoxelEffectsActor::MostPerShape == VT_EFFECTS_MOST_PER_SHAPE, "the actor draws as many particles as the effects keep");
+	static_assert(AVoxelEffectsActor::MostShapes * RowsPerShape <= 2048, "every texture row stays exact in the mesh's 16-bit UVs");
 }
 
 AVoxelEffectsActor::AVoxelEffectsActor()
@@ -38,7 +39,7 @@ AVoxelEffectsActor::AVoxelEffectsActor()
 	Mesh->SetMobility(EComponentMobility::Movable);
 }
 
-void AVoxelEffectsActor::Setup(UMaterialInterface* InMaterial, TArray<FVoxelSectionMesh> InShapes)
+void AVoxelEffectsActor::Setup(UMaterialInterface* Solid, UMaterialInterface* SeeThrough, TArray<FVoxelEffectShape> InShapes)
 {
 	Shapes = MoveTemp(InShapes);
 	Data.SetNumZeroed(Shapes.Num() * MostPerShape * FVoxelEffectsCore::FloatsPerParticle);
@@ -49,8 +50,10 @@ void AVoxelEffectsActor::Setup(UMaterialInterface* InMaterial, TArray<FVoxelSect
 	Particles->SRGB = false;
 	Particles->NeverStream = true;
 	Particles->UpdateResource();
-	Material = UMaterialInstanceDynamic::Create(InMaterial, this);
-	Material->SetTextureParameterValue(TEXT("Particles"), Particles);
+	SolidMaterial = UMaterialInstanceDynamic::Create(Solid, this);
+	SolidMaterial->SetTextureParameterValue(TEXT("Particles"), Particles);
+	SeeThroughMaterial = UMaterialInstanceDynamic::Create(SeeThrough, this);
+	SeeThroughMaterial->SetTextureParameterValue(TEXT("Particles"), Particles);
 	Copies.Init(0, Shapes.Num());
 	Shown.Init(0, Shapes.Num());
 	for (int32 Shape = 0; Shape < Shapes.Num(); ++Shape)
@@ -63,7 +66,7 @@ void AVoxelEffectsActor::Setup(UMaterialInterface* InMaterial, TArray<FVoxelSect
 
 void AVoxelEffectsActor::BuildBatch(int32 Shape, int32 InCopies)
 {
-	const FVoxelSectionMesh& Source = Shapes[Shape];
+	const FVoxelSectionMesh& Source = Shapes[Shape].Mesh;
 	FVoxelSectionMesh Batch;
 	for (int32 Copy = 0; Copy < InCopies; ++Copy)
 	{
@@ -79,7 +82,7 @@ void AVoxelEffectsActor::BuildBatch(int32 Shape, int32 InCopies)
 		for (const int32 Index : Source.Triangles) { Batch.Triangles.Add(First + Index); }
 	}
 	Mesh->CreateMeshSection(Shape, Batch.Vertices, Batch.Triangles, Batch.Normals, Batch.UV0, Batch.Colors, {}, false);
-	Mesh->SetMaterial(Shape, Material);
+	Mesh->SetMaterial(Shape, Shapes[Shape].bSeeThrough ? SeeThroughMaterial.Get() : SolidMaterial.Get());
 	Mesh->SetMeshSectionVisible(Shape, Shown[Shape] > 0);
 	Copies[Shape] = InCopies;
 }

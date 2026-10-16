@@ -88,7 +88,9 @@ namespace
 			Result.bRenderInMainPass = ShouldRenderInMainPass();
 			Result.bRenderCustomDepth = ShouldRenderCustomDepth();
 			Relevance.SetPrimitiveViewRelevance(Result);
-			Result.bVelocityRelevance = DrawsVelocity() && Result.bOpaque && Result.bRenderInMainPass;
+			// Far tiles only move during their quarter-second settle: camera motion from depth is enough,
+			// so they skip the velocity pass, which would draw every tile a second time.
+			Result.bVelocityRelevance = false;
 			return Result;
 		}
 

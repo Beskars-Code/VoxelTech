@@ -1,0 +1,25 @@
+{
+  "id": "voxeltech:dune_seas",
+  "name": "Dune Seas",
+  "region": {
+    "size": 5000,
+    "amount": 0.4
+  },
+  "climate": {
+    "temperature": [
+      0.88,
+      1
+    ],
+    "humidity": [
+      0,
+      0.12
+    ]
+  },
+  "map_color": "#e6c27a",
+  "shape": {
+    "dunes": {
+      "height": 22,
+      "spacing": 90
+    }
+  }
+}

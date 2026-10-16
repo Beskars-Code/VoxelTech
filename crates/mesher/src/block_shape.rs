@@ -1,7 +1,7 @@
 //! What the mesher needs to know about one palette entry, worked out once
 //! from its baked voxel model.
 
-use content::{BlockId, BlockLight, BlockType, Details, VOXELS_PER_SIDE, Variant, VoxelModel};
+use content::{BlockId, BlockLight, BlockType, Details, Facing, Glow, VOXELS_PER_SIDE, Variant, VoxelModel};
 
 use crate::direction::{DIRECTIONS, Direction};
 
@@ -17,13 +17,17 @@ pub struct BlockShape {
     /// Drawn as a liquid surface instead of solid faces.
     pub liquid: bool,
     /// A plant's baked model: drawn as its own voxel mesh, never as terrain faces.
-    pub plant: Option<VoxelModel>,
+    pub plant: Option<PlantForm>,
+    /// A plant's baked model on a wall (a wall torch), facing north, when it has one.
+    pub wall: Option<PlantForm>,
     /// Raised details drawn on top of the faces, when the block has any.
     pub details: Option<ShapeDetails>,
     /// Whether the top and bottom faces' texture turns a random quarter turn per block.
     pub random_rotation: bool,
     /// Light the block gives off, such as a torch's.
     pub light: Option<BlockLight>,
+    /// Colors that glow by themselves, without giving light.
+    glow: Vec<Glow>,
     block: BlockId,
     blends_with: Vec<BlockId>,
     /// The atlas tile of the first face. Each direction's tile follows in direction order.
@@ -31,6 +35,20 @@ pub struct BlockShape {
     voxels: Vec<Packed>,
     /// For each direction: the average color seen looking at the block from that side.
     face_colors: [Packed; 6],
+}
+
+/// One of a plant's baked models, with the box its voxels fill (lowest and highest voxels; `None` when it has
+/// none), worked out once for aiming.
+pub struct PlantForm {
+    pub model: VoxelModel,
+    pub bounds: Option<([usize; 3], [usize; 3])>,
+}
+
+impl PlantForm {
+    fn new(model: VoxelModel) -> Self {
+        let bounds = model.bounds();
+        Self { model, bounds }
+    }
 }
 
 /// A block's baked details pattern and where its tiles start in the details atlas.
@@ -54,14 +72,17 @@ impl BlockShape {
                 }
             }
         }
-        let plant = block.plant.then_some(model);
+        let details = variant.details.as_ref().map(|details| ShapeDetails { pattern: details.bake(&model), tile_base: detail_tile_base });
+        let plant = block.plant.then(|| PlantForm::new(model));
         let mut shape = Self {
             opaque: block.opaque,
             liquid: block.liquid,
             plant,
-            details: block.details.as_ref().map(|details| ShapeDetails { pattern: details.bake(), tile_base: detail_tile_base }),
+            wall: variant.wall.as_ref().map(|wall| PlantForm::new(wall.bake())),
+            details,
             random_rotation: block.random_rotation,
             light: block.light.clone(),
+            glow: variant.glow.clone(),
             block: block.id.clone(),
             blends_with: block.blends_with.clone(),
             tile_base,
@@ -72,9 +93,23 @@ impl BlockShape {
         shape
     }
 
-    /// Whether a voxel of this color glows (one of the block's light `glow` colors).
-    pub fn glows(&self, color: Packed) -> bool {
-        self.light.as_ref().is_some_and(|light| light.glow.iter().any(|&glow| pack(glow) == color))
+    /// The model a plant shows facing `facing`: its wall model on a side when it has one, otherwise its own
+    /// (turned to the facing). `None` for blocks that are not plants.
+    pub fn plant_model(&self, facing: Facing) -> Option<&PlantForm> {
+        match &self.wall {
+            Some(wall) if facing.is_side() => Some(wall),
+            _ => self.plant.as_ref(),
+        }
+    }
+
+    /// How brightly a voxel of this color glows, from 0 (not at all) to 255: a light's `glow`
+    /// colors 255, the block's own `glow` colors their strength, the brighter of the two.
+    pub fn glow(&self, color: Packed) -> u8 {
+        if self.light.as_ref().is_some_and(|light| light.glow.iter().any(|&glow| pack(glow) == color)) {
+            return 255;
+        }
+        let own = self.glow.iter().filter(|glow| pack(glow.color) == color);
+        own.map(|glow| (glow.strength * 255.0).round() as u8).max().unwrap_or(0)
     }
 
     /// Whether the block is drawn as terrain faces (not a liquid surface, not a plant model).

@@ -28,6 +28,7 @@
 #include "ModuleBindings/Reducers/ReportLocation.g.h"
 #include "ModuleBindings/Reducers/SendChat.g.h"
 #include "ModuleBindings/Reducers/SetSpawn.g.h"
+#include "ModuleBindings/Reducers/SetWorldSeed.g.h"
 #include "ModuleBindings/Reducers/SplitStack.g.h"
 #include "ModuleBindings/Reducers/SubmitSection.g.h"
 #include "ModuleBindings/Reducers/SyncContent.g.h"
@@ -39,6 +40,7 @@
 #include "ModuleBindings/Types/ContainerType.g.h"
 #include "ModuleBindings/Types/CraftJobType.g.h"
 #include "ModuleBindings/Types/DefinitionFileType.g.h"
+#include "ModuleBindings/Types/FacingType.g.h"
 #include "ModuleBindings/Types/ForcedWeatherType.g.h"
 #include "ModuleBindings/Types/ItemStackType.g.h"
 #include "ModuleBindings/Types/OperatorType.g.h"
@@ -170,6 +172,7 @@ enum class EReducerTag : uint8
     ReportLocation,
     SendChat,
     SetSpawn,
+    SetWorldSeed,
     SplitStack,
     SubmitSection,
     SyncContent
@@ -184,7 +187,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FAddBookmarkArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSplitStackArgs, FSubmitSectionArgs, FSyncContentArgs> Data;
+    TVariant<FAddBookmarkArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSetWorldSeedArgs, FSplitStackArgs, FSubmitSectionArgs, FSyncContentArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -448,6 +451,22 @@ public:
         return Data.Get<FSetSpawnArgs>();
     }
 
+    static FReducer SetWorldSeed(const FSetWorldSeedArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::SetWorldSeed;
+        Out.Data.Set<FSetWorldSeedArgs>(Value);
+        Out.ReducerName = TEXT("set_world_seed");
+        return Out;
+    }
+
+    FORCEINLINE bool IsSetWorldSeed() const { return Tag == EReducerTag::SetWorldSeed; }
+    FORCEINLINE FSetWorldSeedArgs GetAsSetWorldSeed() const
+    {
+        ensureMsgf(IsSetWorldSeed(), TEXT("Reducer does not hold SetWorldSeed!"));
+        return Data.Get<FSetWorldSeedArgs>();
+    }
+
     static FReducer SplitStack(const FSplitStackArgs& Value)
     {
         FReducer Out;
@@ -533,6 +552,8 @@ public:
             return GetAsSendChat() == Other.GetAsSendChat();
         case EReducerTag::SetSpawn:
             return GetAsSetSpawn() == Other.GetAsSetSpawn();
+        case EReducerTag::SetWorldSeed:
+            return GetAsSetWorldSeed() == Other.GetAsSetWorldSeed();
         case EReducerTag::SplitStack:
             return GetAsSplitStack() == Other.GetAsSplitStack();
         case EReducerTag::SubmitSection:
@@ -758,6 +779,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FSetSpawnArgs GetAsSetSpawn(const FReducer& Reducer) {
         return Reducer.GetAsSetSpawn();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer SetWorldSeed(const FSetWorldSeedArgs& Value) {
+        return FReducer::SetWorldSeed(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsSetWorldSeed(const FReducer& Reducer) { return Reducer.IsSetWorldSeed(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FSetWorldSeedArgs GetAsSetWorldSeed(const FReducer& Reducer) {
+        return Reducer.GetAsSetWorldSeed();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -1430,19 +1464,20 @@ public:
     bool InvokeMoveStack(const FReducerEventContext& Context, const UMoveStackReducer* Args);
     bool InvokeMoveStackWithArgs(const FReducerEventContext& Context, const FMoveStackArgs& Args);
 
-    DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_SixParams(
         FPlaceBlockHandler,
         const FReducerEventContext&, Context,
         int64, X,
         int64, Y,
         int64, Z,
+        const EFacingType&, Face,
         uint32, HotbarSlot
     );
     // NOTE: Not exposed to Blueprint because uint32 types are not Blueprint-compatible
     FPlaceBlockHandler OnPlaceBlock;
 
     // NOTE: Not exposed to Blueprint because uint32 types are not Blueprint-compatible
-    void PlaceBlock(const int64 X, const int64 Y, const int64 Z, const uint32 HotbarSlot);
+    void PlaceBlock(const int64 X, const int64 Y, const int64 Z, const EFacingType& Face, const uint32 HotbarSlot);
 
     bool InvokePlaceBlock(const FReducerEventContext& Context, const UPlaceBlockReducer* Args);
     bool InvokePlaceBlockWithArgs(const FReducerEventContext& Context, const FPlaceBlockArgs& Args);
@@ -1524,6 +1559,21 @@ public:
 
     bool InvokeSetSpawn(const FReducerEventContext& Context, const USetSpawnReducer* Args);
     bool InvokeSetSpawnWithArgs(const FReducerEventContext& Context, const FSetSpawnArgs& Args);
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(
+        FSetWorldSeedHandler,
+        const FReducerEventContext&, Context,
+        uint32, WorldId,
+        uint64, Seed
+    );
+    // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
+    FSetWorldSeedHandler OnSetWorldSeed;
+
+    // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
+    void SetWorldSeed(const uint32 WorldId, const uint64 Seed);
+
+    bool InvokeSetWorldSeed(const FReducerEventContext& Context, const USetWorldSeedReducer* Args);
+    bool InvokeSetWorldSeedWithArgs(const FReducerEventContext& Context, const FSetWorldSeedArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(
         FSplitStackHandler,
@@ -2020,7 +2070,7 @@ namespace SpacetimeDB::query_builder
 struct VOXELTECH_API FSectionCols
 {
     explicit FSectionCols(const char* TableName)
-        : Id(TableName, "id"), WorldId(TableName, "world_id"), ChunkX(TableName, "chunk_x"), ChunkZ(TableName, "chunk_z"), Level(TableName, "level"), Blocks(TableName, "blocks"), Edited(TableName, "edited") {}
+        : Id(TableName, "id"), WorldId(TableName, "world_id"), ChunkX(TableName, "chunk_x"), ChunkZ(TableName, "chunk_z"), Level(TableName, "level"), Blocks(TableName, "blocks"), Edited(TableName, "edited"), Facings(TableName, "facings") {}
 
     ::SpacetimeDB::query_builder::Col<FSectionType, uint64> Id;
     ::SpacetimeDB::query_builder::Col<FSectionType, uint32> WorldId;
@@ -2029,6 +2079,7 @@ struct VOXELTECH_API FSectionCols
     ::SpacetimeDB::query_builder::Col<FSectionType, uint8> Level;
     ::SpacetimeDB::query_builder::Col<FSectionType, TArray<uint16>> Blocks;
     ::SpacetimeDB::query_builder::Col<FSectionType, bool> Edited;
+    ::SpacetimeDB::query_builder::Col<FSectionType, TArray<FCellFacingType>> Facings;
 };
 
 struct VOXELTECH_API FSectionIxCols

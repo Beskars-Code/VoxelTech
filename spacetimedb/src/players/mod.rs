@@ -8,7 +8,7 @@ mod operators;
 mod speed;
 mod stats;
 
-use spacetimedb::{Identity, ReducerContext, Table};
+use spacetimedb::{ConnectionId, Identity, ReducerContext, Table};
 
 pub use abilities::{GameMode, PlayerAbilities, abilities_of, save_abilities};
 pub use location::{PlayerLocation, location_of, move_player};
@@ -24,9 +24,22 @@ pub struct Player {
     pub online: bool,
 }
 
+/// Each open connection: every game on one computer logs in as the same player,
+/// who stays online while any of them is open. Only the server reads it.
+#[spacetimedb::table(accessor = player_connection)]
+pub struct PlayerConnection {
+    #[primary_key]
+    pub id: ConnectionId,
+    #[index(btree)]
+    pub identity: Identity,
+}
+
 #[spacetimedb::reducer(client_connected)]
 pub fn client_connected(ctx: &ReducerContext) {
     let identity = ctx.sender();
+    if let Some(id) = ctx.connection_id() {
+        ctx.db.player_connection().insert(PlayerConnection { id, identity });
+    }
     match ctx.db.player().identity().find(identity) {
         Some(player) => {
             ctx.db.player().identity().update(Player { online: true, ..player });
@@ -47,10 +60,17 @@ pub fn client_connected(ctx: &ReducerContext) {
 
 #[spacetimedb::reducer(client_disconnected)]
 pub fn client_disconnected(ctx: &ReducerContext) {
-    if let Some(player) = ctx.db.player().identity().find(ctx.sender()) {
+    let identity = ctx.sender();
+    log::info!("{identity} disconnected");
+    if let Some(id) = ctx.connection_id() {
+        ctx.db.player_connection().id().delete(id);
+    }
+    if ctx.db.player_connection().identity().filter(identity).next().is_some() {
+        return;
+    }
+    if let Some(player) = ctx.db.player().identity().find(identity) {
         ctx.db.player().identity().update(Player { online: false, ..player });
     }
-    log::info!("{} disconnected", ctx.sender());
 }
 
 /// Online players, for checks that involve everyone present (a block placed inside someone).

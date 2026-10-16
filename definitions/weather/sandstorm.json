@@ -10,7 +10,14 @@
     "biomes": [
       "voxeltech:desert",
       "voxeltech:badlands",
-      "voxeltech:savanna"
+      "voxeltech:savanna",
+      "voxeltech:red_rock_canyon",
+      "voxeltech:painted_mountains",
+      "voxeltech:salt_flats",
+      "voxeltech:lush_desert",
+      "voxeltech:dune_sea",
+      "voxeltech:monument_buttes",
+      "voxeltech:hoodoo_valley"
     ]
   },
   "clouds": 0.5,

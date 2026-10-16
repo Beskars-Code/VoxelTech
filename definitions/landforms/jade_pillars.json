@@ -1,0 +1,33 @@
+{
+  "id": "voxeltech:jade_pillars",
+  "name": "Jade Pillars",
+  "region": {
+    "size": 2500,
+    "amount": 0.35
+  },
+  "climate": {
+    "temperature": [
+      0.72,
+      1
+    ],
+    "humidity": [
+      0.82,
+      1
+    ]
+  },
+  "map_color": "#3c8c5a",
+  "shape": {
+    "spires": {
+      "spacing": 30,
+      "chance": 0.6,
+      "radius": [
+        5,
+        10
+      ],
+      "height": [
+        40,
+        95
+      ]
+    }
+  }
+}

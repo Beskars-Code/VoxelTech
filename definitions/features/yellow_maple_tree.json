@@ -1,0 +1,20 @@
+{
+  "id": "voxeltech:yellow_maple_tree",
+  "name": "Yellow Maple",
+  "weight": 2,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/oak",
+      "leaves": "voxeltech:leaves/maple_yellow",
+      "trunk_height": [
+        6,
+        9
+      ],
+      "crown": "blob",
+      "crown_radius": [
+        3,
+        4
+      ]
+    }
+  }
+}

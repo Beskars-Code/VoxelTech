@@ -8,8 +8,8 @@ use std::ffi::{c_char, c_void};
 use std::ptr;
 use std::sync::Arc;
 
-use content::{Content, Rgb, Trigger, VOXELS_PER_SIDE};
-use effects::{EffectRef, Effects, Frame, ParticleView, Source};
+use content::{Content, Facing, Rgb, Trigger, VOXELS_PER_SIDE};
+use effects::{EffectRef, Effects, Frame, ParticleView, Pose, Source};
 
 use crate::{VtDefinitionFile, VtMesh, VtPaletteEntry, VtText, parse_files, slice, text, to_vt_mesh};
 
@@ -22,6 +22,8 @@ struct BlockEffects {
     variant: String,
     ambient: Vec<EffectRef>,
     triggered: HashMap<Trigger, EffectRef>,
+    /// How far its effects move when it faces each way (`Facing::ALL` order), in blocks before turning.
+    shifts: [[f32; 3]; 6],
 }
 
 pub struct VtEffects {
@@ -33,7 +35,8 @@ pub struct VtEffects {
 }
 
 /// A block near which ambient effects may play: its lowest corner (blocks, y up),
-/// its palette number, and whether the block below it is air (0 or 1).
+/// its palette number, whether the block below it is air (0 or 1), and the way
+/// it faces (`Facing::number`).
 #[repr(C)]
 pub struct VtEffectSpot {
     x: i32,
@@ -41,6 +44,7 @@ pub struct VtEffectSpot {
     z: i32,
     number: u16,
     air_below: u8,
+    facing: u8,
 }
 
 /// This frame: the camera (blocks: x, height, z), the wind at it (blocks per
@@ -86,7 +90,8 @@ fn block_effects(content: &Content, effects: &Effects, variant: String) -> Optio
     let find = |id: &content::ContentId| effects.effect(id.as_str());
     let ambient = block.effects.ambient.iter().filter_map(find).collect();
     let triggered = block.effects.triggered.iter().filter_map(|(&trigger, id)| find(id).map(|effect| (trigger, effect))).collect();
-    Some(BlockEffects { variant, ambient, triggered })
+    let shifts = Facing::ALL.map(|facing| block.shift(facing));
+    Some(BlockEffects { variant, ambient, triggered, shifts })
 }
 
 /// # Safety
@@ -107,8 +112,11 @@ pub unsafe extern "C" fn vt_effects_set_column(effects: *mut VtEffects, chunk_x:
     let effects = unsafe { &mut *effects };
     let mut sources = Vec::new();
     for spot in unsafe { slice(spots, count) } {
-        let Some(ambient) = effects.blocks.get(&spot.number).map(|block| block.ambient.clone()) else { continue };
-        let source = Source { block: [spot.x, spot.y, spot.z], colors: effects.colors_of(spot.number), air_below: spot.air_below != 0 };
+        let Some(block) = effects.blocks.get(&spot.number) else { continue };
+        let facing = Facing::from_number(spot.facing).unwrap_or(Facing::Up);
+        let pose = Pose { facing, shift: block.shifts[usize::from(facing.number())] };
+        let ambient = block.ambient.clone();
+        let source = Source { block: [spot.x, spot.y, spot.z], pose, colors: effects.colors_of(spot.number), air_below: spot.air_below != 0 };
         sources.extend(ambient.into_iter().map(|effect| (effect, source.clone())));
     }
     effects.effects.set_column([chunk_x, chunk_z], &sources);

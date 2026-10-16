@@ -1,13 +1,22 @@
 param(
     [ValidateSet('Capture', 'Compare')]
     [string]$Action = 'Capture',
-    [string]$SnapshotPath = "$PSScriptRoot/../Saved/Worldgen/sections-before.json"
+    [string]$SnapshotPath = '',
+    # Only sections players edited: what `worldgen --rebuild` must leave alone. Its own default file,
+    # so a full capture is never compared as an edited-only one.
+    [switch]$EditedOnly
 )
+if (-not $SnapshotPath) {
+    $file = if ($EditedOnly) { 'edited-sections-before.json' } else { 'sections-before.json' }
+    $SnapshotPath = "$PSScriptRoot/../Saved/Worldgen/$file"
+}
 
 $ErrorActionPreference = 'Stop'
 
 function Read-SectionHashes {
-    $json = & spacetime sql --server local --format json voxeltech 'SELECT id, world_id, chunk_x, chunk_z, level, blocks, edited FROM section'
+    $sql = 'SELECT id, world_id, chunk_x, chunk_z, level, blocks, edited, facings FROM section'
+    if ($EditedOnly) { $sql += ' WHERE edited = true' }
+    $json = & spacetime sql --server local --format json voxeltech $sql
     if ($LASTEXITCODE -ne 0) { throw 'Could not read server sections.' }
     $query = $json | ConvertFrom-Json
     $hashes = @{}

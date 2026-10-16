@@ -3,13 +3,13 @@
 
 use mesher::MeshData;
 
-use super::source::{CELLS, Column, Horizon, Layer, Overrides, Sample};
+use super::source::{CELLS, Horizon, Layer, Overrides, Sample, Strip};
 use super::surface::{self, SIDE, Surface};
 
-struct Tile<'a> {
+pub(super) struct Tile<'a> {
     samples: &'a [Sample],
     lifts: &'a [f32],
-    stride: f32,
+    pub(super) stride: f32,
     /// How far a wall on the tile's edge reaches below its column, to stay under a coarser
     /// neighbor's columns: two strides, or more where this tile's own relief exceeds that.
     edge_depth: f32,
@@ -18,11 +18,11 @@ struct Tile<'a> {
 impl Horizon {
     /// Meshes one tile. `parent` holds the parent tile's column tops when this tile
     /// morphs from it: every vertex then carries, in u, how far it starts above its place.
-    pub fn mesh(&self, tile_x: i32, tile_z: i32, level: u8, columns: &[Column], parent: Option<&[f32]>) -> (MeshData, MeshData, Surface) {
+    pub fn mesh(&self, tile_x: i32, tile_z: i32, level: u8, strips: &[Strip], parent: Option<&[f32]>) -> (MeshData, MeshData, Surface) {
         let stride = 1_i64 << level;
         let span = i64::from(CELLS) * stride;
         let (x0, z0) = (i64::from(tile_x) * span, i64::from(tile_z) * span);
-        let overrides = Overrides::new(columns);
+        let overrides = Overrides::new(strips);
         let samples = self.samples(x0, z0, stride, &overrides);
         let parity = [tile_x.rem_euclid(2), tile_z.rem_euclid(2)];
         let surface = Surface::new(&samples, parity);
@@ -31,10 +31,12 @@ impl Horizon {
         let tile = Tile { samples: &samples, lifts: &lifts, stride: stride as f32, edge_depth };
         let mut solid = super::features::mesh(self, x0, z0, stride, &overrides);
         let mut liquid = MeshData::default();
+        let inside = |x: i32, z: i32| self.intersects(x0 + i64::from(x) * stride, z0 + i64::from(z) * stride, stride);
         for z in 0..CELLS {
-            let inside = |x: i32| self.intersects(x0 + i64::from(x) * stride, z0 + i64::from(z) * stride, stride);
-            ground_row(&mut solid, &tile, z, &inside);
-            water_row(&mut liquid, &tile, z, &inside);
+            let in_row = |x| inside(x, z);
+            ground_row(&mut solid, &tile, z, &in_row);
+            water_row(&mut liquid, &tile, z, &in_row);
+            super::canopy::row(&mut solid, &tile, z, &inside);
         }
         self.clip(&mut solid, x0, z0);
         self.clip(&mut liquid, x0, z0);
@@ -56,7 +58,7 @@ impl Horizon {
 }
 
 impl Tile<'_> {
-    fn at(&self, x: i32, z: i32) -> Sample {
+    pub(super) fn at(&self, x: i32, z: i32) -> Sample {
         surface::at(self.samples, x, z)
     }
 
@@ -64,12 +66,12 @@ impl Tile<'_> {
         self.lifts[surface::index(x, z)]
     }
 
-    fn corner(&self, x: i32, z: i32) -> [f32; 2] {
+    pub(super) fn corner(&self, x: i32, z: i32) -> [f32; 2] {
         [x as f32 * self.stride, z as f32 * self.stride]
     }
 
     /// The cell past the last one from `x` that `same` as cell `x` and lies in the world.
-    fn run_end(&self, x: i32, z: i32, inside: &dyn Fn(i32) -> bool, same: impl Fn(Sample, Sample) -> bool) -> i32 {
+    pub(super) fn run_end(&self, x: i32, z: i32, inside: &dyn Fn(i32) -> bool, same: impl Fn(Sample, Sample) -> bool) -> i32 {
         let first = self.at(x, z);
         let mut end = x + 1;
         while end < CELLS && inside(end) && same(first, self.at(end, z)) { end += 1; }
@@ -141,12 +143,12 @@ fn walls(mesh: &mut MeshData, tile: &Tile, x: i32, z: i32) {
     }
 }
 
-fn top(mesh: &mut MeshData, [x, z]: [f32; 2], [width, depth]: [f32; 2], layer: Layer, lift: f32) {
+pub(super) fn top(mesh: &mut MeshData, [x, z]: [f32; 2], [width, depth]: [f32; 2], layer: Layer, lift: f32) {
     let y = layer.top;
     quad(mesh, [[x, y, z], [x, y, z + depth], [x + width, y, z + depth], [x + width, y, z]], [0.0, 1.0, 0.0], layer.color, [lift; 4]);
 }
 
-fn wall(mesh: &mut MeshData, [x, z]: [f32; 2], size: f32, (dx, dz): (i32, i32), layer: Layer, bottom: f32, [floor_lift, lift]: [f32; 2]) {
+pub(super) fn wall(mesh: &mut MeshData, [x, z]: [f32; 2], size: f32, (dx, dz): (i32, i32), layer: Layer, bottom: f32, [floor_lift, lift]: [f32; 2]) {
     let (a, b) = match (dx, dz) {
         (-1, 0) => ([x, z + size], [x, z]),
         (1, 0) => ([x + size, z], [x + size, z + size]),

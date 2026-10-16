@@ -100,6 +100,99 @@
         { "noise": { "colors": ["dark_oak_plank_dark", "dark_oak_plank_mid", "dark_oak_plank_mid", "dark_oak_plank_light"], "scale": 2, "seed": 1151, "only": ["plank"] } },
         { "noise": { "colors": ["dark_oak_seam"], "scale": 1, "seed": 1152, "only": ["seam"] } }
       ]
+    },
+    "redwood": {
+      "name": "Redwood Planks",
+      "colors": {
+        "redwood_plank_dark": "#9c4a35",
+        "redwood_plank_mid": "#ad5840",
+        "redwood_plank_light": "#bd684d",
+        "redwood_seam": "#6a2c1f"
+      },
+      "steps": [
+        { "noise": { "colors": ["redwood_plank_dark", "redwood_plank_mid", "redwood_plank_mid", "redwood_plank_light"], "scale": 2, "seed": 1161, "only": ["plank"] } },
+        { "noise": { "colors": ["redwood_seam"], "scale": 1, "seed": 1162, "only": ["seam"] } }
+      ]
+    },
+    "cherry": {
+      "name": "Cherry Planks",
+      "colors": {
+        "cherry_plank_dark": "#c4806c",
+        "cherry_plank_mid": "#d4937d",
+        "cherry_plank_light": "#e2a790",
+        "cherry_seam": "#96584a"
+      },
+      "steps": [
+        { "noise": { "colors": ["cherry_plank_dark", "cherry_plank_mid", "cherry_plank_mid", "cherry_plank_light"], "scale": 2, "seed": 1171, "only": ["plank"] } },
+        { "noise": { "colors": ["cherry_seam"], "scale": 1, "seed": 1172, "only": ["seam"] } }
+      ]
+    },
+    "jacaranda": {
+      "name": "Jacaranda Planks",
+      "colors": {
+        "jacaranda_plank_dark": "#a08184",
+        "jacaranda_plank_mid": "#b09196",
+        "jacaranda_plank_light": "#bfa2a5",
+        "jacaranda_seam": "#725a5e"
+      },
+      "steps": [
+        { "noise": { "colors": ["jacaranda_plank_dark", "jacaranda_plank_mid", "jacaranda_plank_mid", "jacaranda_plank_light"], "scale": 2, "seed": 1181, "only": ["plank"] } },
+        { "noise": { "colors": ["jacaranda_seam"], "scale": 1, "seed": 1182, "only": ["seam"] } }
+      ]
+    },
+    "willow": {
+      "name": "Willow Planks",
+      "colors": {
+        "willow_plank_dark": "#b8b083",
+        "willow_plank_mid": "#c8c194",
+        "willow_plank_light": "#d6d0a6",
+        "willow_seam": "#878058"
+      },
+      "steps": [
+        { "noise": { "colors": ["willow_plank_dark", "willow_plank_mid", "willow_plank_mid", "willow_plank_light"], "scale": 2, "seed": 1191, "only": ["plank"] } },
+        { "noise": { "colors": ["willow_seam"], "scale": 1, "seed": 1192, "only": ["seam"] } }
+      ]
+    },
+    "cypress": {
+      "name": "Cypress Planks",
+      "colors": {
+        "cypress_plank_dark": "#c49a52",
+        "cypress_plank_mid": "#d4ab62",
+        "cypress_plank_light": "#e0bc74",
+        "cypress_seam": "#8e6a33"
+      },
+      "steps": [
+        { "noise": { "colors": ["cypress_plank_dark", "cypress_plank_mid", "cypress_plank_mid", "cypress_plank_light"], "scale": 2, "seed": 1201, "only": ["plank"] } },
+        { "noise": { "colors": ["cypress_seam"], "scale": 1, "seed": 1202, "only": ["seam"] } }
+      ]
+    },
+    "baobab": {
+      "name": "Baobab Planks",
+      "colors": {
+        "baobab_plank_dark": "#cabfa9",
+        "baobab_plank_mid": "#d6ccb6",
+        "baobab_plank_light": "#e1d8c4",
+        "baobab_seam": "#9d927d"
+      },
+      "steps": [
+        { "noise": { "colors": ["baobab_plank_dark", "baobab_plank_mid", "baobab_plank_mid", "baobab_plank_light"], "scale": 2, "seed": 1211, "only": ["plank"] } },
+        { "noise": { "colors": ["baobab_seam"], "scale": 1, "seed": 1212, "only": ["seam"] } }
+      ]
+    },
+    "palm": {
+      "name": "Palm Planks",
+      "colors": {
+        "palm_plank_dark": "#b9996a",
+        "palm_plank_mid": "#cbad78",
+        "palm_plank_light": "#d8bd8a",
+        "palm_plank_fiber": "#6e5236",
+        "palm_seam": "#7a5a3a"
+      },
+      "steps": [
+        { "noise": { "colors": ["palm_plank_dark", "palm_plank_mid", "palm_plank_mid", "palm_plank_light"], "scale": 2, "seed": 1221, "only": ["plank"] } },
+        { "spots": { "colors": ["palm_plank_fiber"], "amount": 0.08, "scale": 1, "seed": 1223, "only": ["palm_plank_dark", "palm_plank_mid", "palm_plank_light"] } },
+        { "noise": { "colors": ["palm_seam"], "scale": 1, "seed": 1222, "only": ["seam"] } }
+      ]
     }
   }
 }

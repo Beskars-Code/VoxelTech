@@ -1,0 +1,31 @@
+{
+  "id": "voxeltech:white_cliffs",
+  "name": "White Cliffs",
+  "region": {
+    "size": 3500,
+    "amount": 0.35,
+    "place": "coast"
+  },
+  "climate": {
+    "temperature": [
+      0.3,
+      0.65
+    ],
+    "humidity": [
+      0.25,
+      1
+    ]
+  },
+  "map_color": "#f0efe6",
+  "shape": {
+    "sea_cliffs": {
+      "height": 38,
+      "stack_spacing": 60,
+      "stack_chance": 0.35,
+      "stack_radius": [
+        3,
+        8
+      ]
+    }
+  }
+}

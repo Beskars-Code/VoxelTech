@@ -1,0 +1,56 @@
+{
+  "id": "voxeltech:gravel_desert",
+  "name": "Gravel Desert",
+  "place": "land",
+  "temperature": 0.16,
+  "humidity": 0.18,
+  "variety": 0.15,
+  "surface": "voxeltech:gravel",
+  "surface_patches": [
+    {
+      "block": "voxeltech:snow",
+      "amount": 0.2,
+      "size": 9
+    },
+    {
+      "block": "voxeltech:stone",
+      "amount": 0.1,
+      "size": 6
+    }
+  ],
+  "soil": "voxeltech:gravel",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 41,
+      "chance": 0.15,
+      "kinds": [
+        "voxeltech:boulder",
+        "voxeltech:rock_pile"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:dead_bush"
+      ],
+      "chance": 0.02
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/dry"
+      ],
+      "chance": 0.04,
+      "clumps": 0.6
+    }
+  ],
+  "map_color": "#9a9690",
+  "weather": {
+    "wind": 1.5,
+    "precipitation": 0.4
+  }
+}

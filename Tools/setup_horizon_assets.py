@@ -7,12 +7,28 @@ UnrealEditor-Cmd.exe VoxelTech.uproject -run=pythonscript
 import unreal
 
 
+# Far terrain is cut where detailed chunks are drawn, except at the seam (DetailSeam, set by the game): there it fades in
+# over them with a 4x4 ordered (Bayer) dither, as in Distant Horizons, and covers them fully a little past the detailed radius.
 COVERAGE = """
 float2 uv = (WorldPos.xy - Bounds.xy) / max(Bounds.z, 1.0);
 float inside = all(uv >= 0.0) && all(uv < 1.0);
 float covered = Texture2DSampleLevel(Mask, MaskSampler, uv, 0).r * inside;
 float distanceToCamera = length(WorldPos.xy - Camera.xy);
-return (1.0 - covered) * step(distanceToCamera, Distance);
+uint2 cell = uint2(Parameters.SvPosition.xy) & 3u;
+uint2 low = cell & 1u;
+uint2 high = cell >> 1u;
+float bayer = ((((low.x ^ low.y) << 3) | (low.y << 2) | ((high.x ^ high.y) << 1) | high.y) + 0.5) / 16.0;
+float fade = saturate((distanceToCamera - Seam.x) / max(Seam.y - Seam.x, 1.0));
+float overChunks = step(bayer, fade) * step(distanceToCamera, Seam.z);
+return max(1.0 - covered, overChunks) * step(distanceToCamera, Distance);
+"""
+
+# At the seam far terrain moves a little toward the camera along each view ray, so it stays on the same pixels and
+# wins over the detailed chunks it replaces.
+PULL = """
+float distanceToCamera = length(WorldPos.xy - Camera.xy);
+float inSeam = step(Seam.x, distanceToCamera) * step(distanceToCamera, Seam.z);
+return (Camera - WorldPos) * Seam.w * inSeam;
 """
 
 WAVES = """
@@ -21,10 +37,21 @@ float2 slope = float2(cos(p.x * 0.35 + Time * 0.7), sin(p.y * 0.28 - Time * 0.5)
 return normalize(float3(slope, 1.0));
 """
 
+# The near land's lights: the sun and the moon's light through the air, and the sky light's captured sky (Sky), so a
+# sunset's color, clouds, storms and night come from the lights the sky actor sets.
 LIGHTING = """
-float diffuse = saturate(dot(normalize(Normal), normalize(SunDirection)));
-float moonDiffuse = saturate(dot(normalize(Normal), normalize(MoonDirection)));
-return Color.rgb * (Ambient.rgb + SunIlluminance * (diffuse / 3.14159265) + MoonIlluminance * (moonDiffuse / 3.14159265));
+float3 n = normalize(Normal);
+float sun = saturate(dot(n, normalize(SunDirection)));
+float moon = saturate(dot(n, normalize(MoonDirection)));
+return Color.rgb * (Sky + (SunIlluminance * sun + MoonIlluminance * moon) / 3.14159265);
+"""
+
+# Far water mirrors the sky light toward grazing angles (Schlick), as near water does with specular 0.9 (7.2% head on).
+MIRROR = """
+float3 toCamera = normalize(Camera - WorldPos);
+float3 n = normalize(Normal);
+Reflected = reflect(-toCamera, n);
+return 0.072 + 0.928 * pow(saturate(1.0 - abs(dot(n, toCamera))), 5.0);
 """
 
 # A quantized per-block variation, as Distant Horizons breaks up its flat colors; it fades out past 1 km.
@@ -53,7 +80,8 @@ def create_collection():
         parameter.set_editor_property("parameter_name", "HorizonDistance")
         parameter.set_editor_property("default_value", 30000000.0)
         scalars.append(parameter)
-    for name, value in [("CoverageBounds", (0, 0, 192000, 0)), ("AmbientLight", (0.25, 0.25, 0.25, 1))]:
+    # DetailSeam: where the fade starts and ends, where far terrain stops covering chunks, and its pull; zeros draw no seam.
+    for name, value in [("CoverageBounds", (0, 0, 192000, 0)), ("DetailSeam", (0, 0, 0, 0))]:
         if name not in known:
             parameter = unreal.CollectionVectorParameter()
             parameter.set_editor_property("parameter_name", name)
@@ -90,8 +118,8 @@ def create(name, water, collection):
             expression.set_editor_property(key, value)
         return expression
 
-    def connect(source, destination, input_name):
-        if not edit.connect_material_expressions(source, "", destination, input_name):
+    def connect(source, destination, input_name, output=""):
+        if not edit.connect_material_expressions(source, output, destination, input_name):
             raise RuntimeError(f"Cannot connect {input_name} on {destination.get_name()}")
 
     def custom(code, inputs, x, y, output=unreal.CustomMaterialOutputType.CMOT_FLOAT3):
@@ -100,8 +128,17 @@ def create(name, water, collection):
             connect(source, result, key)
         return result
 
+    def sky_light(direction, roughness, x, y, output=""):
+        """The sky light's captured sky in a direction, blurred as a surface of that roughness sees it."""
+        sample = node(unreal.MaterialExpressionSkyLightEnvMapSample, x, y)
+        connect(direction, sample, "Direction", output)
+        connect(node(unreal.MaterialExpressionConstant, x - 200, y + 100, r=roughness), sample, "Roughness")
+        return sample
+
     color = node(unreal.MaterialExpressionVertexColor, -400, -300)
-    world = node(unreal.MaterialExpressionWorldPosition, -1000, 0)
+    # Positions before the material's own offsets, so the seam's pull moves neither the coverage, the grain nor the waves.
+    world = node(unreal.MaterialExpressionWorldPosition, -1000, 0,
+                 world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
     normal = node(unreal.MaterialExpressionPixelNormalWS, -1000, -400)
     sun_direction = node(unreal.MaterialExpressionSkyAtmosphereLightDirection, -1000, -500, light_index=0)
     sun_light = node(unreal.MaterialExpressionSkyAtmosphereLightIlluminanceOnGround, -1000, -600, light_index=0)
@@ -113,7 +150,7 @@ def create(name, water, collection):
                 texture=unreal.load_asset("/Engine/EngineResources/DefaultTexture.DefaultTexture"))
     bounds = node(unreal.MaterialExpressionCollectionParameter, -1000, 300, collection=collection, parameter_name="CoverageBounds")
     distance = node(unreal.MaterialExpressionCollectionParameter, -1000, 400, collection=collection, parameter_name="HorizonDistance")
-    ambient = node(unreal.MaterialExpressionCollectionParameter, -1000, -700, collection=collection, parameter_name="AmbientLight")
+    seam = node(unreal.MaterialExpressionCollectionParameter, -1000, 500, collection=collection, parameter_name="DetailSeam")
     tile = node(unreal.MaterialExpressionVectorParameter, -1000, 800, parameter_name="TileData",
                 use_custom_primitive_data=True, primitive_data_index=0, default_value=unreal.LinearColor(0, 0, 1500, -100))
     # The RGBA output carries MorphStart in alpha; the default vector output is RGB only.
@@ -122,28 +159,35 @@ def create(name, water, collection):
     edit.connect_material_expressions(tile, "A", tile_rgba, "B")
     uv = node(unreal.MaterialExpressionTextureCoordinate, -1000, 900)
     time = node(unreal.MaterialExpressionTime, -1000, 600)
-    inputs = {"WorldPos": world, "Camera": camera, "Mask": mask, "Bounds": bounds, "Distance": distance}
-    coverage = node(unreal.MaterialExpressionCustom, -400, 0, code=COVERAGE,
-                    output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT1,
-                    inputs=[pin(key) for key in inputs])
-    for key, source in inputs.items():
-        connect(source, coverage, key)
+    coverage_inputs = {"WorldPos": world, "Camera": camera, "Mask": mask, "Bounds": bounds, "Distance": distance, "Seam": seam}
+    coverage = custom(COVERAGE, coverage_inputs, -400, 0, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     edit.connect_material_property(coverage, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    offset = custom(PULL, {"WorldPos": world, "Camera": camera, "Seam": seam}, 0, 600)
     if water:
-        waves = node(unreal.MaterialExpressionCustom, -400, 600, code=WAVES,
-                     output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3,
-                     inputs=[pin("WorldPos"), pin("Time")])
-        connect(world, waves, "WorldPos")
-        connect(time, waves, "Time")
-        normal = waves
+        normal = custom(WAVES, {"WorldPos": world, "Time": time}, -400, 600)
     else:
         color = custom(GRAIN, {"Color": color, "WorldPos": world, "Camera": camera}, -400, -900)
         morph = custom(MORPH, {"MeshUV": uv, "Time": time, "Tile": tile_rgba}, 0, 800)
-        edit.connect_material_property(morph, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+        pull = offset
+        offset = node(unreal.MaterialExpressionAdd, 250, 700)
+        connect(morph, offset, "A")
+        connect(pull, offset, "B")
+    edit.connect_material_property(offset, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     lighting_inputs = {"Color": color, "Normal": normal, "SunDirection": sun_direction, "SunIlluminance": sun_light,
-                       "MoonDirection": moon_direction, "MoonIlluminance": moon_light, "Ambient": ambient}
-    lighting = custom(LIGHTING, lighting_inputs, 0, -300)
-    edit.connect_material_property(lighting, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+                       "MoonDirection": moon_direction, "MoonIlluminance": moon_light, "Sky": sky_light(normal, 1.0, -400, -700)}
+    surface = custom(LIGHTING, lighting_inputs, 0, -300)
+    if water:
+        mirror = custom(MIRROR, {"Normal": normal, "WorldPos": world, "Camera": camera}, 0, -700, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+        reflected = unreal.CustomOutput()
+        reflected.set_editor_property("output_name", "Reflected")
+        reflected.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+        mirror.set_editor_property("additional_outputs", [reflected])
+        mirrored = node(unreal.MaterialExpressionLinearInterpolate, 300, -400)
+        connect(surface, mirrored, "A")
+        connect(sky_light(mirror, 0.04, 0, -900, "Reflected"), mirrored, "B")
+        connect(mirror, mirrored, "Alpha")
+        surface = mirrored
+    edit.connect_material_property(surface, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     edit.recompile_material(material)
     unreal.EditorAssetLibrary.save_loaded_asset(material)
     unreal.log(f"Created {path}")

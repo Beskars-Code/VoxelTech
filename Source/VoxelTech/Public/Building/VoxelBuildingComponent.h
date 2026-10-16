@@ -4,7 +4,9 @@
 #include "Components/ActorComponent.h"
 #include "VoxelBuildingComponent.generated.h"
 
+class FVoxelGameplayCore;
 class UProceduralMeshComponent;
+class UVoxelTerrainSubsystem;
 
 /**
  * Placing and breaking blocks for the player: aims at the block in front of
@@ -19,7 +21,17 @@ class VOXELTECH_API UVoxelBuildingComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
+	/** A block aimed at (world blocks: x east, y up, z south), and the face the aim enters it through (one unit step toward the aimer; zero when the eye is inside it). */
+	struct FTarget
+	{
+		FIntVector Block;
+		FIntVector Face;
+	};
+
 	UVoxelBuildingComponent();
+
+	/** The block aimed at within reach, as of this frame's tick; unset when none is. */
+	const TOptional<FTarget>& GetTarget() const { return Aimed; }
 
 	/** The hotbar slot the hand holds, 0 to 8. */
 	int32 GetSelectedSlot() const { return SelectedSlot; }
@@ -40,21 +52,21 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	/** A block aimed at, and the face the aim enters it through (one unit step toward the aimer). */
-	struct FTarget
-	{
-		FIntVector Block;
-		FIntVector Face;
-	};
-
 	TOptional<FTarget> Aim() const;
+	/** The first block within reach whose shape the ray from Start along Direction (blocks) meets. */
+	TOptional<FTarget> AimAlong(const FVector& Start, const FVector& Direction, const FVoxelGameplayCore& Core,
+		const UVoxelTerrainSubsystem& Terrain) const;
 	void Break(const FTarget& Target, float DeltaTime);
 	void StartBreaking(const FIntVector& Block);
 	void AskToBreak(const FIntVector& Block);
 	void Place(const FTarget& Target, float DeltaTime);
 	void ShowOutline(const TOptional<FTarget>& Target);
 	void BuildOutline();
+	/** Rebuilds the outline's edges around a box of Size (centimeters, Unreal's axes) from its lowest corner. */
+	void ShapeOutline(const FVector& Size);
 
+	/** What Aim found this frame. */
+	TOptional<FTarget> Aimed;
 	int32 SelectedSlot = 0;
 	bool bBreakHeld = false;
 	bool bPlaceHeld = false;
@@ -68,4 +80,6 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Outline;
+	/** The size of the box the outline is shaped for, in centimeters. */
+	FVector OutlineSize = FVector::ZeroVector;
 };

@@ -1,0 +1,33 @@
+{
+  "id": "voxeltech:karst_sinkholes",
+  "name": "Karst Sinkholes",
+  "region": {
+    "size": 2500,
+    "amount": 0.3
+  },
+  "climate": {
+    "temperature": [
+      0.62,
+      0.88
+    ],
+    "humidity": [
+      0.45,
+      0.68
+    ]
+  },
+  "map_color": "#2f8a5c",
+  "shape": {
+    "sinkholes": {
+      "spacing": 70,
+      "chance": 0.45,
+      "radius": [
+        8,
+        22
+      ],
+      "depth": [
+        24,
+        60
+      ]
+    }
+  }
+}

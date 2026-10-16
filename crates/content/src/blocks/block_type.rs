@@ -3,8 +3,12 @@ use std::fmt;
 
 use crate::content_id::valid_namespaced;
 use super::effects::BlockEffects;
+use super::facing::Facing;
+use super::glow::Glow;
 use super::hardness::Hardness;
+use super::icon::IconAnimation;
 use super::light::BlockLight;
+use super::placement::Placement;
 use crate::model::{DetailsDefinition, ModelDefinition};
 
 /// A namespaced block ID such as `voxeltech:log`. Both parts use only
@@ -77,8 +81,6 @@ pub struct BlockType {
     pub passable: bool,
     /// How long it takes to break by hand in survival.
     pub hardness: Hardness,
-    /// Raised details drawn on top of every variant's full-cube model.
-    pub details: Option<DetailsDefinition>,
     /// Blocks whose textures mix with this one's where they meet on one surface.
     pub blends_with: Vec<BlockId>,
     /// Whether the top and bottom faces' texture turns a random quarter turn per block (by its
@@ -88,8 +90,37 @@ pub struct BlockType {
     pub light: Option<BlockLight>,
     /// Effects it plays, such as a torch's flame or debris when it breaks.
     pub effects: BlockEffects,
+    /// Where it may be placed, when it hangs on another block (a torch); `None` for every other block.
+    pub(crate) placement: Option<Placement>,
+    /// How its item's icon loops in the inventory (a torch's flame flickers); `None` for a still icon.
+    pub icon_animation: Option<IconAnimation>,
     /// What the world actually places and saves. Never empty.
     pub variants: Vec<Variant>,
+}
+
+impl BlockType {
+    /// The way it faces when put against a solid block's face pointing `face` (up for a top), or `None`
+    /// when it may not go there. A block without placing rules goes against any face and faces up.
+    pub fn facing_against(&self, face: Facing) -> Option<Facing> {
+        match &self.placement {
+            Some(placement) => placement.facing_against(face),
+            None => Some(Facing::Up),
+        }
+    }
+
+    /// Whether it hangs on the block behind its facing (below it when it faces up), so it breaks when that block goes.
+    pub fn hangs(&self) -> bool {
+        self.placement.is_some()
+    }
+
+    /// How far its light and effects move from where its model has them when it faces `facing`, in blocks
+    /// (x east, y up, z south, before turning to the facing): its wall shift on a wall, nothing otherwise.
+    pub fn shift(&self, facing: Facing) -> [f32; 3] {
+        match &self.placement {
+            Some(placement) if facing.is_side() => placement.wall_shift(),
+            _ => [0.0; 3],
+        }
+    }
 }
 
 /// One placeable form of a block type, such as a birch log.
@@ -97,4 +128,11 @@ pub struct Variant {
     pub id: VariantId,
     pub name: String,
     pub model: ModelDefinition,
+    /// Its model on a wall (a wall torch), drawn hanging on a south wall facing north; `None` when a
+    /// wall shows its own model turned.
+    pub wall: Option<ModelDefinition>,
+    /// Raised details drawn on top of its full-cube model: the block's, then its own.
+    pub details: Option<DetailsDefinition>,
+    /// Colors that glow by themselves, without giving light: the block's, then its own.
+    pub glow: Vec<Glow>,
 }

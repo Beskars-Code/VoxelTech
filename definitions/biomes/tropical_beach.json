@@ -1,0 +1,42 @@
+{
+  "id": "voxeltech:tropical_beach",
+  "name": "Tropical Beach",
+  "place": "shore",
+  "temperature": 0.85,
+  "humidity": 0.75,
+  "variety": 0.85,
+  "surface": "voxeltech:white_sand",
+  "soil": "voxeltech:white_sand",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 13,
+      "chance": 0.2,
+      "kinds": [
+        "voxeltech:palm_tree",
+        "voxeltech:palm_bush"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:sugar_cane"
+      ],
+      "chance": 0.01,
+      "height": [
+        2,
+        3
+      ],
+      "clumps": 0.8
+    }
+  ],
+  "map_color": "#fbf3d8",
+  "weather": {
+    "wind": 1.3,
+    "precipitation": 1.1
+  }
+}

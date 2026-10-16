@@ -19,6 +19,8 @@ const FASTEST_STREAM: f32 = 200.0;
 const LONGEST_LIFE: f32 = 60.0;
 /// The most shapes one emitter picks from.
 const MOST_SHAPES: usize = 4;
+const WRONG_COLORS: &str = "'colors' must be a list of '#rrggbb' colors, or \"block\" for the colors of the block playing it; \
+                            only an emitter with 'shapes' may leave it out, to keep the shapes' own colors";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -220,14 +222,21 @@ impl EmitterFile {
 
     fn colors(&self) -> Result<EmitterColors, String> {
         match &self.colors {
-            None if !self.shapes.is_empty() => Ok(EmitterColors::Own),
-            Some(ColorsFile::Named(name)) if name == "block" => Ok(EmitterColors::Block),
-            Some(ColorsFile::List(colors)) if !colors.is_empty() => {
-                Ok(EmitterColors::Fixed(colors.iter().map(|color| parse_color(color)).collect::<Result<_, _>>()?))
+            Some(colors) => colors.parse(),
+            None if self.shapes.is_empty() => Err(WRONG_COLORS.to_string()),
+            None => Ok(EmitterColors::Own),
+        }
+    }
+}
+
+impl ColorsFile {
+    fn parse(&self) -> Result<EmitterColors, String> {
+        match self {
+            ColorsFile::Named(name) if name == "block" => Ok(EmitterColors::Block),
+            ColorsFile::List(list) if !list.is_empty() => {
+                Ok(EmitterColors::Fixed(list.iter().map(|color| parse_color(color)).collect::<Result<_, _>>()?))
             }
-            _ => Err("'colors' must be a list of '#rrggbb' colors, or \"block\" for the colors of the block playing it; \
-                      only an emitter with 'shapes' may leave it out, to keep the shapes' own colors"
-                .to_string()),
+            _ => Err(WRONG_COLORS.to_string()),
         }
     }
 }

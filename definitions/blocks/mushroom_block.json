@@ -1,0 +1,59 @@
+{
+  "id": "voxeltech:mushroom_block",
+  "name": "Mushroom Block",
+  "model": {
+    "colors": {
+      "flesh": "#e6dcc6"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "flesh" } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 1, "scale": 5, "seed": 5091 } }
+    ]
+  },
+  "variants": {
+    "stem": {
+      "name": "Mushroom Stem",
+      "colors": {
+        "stem_shade": "#d9ceb4",
+        "stem": "#e8dfc9",
+        "stem_light": "#f2ecdc",
+        "stem_streak": "#c3b594"
+      },
+      "steps": [
+        { "noise": { "colors": ["stem_shade", "stem", "stem", "stem_light"], "scale": 2.5, "seed": 5092, "only": ["flesh"] } },
+        { "pattern": { "rows": [["stem", "stem_streak", "stem", "stem", "stem_light", "stem", "stem_shade", "stem", "stem"]], "size": 1, "only": ["stem_shade", "stem_light"] } }
+      ]
+    },
+    "red_cap": {
+      "name": "Red Mushroom Cap",
+      "colors": {
+        "red_dark": "#9a1d1b",
+        "red": "#b92a23",
+        "red_light": "#cf3c2c",
+        "red_spot": "#f3ede2",
+        "red_spot_shade": "#ddd4c6"
+      },
+      "steps": [
+        { "noise": { "colors": ["red_dark", "red", "red", "red_light"], "scale": 3, "seed": 5093, "only": ["flesh"] } },
+        { "spots": { "colors": ["red_spot", "red_spot", "red_spot_shade"], "amount": 0.3, "scale": 5, "seed": 5094, "only": ["red_dark", "red", "red_light"] } }
+      ]
+    },
+    "brown_cap": {
+      "name": "Brown Mushroom Cap",
+      "colors": {
+        "tan_dark": "#8a6440",
+        "tan": "#a27a51",
+        "tan_light": "#b78f63",
+        "tan_fleck": "#c9a77c"
+      },
+      "steps": [
+        { "noise": { "colors": ["tan_dark", "tan", "tan", "tan_light"], "scale": 3.5, "seed": 5095, "only": ["flesh"] } },
+        { "spots": { "colors": ["tan_fleck"], "amount": 0.04, "scale": 1, "seed": 5096, "only": ["tan", "tan_light"] } }
+      ]
+    }
+  }
+}

@@ -9,7 +9,7 @@ use content::DETAIL_VOXELS;
 
 use crate::block_shape::BlockShape;
 use crate::direction::{DIRECTIONS, Direction};
-use crate::mesh_data::MeshData;
+use crate::mesh_data::{MeshData, WHOLE_FACE};
 use crate::section::{BlockPosition, Section};
 
 /// How far the details shell sits above a face, in blocks.
@@ -57,15 +57,25 @@ fn add_face(meshes: &mut FlatMeshes, section: &Section, (block, shape): (BlockPo
     } else {
         &mut meshes.solid
     };
-    mesh.add_quad(direction, plane, u, v, shape.face_color(direction), shape.tile(direction));
+    mesh.add_quad(direction, plane, [u, v], WHOLE_FACE, shape.face_color(direction), shape.tile(direction));
     // Like a block turned around its vertical axis: only the top and bottom turn, sides keep their way up.
     let turns = shape.random_rotation && direction.axis == 1;
     mesh.mark_last_quad(open, blends, turns, tiles(|other, direction| Some(other.tile(direction))));
     if let Some(detail_tile) = shape.detail_tile(direction) {
         let outward = if direction.positive { SHELL } else { -SHELL };
-        meshes.details.add_quad(direction, plane + outward, u, v, shape.face_color(direction), detail_tile);
+        let ((shell_u, texture_u), (shell_v, texture_v)) = (shell_span(u, u_axis, open), shell_span(v, v_axis, open));
+        meshes.details.add_quad(direction, plane + outward, [shell_u, shell_v], [texture_u, texture_v], shape.face_color(direction), detail_tile);
         meshes.details.mark_last_quad(open, blends, false, tiles(BlockShape::detail_tile));
     }
+}
+
+/// A details shell's span along one axis of its face (the face spans `span` on
+/// `axis`), and its texture coordinates there. Past an outer edge (the block
+/// open on that side) the shell reaches on by its height, so it meets the shell
+/// of the face around the corner; a covered side keeps it within the face.
+fn shell_span(span: [f32; 2], axis: usize, open: u8) -> ([f32; 2], [f32; 2]) {
+    let [low, high] = [false, true].map(|positive| if open & (1 << Direction { axis, positive }.index()) != 0 { SHELL } else { 0.0 });
+    ([span[0] - low, span[1] + high], [-low, 1.0 + high])
 }
 
 /// The blocks whose faces lie flush beside a block's face past its +u, -u, +v

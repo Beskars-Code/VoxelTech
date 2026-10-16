@@ -11,14 +11,15 @@ class UVoxelItemsSubsystem;
 class UWorld;
 
 /**
- * The inventory's Queue panel, beside the middle column: every queued craft in order, each with what it makes,
- * its name and how many it still makes, and a button to cancel it (the server refunds what was not made); the
- * first, being made, with its progress. Built again whenever the queue changes.
+ * The inventory's craft queue, like Rust's: a column of slots beside the middle column, one per queued craft in
+ * order, each showing what it makes and how many it still makes; the first, being made, with a thin progress bar
+ * under it. A click cancels a craft (the server refunds what was not made). Nothing shows while nothing is queued.
+ * Built again whenever the queue changes, so the crafts below move up when the first one is done.
  */
-class VOXELTECH_API SVoxelQueuePanel : public SCompoundWidget
+class VOXELTECH_API SVoxelQueueColumn : public SCompoundWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SVoxelQueuePanel) {}
+	SLATE_BEGIN_ARGS(SVoxelQueueColumn) {}
 		SLATE_ARGUMENT(TWeakObjectPtr<UWorld>, World)
 		SLATE_ARGUMENT(TWeakObjectPtr<UVoxelItemsSubsystem>, Items)
 		/** The pointer came over a queued craft's item. */
@@ -32,6 +33,9 @@ private:
 	void Fill();
 	TSharedRef<SWidget> MakeJob(const UVoxelCraftingSubsystem& Crafting, const FCraftJobType& Job, bool bFirst) const;
 	UVoxelCraftingSubsystem* Crafting() const;
+	/** How far the craft being made is, from 0 to 1. */
+	float Done() const;
+	void Cancel(uint64 Job) const;
 
 	TWeakObjectPtr<UWorld> World;
 	TWeakObjectPtr<UVoxelItemsSubsystem> Items;

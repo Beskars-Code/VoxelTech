@@ -9,6 +9,7 @@
 #include "VoxelItemsSubsystem.generated.h"
 
 class UTexture2D;
+class UVoxelItemIcons;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnVoxelContainerChanged, uint64 /* Container */);
 
@@ -55,7 +56,7 @@ public:
 	void NoteResult(const FReducerEventContext& Context);
 
 	FText ItemName(const FString& Item) const;
-	/** The item's icon, drawn once from its voxels, or null when it has none. */
+	/** The item's icon, drawn from its voxels (a torch's flame flickers in place), or null when it has none or is not drawn yet. */
 	UTexture2D* ItemIcon(const FString& Item);
 
 	/** Fires after a container's slots changed on the server. */
@@ -102,7 +103,7 @@ private:
 	FText LastRefusal;
 
 	UPROPERTY()
-	TMap<FString, TObjectPtr<UTexture2D>> Icons;
+	TObjectPtr<UVoxelItemIcons> Icons;
 
 	FDelegateHandle TablesReadyHandle;
 };

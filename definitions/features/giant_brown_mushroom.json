@@ -1,0 +1,20 @@
+{
+  "id": "voxeltech:giant_brown_mushroom",
+  "name": "Giant Brown Mushroom",
+  "weight": 1,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:mushroom_block/stem",
+      "leaves": "voxeltech:mushroom_block/brown_cap",
+      "trunk_height": [
+        5,
+        8
+      ],
+      "crown": "umbrella",
+      "crown_radius": [
+        4,
+        5
+      ]
+    }
+  }
+}

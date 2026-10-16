@@ -24,6 +24,12 @@ pub struct WorldWeather {
     pub wind: WindSettings,
     pub precipitation: PrecipitationSettings,
     pub storms: Storms,
+    /// The icon screens show beside the temperature (`definitions/icons/`).
+    pub temperature_icon: ContentId,
+    /// The icon screens show beside the humidity.
+    pub humidity_icon: ContentId,
+    /// The icon screens show beside the wind's speed, drawn pointing up: screens turn it to where the wind blows.
+    pub wind_icon: ContentId,
 }
 
 /// How windy places are. A place's wind is `base` times its biome's wind factor,
@@ -99,6 +105,9 @@ pub(crate) fn check_biome_weather(weather: &BiomeWeather) -> Result<(), String> 
 
 pub(crate) fn check_world_weather(weather: &WorldWeather, content: &Content) -> Result<(), String> {
     check_types(&weather.types, content)?;
+    for (field, icon) in [("temperature_icon", &weather.temperature_icon), ("humidity_icon", &weather.humidity_icon), ("wind_icon", &weather.wind_icon)] {
+        require(content.icon(icon.as_str()).is_some(), &format!("'weather.{field}': there is no icon '{icon}'"))?;
+    }
     let mut seen = BTreeSet::new();
     for id in &weather.effects {
         let effect = content.weather_effect(id.as_str()).ok_or_else(|| format!("'weather.effects': there is no weather effect '{id}'"))?;

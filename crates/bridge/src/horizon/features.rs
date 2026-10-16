@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use mesher::{MeshData, merge_faces};
 
+use worldgen::generate::Part;
+
 use super::mesh::quad;
 use super::source::{BOXED_FEATURES, CELLS, Horizon, Overrides};
 
@@ -35,7 +37,9 @@ pub(super) fn mesh(horizon: &Horizon, x0: i64, z0: i64, stride: i64, overrides: 
     let steps = [stride.clamp(1, 8), stride.clamp(1, 4), stride.clamp(1, 8)];
     let mut bins = Bins::new();
     for feature in horizon.plan.features_near(x0, z0, span) {
-        feature.blocks(|x, y, z, number, _| {
+        feature.blocks(|x, y, z, number, part| {
+            // Carved blocks (a pool's water, rim and cleared air) are left out of the far terrain.
+            if part == Part::Carve { return; }
             collect(&mut bins, [x, i64::from(y), z], number, steps, clip, |x, z| {
                 authoritative(horizon, overrides, (x0, z0, stride), x, z)
             });
@@ -88,7 +92,7 @@ fn collect_faces(faces: &mut Faces, bins: &Bins, cell: Cell, bounds: Bounds, axi
 fn draw_faces(mesh: &mut MeshData, face: Face, rectangles: &[Bounds], origin: [i64; 2]) {
     let axis = face.orientation / 2;
     let mut normal = [0.0; 3];
-    normal[axis] = if face.orientation % 2 == 0 { -1.0 } else { 1.0 };
+    normal[axis] = if face.orientation.is_multiple_of(2) { -1.0 } else { 1.0 };
     let merged = merge_rectangles(face, rectangles);
     let rectangles = merged.as_deref().unwrap_or(rectangles);
     for &bounds in rectangles { quad(mesh, bounds.face(face.orientation, origin), normal, face.color, [0.0; 4]); }

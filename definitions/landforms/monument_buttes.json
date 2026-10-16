@@ -1,0 +1,33 @@
+{
+  "id": "voxeltech:monument_buttes",
+  "name": "Monument Buttes",
+  "region": {
+    "size": 5000,
+    "amount": 0.35
+  },
+  "climate": {
+    "temperature": [
+      0.88,
+      1
+    ],
+    "humidity": [
+      0.12,
+      0.3
+    ]
+  },
+  "map_color": "#b04a2c",
+  "shape": {
+    "spires": {
+      "spacing": 150,
+      "chance": 0.35,
+      "radius": [
+        22,
+        40
+      ],
+      "height": [
+        50,
+        110
+      ]
+    }
+  }
+}

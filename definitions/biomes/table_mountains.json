@@ -1,0 +1,55 @@
+{
+  "id": "voxeltech:table_mountains",
+  "name": "Table Mountains",
+  "place": "land",
+  "temperature": 0.85,
+  "humidity": 0.72,
+  "landform": "voxeltech:table_mountains",
+  "surface": "voxeltech:jungle_grass",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    2,
+    3
+  ],
+  "strata": {
+    "bands": [
+      "voxeltech:sandstone",
+      "voxeltech:stone",
+      "voxeltech:sandstone",
+      "voxeltech:mossy_stone"
+    ],
+    "band_height": 5,
+    "depth": 160
+  },
+  "features": [
+    {
+      "spacing": 7,
+      "chance": 0.3,
+      "kinds": [
+        "voxeltech:jungle_tree",
+        "voxeltech:jungle_bush"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:fern"
+      ],
+      "chance": 0.1,
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/lush"
+      ],
+      "chance": 0.25,
+      "clumps": 0.5
+    }
+  ],
+  "map_color": "#326f4c",
+  "weather": {
+    "wind": 0.8,
+    "precipitation": 1.25
+  }
+}

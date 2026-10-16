@@ -1,0 +1,20 @@
+{
+  "id": "voxeltech:palm_tree",
+  "name": "Palm",
+  "weight": 3,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/palm",
+      "leaves": "voxeltech:leaves/palm",
+      "trunk_height": [
+        8,
+        13
+      ],
+      "crown": "palm",
+      "crown_radius": [
+        5,
+        7
+      ]
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:wind_arrow",
+  "pixels": [
+    ".....K.....",
+    "....KWK....",
+    "...KWWWK...",
+    "..KWWWWSK..",
+    ".KWWWWWSSK.",
+    ".KKKWWSKKK.",
+    "...KWWSK...",
+    "...KWWSK...",
+    "...KWWSK...",
+    "...KWWSK...",
+    "...KKKKK..."
+  ],
+  "palette": { "K": "#2B3440", "S": "#A9BCCB", "W": "#EEF4F8" }
+}

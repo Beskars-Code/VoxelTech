@@ -4,24 +4,101 @@
 #include "Bridge/VoxelBridgeConversions.h"
 #include "voxeltech_bridge.h"
 
-void FVoxelSectionMesh::Append(const FVoxelSectionMesh& Other, const FVector& Offset)
+static_assert(sizeof(FVoxelCachedSectionVertex) == 52);
+static_assert(static_cast<uint8>(EFacingType::Up) == VT_FACING_UP && static_cast<uint8>(EFacingType::West) == VT_FACING_WEST,
+	"the database numbers facings as the bridge does");
+
+namespace
 {
-	const int32 First = Vertices.Num();
-	for (const FVector& Vertex : Other.Vertices)
+	template <typename Meshes>
+	bool MeshesAreEmpty(const Meshes& Mesh)
 	{
-		Vertices.Add(Vertex + Offset);
+		for (const auto* Section : {&Mesh.Solid, &Mesh.Cutout, &Mesh.Lit, &Mesh.Details, &Mesh.Liquid})
+		{
+			if (!Section->Triangles.IsEmpty()) { return false; }
+		}
+		return Mesh.Plants.IsEmpty() && Mesh.Lights.IsEmpty();
 	}
-	for (const int32 Index : Other.Triangles)
+
+	FVoxelCachedSectionVertex ReadCachedVertex(const VtMesh& Raw, int32 Index)
 	{
-		Triangles.Add(First + Index);
+		const FVector Normal = ToUnreal(Raw.normals + Index * 3, 1.0);
+		const FVector Tangent = ToUnreal(Raw.tangents + Index * 3, 1.0);
+		const FVector Bitangent = ToUnreal(Raw.bitangents + Index * 3, 1.0);
+		return {FVector3f(ToUnreal(Raw.positions + Index * 3, 1.0)), FVector3f(Normal), FVector3f(Tangent),
+			FVector2f(Raw.uvs[Index * 2], Raw.uvs[Index * 2 + 1]), Raw.tiles[Index],
+			FVector::DotProduct(FVector::CrossProduct(Normal, Tangent), Bitangent) < 0.0};
 	}
-	Normals.Append(Other.Normals);
-	Tangents.Append(Other.Tangents);
-	UV0.Append(Other.UV0);
-	UV1.Append(Other.UV1);
-	UV2.Append(Other.UV2);
-	UV3.Append(Other.UV3);
-	Colors.Append(Other.Colors);
+
+	TArray<FColor> CopyColors(const VtMesh& Raw)
+	{
+		TArray<FColor> Colors;
+		if (!Raw.colors) { return Colors; }
+		Colors.Reserve(static_cast<int32>(Raw.vertex_count));
+		for (size_t Index = 0; Index < Raw.vertex_count; ++Index)
+		{
+			const uint8* Color = Raw.colors + Index * 4;
+			Colors.Add(FColor(Color[0], Color[1], Color[2], Color[3]));
+		}
+		return Colors;
+	}
+
+	void CopyNeighborUVs(const VtMesh& Raw, FVoxelCachedSectionMesh& Mesh)
+	{
+		if (!Raw.neighbors) { return; }
+		Mesh.UV2.Reserve(static_cast<int32>(Raw.vertex_count));
+		Mesh.UV3.Reserve(static_cast<int32>(Raw.vertex_count));
+		for (size_t Index = 0; Index < Raw.vertex_count; ++Index)
+		{
+			const float* Beside = Raw.neighbors + Index * 4;
+			Mesh.UV2.Add(FVector2f(Beside[0], Beside[1]));
+			Mesh.UV3.Add(FVector2f(Beside[2], Beside[3]));
+		}
+	}
+}
+
+bool FVoxelSectionMeshes::IsEmpty() const
+{
+	return MeshesAreEmpty(*this);
+}
+
+bool FVoxelCachedSectionMeshes::IsEmpty() const
+{
+	return MeshesAreEmpty(*this);
+}
+
+int64 FVoxelCachedSectionMesh::Bytes() const
+{
+	return Vertices.GetAllocatedSize() + Triangles.GetAllocatedSize() + UV2.GetAllocatedSize() + UV3.GetAllocatedSize() + Colors.GetAllocatedSize();
+}
+
+int64 FVoxelCachedSectionMeshes::Bytes() const
+{
+	return Solid.Bytes() + Cutout.Bytes() + Lit.Bytes() + Details.Bytes() + Liquid.Bytes()
+		+ Plants.GetAllocatedSize() + Lights.GetAllocatedSize() + EffectSpots.GetAllocatedSize();
+}
+
+int64 FVoxelCachedSectionMeshes::VertexCount() const
+{
+	return int64(Solid.Vertices.Num()) + Cutout.Vertices.Num() + Lit.Vertices.Num() + Details.Vertices.Num() + Liquid.Vertices.Num();
+}
+
+void FVoxelCachedSectionMesh::AppendTo(FVoxelSectionMesh& Mesh, const FVector& Offset) const
+{
+	// No exact Reserve: a column appends many sections, and growing geometrically avoids a copy per section.
+	const int32 First = Mesh.Vertices.Num();
+	for (const FVoxelCachedSectionVertex& Vertex : Vertices)
+	{
+		Mesh.Vertices.Add(FVector(Vertex.PositionBlocks) * FVoxelTerrainCore::BlockSize + Offset);
+		Mesh.Normals.Add(FVector(Vertex.Normal));
+		Mesh.Tangents.Add(FProcMeshTangent(FVector(Vertex.Tangent), Vertex.bFlipTangentY));
+		Mesh.UV0.Add(FVector2D(Vertex.UV0));
+		Mesh.UV1.Add(FVector2D(Vertex.Tile, 0.0));
+	}
+	for (int32 Index : Triangles) { Mesh.Triangles.Add(First + Index); }
+	for (const FVector2f& UV : UV2) { Mesh.UV2.Add(FVector2D(UV)); }
+	for (const FVector2f& UV : UV3) { Mesh.UV3.Add(FVector2D(UV)); }
+	Mesh.Colors.Append(Colors);
 }
 
 TSharedPtr<FVoxelTerrainCore, ESPMode::ThreadSafe> FVoxelTerrainCore::Create(
@@ -46,21 +123,31 @@ TSharedPtr<FVoxelTerrainCore, ESPMode::ThreadSafe> FVoxelTerrainCore::Create(
 
 void FVoxelTerrainCore::ReadBlock(uint16 Number)
 {
-	const VtMesh Raw = vt_terrain_plant_mesh(Terrain, Number);
-	if (Raw.vertex_count > 0)
-	{
-		PlantMeshes.Add(Number, ToUnrealMesh(Raw));
-	}
-	vt_mesh_free(Raw);
+	KeepMesh(Number, vt_terrain_plant_mesh(Terrain, Number), PlantMeshes);
+	KeepMesh(Number, vt_terrain_wall_mesh(Terrain, Number), WallMeshes);
 	const VtLight Light = vt_terrain_light(Terrain, Number);
 	if (Light.level > 0)
 	{
-		Lights.Add(Number, {Light.level, FColor(Light.color[0], Light.color[1], Light.color[2]), Light.flicker});
+		FVoxelBlockLight& Kept = Lights.Add(Number, {Light.level, FColor(Light.color[0], Light.color[1], Light.color[2]), Light.flicker});
+		for (int32 Facing = 0; Facing < Kept.Spots.Num(); ++Facing)
+		{
+			// Unreal's X, Y, Z are the world's x, z and height.
+			Kept.Spots[Facing] = FVector(Light.spots[Facing][0], Light.spots[Facing][2], Light.spots[Facing][1]);
+		}
 	}
 	if (vt_terrain_has_ambient_effects(Terrain, Number))
 	{
 		AmbientEffects.Add(Number);
 	}
+}
+
+void FVoxelTerrainCore::KeepMesh(uint16 Number, const VtMesh& Raw, TMap<uint16, FVoxelSectionMesh>& Meshes)
+{
+	if (Raw.vertex_count > 0)
+	{
+		Meshes.Add(Number, ToUnrealMesh(Raw));
+	}
+	vt_mesh_free(Raw);
 }
 
 FVoxelTerrainCore::~FVoxelTerrainCore()
@@ -74,49 +161,79 @@ FString FVoxelTerrainCore::HomeWorldType() const
 	return ToFString(Id);
 }
 
-FVoxelSectionMeshes FVoxelTerrainCore::MeshSection(const TArray<uint16>& PaddedBlocks) const
+FVoxelCachedSectionMeshes FVoxelTerrainCore::MeshSection(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings) const
 {
 	check(PaddedBlocks.Num() == PaddedSide * PaddedSide * PaddedSide);
 	const VtChunkMeshes Raw = vt_terrain_mesh(Terrain, PaddedBlocks.GetData());
-	FVoxelSectionMeshes Meshes;
-	Meshes.Solid = ToUnrealMesh(Raw.solid);
-	Meshes.Cutout = ToUnrealMesh(Raw.cutout);
-	Meshes.Lit = ToUnrealMesh(Raw.lit);
-	Meshes.Details = ToUnrealMesh(Raw.details);
-	Meshes.Liquid = ToUnrealMesh(Raw.liquid);
+	FVoxelCachedSectionMeshes Meshes;
+	Meshes.Solid = ToCachedMesh(Raw.solid);
+	Meshes.Cutout = ToCachedMesh(Raw.cutout);
+	Meshes.Lit = ToCachedMesh(Raw.lit);
+	Meshes.Details = ToCachedMesh(Raw.details);
+	Meshes.Liquid = ToCachedMesh(Raw.liquid);
 	for (const VtMesh& Owned : {Raw.solid, Raw.cutout, Raw.lit, Raw.details, Raw.liquid})
 	{
 		vt_mesh_free(Owned);
 	}
-	FindSpots(PaddedBlocks, Meshes);
+	FindSpots(PaddedBlocks, Facings, Meshes);
 	return Meshes;
 }
 
-void FVoxelTerrainCore::FindSpots(const TArray<uint16>& PaddedBlocks, FVoxelSectionMeshes& OutMeshes) const
+void FVoxelTerrainCore::FindSpots(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings, FVoxelSectionSpots& OutSpots) const
 {
 	// x fastest, then z, then y, like the blocks. Air (0) is in no map.
 	for (int32 Index = 0; Index < SectionBlocks * SectionBlocks * SectionBlocks; ++Index)
 	{
 		const FIntVector Block(Index % SectionBlocks, Index / (SectionBlocks * SectionBlocks), (Index / SectionBlocks) % SectionBlocks);
 		const int32 Padded = (Block.X + 1) + PaddedSide * ((Block.Z + 1) + PaddedSide * (Block.Y + 1));
-		AddSpot(PaddedBlocks[Padded], Block, PaddedBlocks[Padded - PaddedSide * PaddedSide] == 0, OutMeshes);
+		const EFacingType Facing = Facings.IsEmpty() ? EFacingType::Up : Facings[Index];
+		AddSpot({PaddedBlocks[Padded], Block, Facing}, PaddedBlocks[Padded - PaddedSide * PaddedSide] == 0, OutSpots);
 	}
 }
 
-void FVoxelTerrainCore::AddSpot(uint16 Number, const FIntVector& Block, bool bAirBelow, FVoxelSectionMeshes& OutMeshes) const
+void FVoxelTerrainCore::AddSpot(const FVoxelBlockSpot& Spot, bool bAirBelow, FVoxelSectionSpots& OutSpots) const
 {
-	if (PlantMeshes.Contains(Number))
+	if (PlantMeshes.Contains(Spot.Number))
 	{
-		OutMeshes.Plants.Add({Number, Block});
+		OutSpots.Plants.Add(Spot);
 	}
-	if (Lights.Contains(Number))
+	if (Lights.Contains(Spot.Number))
 	{
-		OutMeshes.Lights.Add({Number, Block});
+		OutSpots.Lights.Add(Spot);
 	}
-	if (AmbientEffects.Contains(Number))
+	if (AmbientEffects.Contains(Spot.Number))
 	{
-		OutMeshes.EffectSpots.Add({Number, Block, bAirBelow});
+		OutSpots.EffectSpots.Add({Spot.Number, Spot.Block, bAirBelow, Spot.Facing});
 	}
+}
+
+bool FVoxelFacing::IsSide(EFacingType Facing)
+{
+	return Facing != EFacingType::Up && Facing != EFacingType::Down;
+}
+
+int32 FVoxelFacing::PlantTurns(uint16 Number, const FIntVector& Block, EFacingType Facing)
+{
+	if (IsSide(Facing))
+	{
+		return static_cast<int32>(Facing) - static_cast<int32>(EFacingType::North);
+	}
+	constexpr int32 Side = FVoxelTerrainCore::SectionBlocks;
+	const FIntVector InColumn((Block.X % Side + Side) % Side, Block.Y, (Block.Z % Side + Side) % Side);
+	return HashCombineFast(GetTypeHash(InColumn), Number) & 3;
+}
+
+bool FVoxelTerrainCore::AimHits(uint16 Number, EFacingType Facing, int32 Turns, const FVector& Origin, const FVector& Direction) const
+{
+	const float From[3] = {static_cast<float>(Origin.X), static_cast<float>(Origin.Y), static_cast<float>(Origin.Z)};
+	const float Along[3] = {static_cast<float>(Direction.X), static_cast<float>(Direction.Y), static_cast<float>(Direction.Z)};
+	return vt_terrain_aim_hits(Terrain, Number, static_cast<uint8>(Facing), static_cast<uint8>(Turns), From, Along);
+}
+
+FBox FVoxelTerrainCore::AimBox(uint16 Number, EFacingType Facing, int32 Turns) const
+{
+	const VtBox Box = vt_terrain_aim_box(Terrain, Number, static_cast<uint8>(Facing), static_cast<uint8>(Turns));
+	return FBox(FVector(Box.low[0], Box.low[1], Box.low[2]), FVector(Box.high[0], Box.high[1], Box.high[2]));
 }
 
 bool FVoxelTerrainCore::IsLiquid(uint16 Number) const
@@ -124,38 +241,39 @@ bool FVoxelTerrainCore::IsLiquid(uint16 Number) const
 	return vt_terrain_is_liquid(Terrain, Number);
 }
 
+bool FVoxelTerrainCore::IsSeeThrough(uint16 Number) const
+{
+	return vt_terrain_is_see_through(Terrain, Number);
+}
+
+TOptional<FColor> FVoxelTerrainCore::TopColor(uint16 Number) const
+{
+	const VtTopColor Top = vt_terrain_top_color(Terrain, Number);
+	if (!Top.found)
+	{
+		return {};
+	}
+	return FColor(Top.color[0], Top.color[1], Top.color[2]);
+}
+
 FVoxelSectionMesh FVoxelTerrainCore::ToUnrealMesh(const VtMesh& Raw)
 {
 	FVoxelSectionMesh Mesh;
+	ToCachedMesh(Raw).AppendTo(Mesh, FVector::ZeroVector);
+	return Mesh;
+}
+
+FVoxelCachedSectionMesh FVoxelTerrainCore::ToCachedMesh(const VtMesh& Raw)
+{
+	FVoxelCachedSectionMesh Mesh;
 	const int32 VertexCount = static_cast<int32>(Raw.vertex_count);
 	Mesh.Vertices.Reserve(VertexCount);
-	Mesh.Normals.Reserve(VertexCount);
-	Mesh.Tangents.Reserve(VertexCount);
-	Mesh.UV0.Reserve(VertexCount);
-	Mesh.UV1.Reserve(VertexCount);
 	for (int32 Index = 0; Index < VertexCount; ++Index)
 	{
-		Mesh.Vertices.Add(ToUnreal(Raw.positions + Index * 3, BlockSize));
-		const FVector Normal = ToUnreal(Raw.normals + Index * 3, 1.0);
-		const FVector Tangent = ToUnreal(Raw.tangents + Index * 3, 1.0);
-		const FVector Bitangent = ToUnreal(Raw.bitangents + Index * 3, 1.0);
-		Mesh.Normals.Add(Normal);
-		// Unreal derives the bitangent as Normal x Tangent; flip it when the face's v runs the other way.
-		Mesh.Tangents.Add(FProcMeshTangent(Tangent, FVector::DotProduct(FVector::CrossProduct(Normal, Tangent), Bitangent) < 0.0));
-		Mesh.UV0.Add(FVector2D(Raw.uvs[Index * 2], Raw.uvs[Index * 2 + 1]));
-		Mesh.UV1.Add(FVector2D(Raw.tiles[Index], 0.0));
-		if (Raw.colors)
-		{
-			const uint8* Color = Raw.colors + Index * 4;
-			Mesh.Colors.Add(FColor(Color[0], Color[1], Color[2], Color[3]));
-		}
-		if (Raw.neighbors)
-		{
-			const float* Beside = Raw.neighbors + Index * 4;
-			Mesh.UV2.Add(FVector2D(Beside[0], Beside[1]));
-			Mesh.UV3.Add(FVector2D(Beside[2], Beside[3]));
-		}
+		Mesh.Vertices.Add(ReadCachedVertex(Raw, Index));
 	}
+	Mesh.Colors = CopyColors(Raw);
+	CopyNeighborUVs(Raw, Mesh);
 	// Swapping y and z mirrors the mesh, which turns counter-clockwise triangles clockwise:
 	// the order Unreal draws as front faces. So the indices carry over as they are.
 	Mesh.Triangles.Reserve(static_cast<int32>(Raw.index_count));

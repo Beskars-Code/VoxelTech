@@ -24,6 +24,7 @@ protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 private:
+	/** Every ID asked for once the definitions arrived: its texture, or null for an ID they do not have. */
 	UPROPERTY()
 	TMap<FString, TObjectPtr<UTexture2D>> Icons;
 };

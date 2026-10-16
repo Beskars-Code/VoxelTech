@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "ModuleBindings/SpacetimeDBClient.g.h"
+#include "Terrain/VoxelSectionCells.h"
 #include "Terrain/VoxelTerrainCore.h"
 #include "VoxelTerrainSubsystem.generated.h"
 
@@ -26,7 +27,7 @@ struct FVoxelTerrainLoad
 {
 	enum class EStage : uint8
 	{
-		/** Waiting for the server's tables; Problem says why when the connection failed. */
+		/** Waiting for the server's tables; Problem says why when the connection or its tables failed. */
 		Connecting,
 		/** Meshing the sections the server sent; Progress runs from 0 to 1. */
 		Loading,
@@ -52,14 +53,32 @@ struct FVoxelRemovedBlock
 	uint16 Number = 0;
 };
 
+/** What the terrain keeps about one block besides its palette number. */
+struct FVoxelBlockState
+{
+	/** Up, unless it hangs on a wall (a wall torch). */
+	EFacingType Facing = EFacingType::Up;
+	/** Whether players edited its section; unset where no section is loaded. */
+	TOptional<bool> bEdited;
+};
+
+/** The light at a cell, from the sections loaded around it (debug readouts; Lumen lights the world). */
+struct FVoxelCellLight
+{
+	/** No opaque block is loaded above it, so the sky lights it (IsOpenSky). */
+	bool bOpenSky = false;
+	/** The strongest block light reaching it, 0 to 15: a light's level (how many blocks it reaches) minus its distance in blocks. */
+	int32 Block = 0;
+};
+
 /** A chunk column's blocks playing ambient effects changed (world blocks); empty when the column is gone. */
 DECLARE_MULTICAST_DELEGATE_TwoParams(FVoxelEffectSpotsChanged, const FIntPoint& /*Chunk*/, const TArray<FVoxelEffectSpot>& /*Spots*/);
 /** Blocks disappeared in one change from the server. A change of more than a few blocks (generating land) is not told. */
 DECLARE_MULTICAST_DELEGATE_OneParam(FVoxelBlocksRemoved, const TArray<FVoxelRemovedBlock>& /*Blocks*/);
 
 /**
- * Shows the home world's terrain: keeps a copy of every section the server sends,
- * meshes each one on a worker thread (never the game thread), and draws each chunk
+ * Shows the home world's terrain: receives the sections near the player (UVoxelSectionCells) and keeps a copy
+ * of each, meshes each one on a worker thread (never the game thread), and draws each chunk
  * column (its sections merged) with one actor, so the GPU gets few, large meshes. Finds where new players
  * stand at spawn, and tells when the ground around any spot has loaded so the player can arrive there.
  * Only reads the world: every change goes through the server (Rule 1).
@@ -76,6 +95,8 @@ public:
 	/** Fired once the immutable terrain core is available, before section meshing starts. */
 	FVoxelTerrainCoreReady OnCoreReady;
 	TSharedPtr<const FVoxelTerrainCore, ESPMode::ThreadSafe> GetCore() const { return Core; }
+	/** The sections received around the player, cell by cell; set with the core. */
+	UVoxelSectionCells* GetSectionCells() const { return SectionCells; }
 
 	/** Told whenever a drawn chunk column's blocks playing ambient effects change (the effects play them). */
 	FVoxelEffectSpotsChanged OnEffectSpotsChanged;
@@ -95,7 +116,8 @@ public:
 
 	/**
 	 * Whether the ground around a spot (feet, in blocks: x east, y up, z south) has arrived and has
-	 * collision: the chunk column under it is stored, and it and the stored columns around it are meshed.
+	 * collision: the server sent the sections of the columns around it, the chunk column under it is stored,
+	 * and it and the stored columns around it are meshed.
 	 * Land not generated yet is not ready; columns past the world's edge never exist and do not hold it up.
 	 */
 	bool IsGroundReady(const FVector& Feet) const;
@@ -112,6 +134,25 @@ public:
 	/** The palette number of a block, by world block coordinates (x east, y up, z south); 0 where nothing is loaded. */
 	uint16 BlockAt(const FIntVector& Block) const;
 
+	/** The way the block at Block (world blocks) faces: up unless it was placed facing a side (a wall torch). */
+	EFacingType FacingAt(const FIntVector& Block) const;
+
+	/** Whether a ray from Start along Direction (world blocks: x east, y up, z south) hits the block at Block where it
+	 *  has something: anywhere in a full block's cube, only on a plant's voxels (a torch's stick, not the air beside it). */
+	bool IsAimedAt(const FIntVector& Block, const FVector& Start, const FVector& Direction) const;
+
+	/** The box around what IsAimedAt can hit in the block at Block, in world blocks (x east, y up, z south). */
+	FBox AimBox(const FIntVector& Block) const;
+
+	/** The way a block faces and whether players edited its section (world blocks). */
+	FVoxelBlockState ReadBlockState(const FIntVector& Block) const;
+
+	/** The sky and block light at a cell (world blocks), from the loaded sections and the blocks giving light in them. */
+	FVoxelCellLight ReadLight(const FIntVector& Cell) const;
+
+	/** Whether no opaque block is loaded above a cell (world blocks), so the sky lights it: its light passes leaves and other see-through blocks. Cheap enough for every frame. */
+	bool IsOpenSky(const FIntVector& Cell) const;
+
 	/** The world type shown, such as "voxeltech:terra" (empty until the terrain starts). Its physics moves creatures. */
 	FString GetWorldType() const;
 
@@ -121,7 +162,8 @@ public:
 	/** How far the first load has come. */
 	FVoxelTerrainLoad GetLoad() const;
 
-	/** The highest solid and highest liquid block of a column (world block x, z), from the sections the server sent; unset when none covers it. */
+	/** The highest solid and highest liquid block of a column (world block x, z), from the sections the server sent;
+	 *  unset when none covers it or its chunk column is not loaded yet. */
 	TOptional<FVoxelColumnSurface> SampleColumn(int32 X, int32 Z) const;
 
 	/** The top of the loaded ground or water under a point (Unreal centimeters, height ignored); unset where no ground is loaded. */
@@ -153,11 +195,26 @@ private:
 	/** Loads the terrain, liquid and plant materials, and builds each plant kind's mesh. */
 	void LoadMaterials();
 	void StoreSection(const FSectionType& Row);
+	void StoreFacings(const FSectionKey& Key, const FSectionType& Row);
+	/** A plant kind's material: lit models (a torch) flicker with their light. */
+	UMaterialInterface* PlantKindMaterial(uint16 Number, UMaterialInterface* Plant, UMaterialInterface* GlowModel);
 	void RequestMesh(const FSectionKey& Key);
 	void RequestMeshWithNeighbors(const FSectionKey& Key);
 	void EnqueueMesh(const FSectionKey& Key);
 	bool WantsColumn(const FIntPoint& Column) const;
+	/** Whether a chunk column is stored and its cell has arrived: a column holding only far sections players edited
+	 *  (received everywhere) is not loaded. */
+	bool IsColumnLoaded(const FIntPoint& Column) const;
 	void RefreshDetailWork();
+	/** The columns whose sections to receive: around the player, and spawn's ground until spawn is placed. */
+	TArray<FVoxelChunkSquare> SquaresToReceive() const;
+	/** Where the player stands once arrived; before that, where it waits to arrive. */
+	TOptional<FIntPoint> PlayerChunk() const;
+	/** The server's spot for the player (where it left, or where the server moved it); spawn for a new player. */
+	TOptional<FIntPoint> ArrivalChunk() const;
+	/** Chunk columns of sections received around the player: the detail range and a margin. */
+	int32 ReceiveRadius() const;
+	void HandleCellsReceived();
 	TSet<FIntPoint> BuildWantedColumns() const;
 	void AddCameraColumns(TSet<FIntPoint>& Out) const;
 	void AddViewColumns(TSet<FIntPoint>& Out, const FVector& Center, double Radius) const;
@@ -170,16 +227,21 @@ private:
 	void DispatchMeshes();
 	bool DispatchMesh(const FSectionKey& Key);
 	static bool DispatchLimitReached(double Began, int32 Launched);
-	void FinishMesh(const FSectionKey& Key, uint32 Version, FVoxelSectionMeshes Meshes);
-	void ShowMesh(const FSectionKey& Key, uint32 Version, FVoxelSectionMeshes Meshes);
-	void ApplyMesh(const FSectionKey& Key, FVoxelSectionMeshes Meshes);
+	void FinishMesh(const FSectionKey& Key, uint32 Version, FVoxelCachedSectionMeshes Meshes);
+	void ShowMesh(const FSectionKey& Key, uint32 Version, FVoxelCachedSectionMeshes Meshes);
+	void ApplyMesh(const FSectionKey& Key, FVoxelCachedSectionMeshes Meshes);
 	void ReprioritizeMeshes();
 	bool MeshBefore(const FSectionKey& A, const FSectionKey& B) const;
 	FIntPoint WorkOrigin() const;
 	bool IsInitialMesh(const FSectionKey& Key) const;
 	bool IsSpawnNeighborhood(const FSectionKey& Key) const;
+	/** The chunk column (chunk x, z) holding spawn; SpawnColumn must be set. */
+	FIntPoint SpawnChunk() const;
 	void InitializeFirstLoad();
-	void CompleteEmptyFirstLoad();
+	/** Completes the first load once the sections around spawn have arrived and are meshed. */
+	void TryCompleteFirstLoad();
+	bool IsFirstLoadReceived() const;
+	float FirstLoadProgress() const;
 	void TrackFirstLoad(const FSectionKey& Key);
 	void RebuildInitialColumns();
 	void CancelQueuedWork();
@@ -206,6 +268,8 @@ private:
 	void TryPlacePlayer();
 	bool CanPlacePlayer() const;
 	bool HasColumn(const FIntPoint& Chunk) const;
+	/** Whether a chunk column and the 8 around it are meshed and drawn. */
+	bool AreGroundColumnsReady(const FIntPoint& Center) const;
 	bool IsBodyBlocked(const FVector& Feet, float Width, float Height) const;
 	/** Not air, a plant or a liquid: what a body cannot stand inside. */
 	bool IsSolid(uint16 Block) const;
@@ -213,6 +277,8 @@ private:
 	void ScanSection(FVoxelColumnSurface& Surface, const TArray<uint16>& Section, int32 Level, const FIntPoint& Local) const;
 	/** Records a block, met going down a column at `Height` (y + 1), as the column's top solid or top liquid if it is the first of its kind. */
 	void TakeHighest(FVoxelColumnSurface& Surface, uint16 Block, int32 Height) const;
+	/** The strongest light of a section's blocks giving light reaching a cell (world blocks), 0 when none does. */
+	int32 BlockLightFrom(const FSectionKey& Key, const FIntVector& Cell) const;
 	void UseSpawn(const FWorldSpawnType& Row);
 
 	UFUNCTION()
@@ -233,6 +299,11 @@ private:
 	TSharedPtr<FVoxelTerrainCore, ESPMode::ThreadSafe> Core;
 	uint32 WorldId = 0;
 	TMap<FSectionKey, TArray<uint16>> Sections;
+	/** The way each block of a section faces, as Sections orders its blocks; only for sections with a block that
+	 *  does not face up (a wall torch). */
+	TMap<FSectionKey, TArray<EFacingType>> SectionFacings;
+	/** The stored sections players edited (the server's `edited`). */
+	TSet<FSectionKey> EditedSections;
 	/** Bumped on every mesh request, so a slow older mesh never replaces a newer one. */
 	TMap<FSectionKey, uint32> MeshVersions;
 	TSet<FSectionKey> PendingMeshes;
@@ -260,7 +331,7 @@ private:
 	TOptional<FVector> SpawnLocation;
 
 	/** The latest mesh of every section that has any. */
-	TMap<FSectionKey, FVoxelSectionMeshes> SectionMeshes;
+	TMap<FSectionKey, FVoxelCachedSectionMeshes> SectionMeshes;
 	/** Chunk columns to redraw: after the first load, or at the end of this frame. */
 	TSet<FIntPoint> DirtyChunks;
 	bool bRebuildQueued = false;
@@ -269,6 +340,10 @@ private:
 	double DetailRadius = 0.0;
 	TSet<FIntPoint> DetailHeldColumns;
 	bool IsDetailVisible(const FIntPoint& Chunk) const;
+
+	/** The sections received around the player; null until the terrain starts. */
+	UPROPERTY()
+	TObjectPtr<UVoxelSectionCells> SectionCells;
 
 	UPROPERTY()
 	TMap<FIntPoint, TObjectPtr<AVoxelChunkActor>> ChunkActors;
@@ -302,6 +377,10 @@ private:
 	/** Every plant kind's mesh by palette number, drawn as instances by the chunk actors. */
 	UPROPERTY()
 	TMap<uint16, TObjectPtr<UStaticMesh>> PlantMeshes;
+
+	/** The meshes of plant kinds that look different on a wall (a wall torch), by palette number. */
+	UPROPERTY()
+	TMap<uint16, TObjectPtr<UStaticMesh>> WallMeshes;
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> Atlas;

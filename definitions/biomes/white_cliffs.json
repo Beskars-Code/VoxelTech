@@ -1,0 +1,67 @@
+{
+  "id": "voxeltech:white_cliffs",
+  "name": "White Cliffs",
+  "place": "land",
+  "temperature": 0.5,
+  "humidity": 0.6,
+  "landform": "voxeltech:white_cliffs",
+  "surface": "voxeltech:grass_block",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    1,
+    3
+  ],
+  "strata": {
+    "bands": [
+      "voxeltech:calcite",
+      "voxeltech:calcite",
+      "voxeltech:terracotta/white"
+    ],
+    "band_height": 3,
+    "depth": 80
+  },
+  "features": [
+    {
+      "spacing": 17,
+      "chance": 0.15,
+      "kinds": [
+        "voxeltech:oak_bush"
+      ]
+    },
+    {
+      "spacing": 31,
+      "chance": 0.1,
+      "kinds": [
+        "voxeltech:calcite_boulder"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:flower/cornflower"
+      ],
+      "chance": 0.03,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:flower/poppy"
+      ],
+      "chance": 0.02,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/short"
+      ],
+      "chance": 0.3,
+      "clumps": 0.5
+    }
+  ],
+  "map_color": "#ecebe0",
+  "weather": {
+    "wind": 1.7,
+    "precipitation": 1.0
+  }
+}
