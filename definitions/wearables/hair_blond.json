@@ -1,0 +1,27 @@
+{
+  "id": "voxeltech:hair_blond",
+  "name": "Messy blond hair",
+  "entity": "voxeltech:player",
+  "slot": "hair",
+  "colors": {
+    "hair": "#dab65c",
+    "light": "#e6c672",
+    "dark": "#c49f4a",
+    "tuft": "#dab65c"
+  },
+  "parts": {
+    "head": [
+      { "box": { "from": [0, 14, 0], "to": [15, 16, 15], "color": "hair" } },
+      { "box": { "from": [1, 17, 1], "to": [14, 17, 14], "color": "tuft" } },
+      { "box": { "from": [0, 4, 0], "to": [1, 15, 15], "color": "hair" } },
+      { "box": { "from": [0, 10, 0], "to": [10, 15, 1], "color": "hair" } },
+      { "box": { "from": [0, 10, 14], "to": [10, 15, 15], "color": "hair" } },
+      { "box": { "from": [11, 11, 0], "to": [15, 15, 1], "color": "hair" } },
+      { "box": { "from": [11, 11, 14], "to": [15, 15, 15], "color": "hair" } },
+      { "box": { "from": [14, 12, 1], "to": [15, 15, 14], "color": "hair" } },
+      { "box": { "from": [14, 10, 1], "to": [15, 11, 5], "color": "hair" } },
+      { "spots": { "colors": ["empty"], "amount": 0.55, "scale": 3, "seed": 22, "only": ["tuft"] } },
+      { "noise": { "colors": ["dark", "hair", "hair", "light"], "scale": 2, "seed": 21, "only": ["hair", "tuft"] } }
+    ]
+  }
+}

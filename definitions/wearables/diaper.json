@@ -1,0 +1,32 @@
+{
+  "id": "voxeltech:diaper",
+  "name": "Cloth diaper",
+  "entity": "voxeltech:player",
+  "slot": "underwear",
+  "colors": {
+    "cloth": "#f1efe8",
+    "fold": "#d9d5c9",
+    "tab": "#8fbfe0"
+  },
+  "parts": {
+    "body": [
+      { "box": { "from": [1, 1, 1], "to": [8, 3, 14], "color": "cloth" } },
+      { "box": { "from": [9, 1, 2], "to": [9, 3, 13], "color": "cloth" } },
+      { "box": { "from": [0, 1, 2], "to": [0, 3, 13], "color": "cloth" } },
+      { "box": { "from": [1, 3, 1], "to": [8, 3, 14], "color": "fold" } },
+      { "box": { "from": [9, 2, 2], "to": [9, 3, 3], "color": "tab" } },
+      { "box": { "from": [9, 2, 12], "to": [9, 3, 13], "color": "tab" } },
+      { "noise": { "colors": ["cloth", "cloth", "fold"], "scale": 2, "seed": 50, "only": ["cloth"] } }
+    ],
+    "right_leg": [
+      { "box": { "from": [1, 15, 1], "to": [8, 20, 7], "color": "cloth" } },
+      { "box": { "from": [1, 15, 1], "to": [8, 15, 7], "color": "fold" } },
+      { "noise": { "colors": ["cloth", "cloth", "fold"], "scale": 2, "seed": 51, "only": ["cloth"] } }
+    ],
+    "left_leg": [
+      { "box": { "from": [1, 15, 1], "to": [8, 20, 7], "color": "cloth" } },
+      { "box": { "from": [1, 15, 1], "to": [8, 15, 7], "color": "fold" } },
+      { "noise": { "colors": ["cloth", "cloth", "fold"], "scale": 2, "seed": 52, "only": ["cloth"] } }
+    ]
+  }
+}

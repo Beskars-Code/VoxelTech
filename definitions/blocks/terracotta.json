@@ -1,0 +1,85 @@
+{
+  "id": "voxeltech:terracotta",
+  "name": "Terracotta",
+  "model": {
+    "colors": {
+      "clay": "#985e44"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "clay" } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 1, "scale": 6, "seed": 370} }
+    ]
+  },
+  "variants": {
+    "red": {
+      "name": "Red Terracotta",
+      "colors": {
+        "red_dark": "#8e3b2c",
+        "red": "#9e4535",
+        "red_light": "#ac5040"
+      },
+      "steps": [
+        { "noise": { "colors": ["red_dark", "red", "red", "red_light"], "scale": 4, "seed": 371, "only": ["clay"] } }
+      ]
+    },
+    "orange": {
+      "name": "Orange Terracotta",
+      "colors": {
+        "orange_dark": "#985026",
+        "orange": "#a65a2c",
+        "orange_light": "#b46634"
+      },
+      "steps": [
+        { "noise": { "colors": ["orange_dark", "orange", "orange", "orange_light"], "scale": 4, "seed": 372, "only": ["clay"] } }
+      ]
+    },
+    "yellow": {
+      "name": "Yellow Terracotta",
+      "colors": {
+        "yellow_dark": "#ad7c28",
+        "yellow": "#bb8830",
+        "yellow_light": "#c8953b"
+      },
+      "steps": [
+        { "noise": { "colors": ["yellow_dark", "yellow", "yellow", "yellow_light"], "scale": 4, "seed": 373, "only": ["clay"] } }
+      ]
+    },
+    "white": {
+      "name": "White Terracotta",
+      "colors": {
+        "white_dark": "#c8ab9a",
+        "white": "#d3b8a8",
+        "white_light": "#ddc4b5"
+      },
+      "steps": [
+        { "noise": { "colors": ["white_dark", "white", "white", "white_light"], "scale": 4, "seed": 374, "only": ["clay"] } }
+      ]
+    },
+    "brown": {
+      "name": "Brown Terracotta",
+      "colors": {
+        "brown_dark": "#45301f",
+        "brown": "#523826",
+        "brown_light": "#5e412d"
+      },
+      "steps": [
+        { "noise": { "colors": ["brown_dark", "brown", "brown", "brown_light"], "scale": 4, "seed": 375, "only": ["clay"] } }
+      ]
+    },
+    "light_grey": {
+      "name": "Light Grey Terracotta",
+      "colors": {
+        "light_grey_dark": "#7c635b",
+        "light_grey": "#8a7068",
+        "light_grey_light": "#967c74"
+      },
+      "steps": [
+        { "noise": { "colors": ["light_grey_dark", "light_grey", "light_grey", "light_grey_light"], "scale": 4, "seed": 376, "only": ["clay"] } }
+      ]
+    }
+  }
+}

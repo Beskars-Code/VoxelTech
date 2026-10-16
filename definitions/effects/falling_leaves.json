@@ -1,0 +1,59 @@
+{
+  "id": "voxeltech:falling_leaves",
+  "name": "Falling Leaves",
+  "emitters": [
+    {
+      "per_second": 0.04,
+      "from": [4, 0, 4],
+      "to": [26, 2, 26],
+      "lifetime": [12, 18],
+      "velocity": { "min": [-0.1, -0.2, -0.1], "max": [0.1, -0.1, 0.1] },
+      "gravity": 0.8,
+      "drag": 2.2,
+      "wind": 0.35,
+      "flutter": 0.45,
+      "spin": 120,
+      "size": [1, 1],
+      "colors": "block",
+      "fade": 2.5,
+      "lands": true,
+      "needs_air_below": true,
+      "shapes": [
+        {
+          "size": [5, 1, 7],
+          "colors": { "leaf": "#ffffff", "leaf_shade": "#e0e0e0", "vein": "#bcbcbc", "stem": "#8c7a5c" },
+          "steps": [
+            { "box": { "from": [1, 0, 1], "to": [3, 0, 5], "color": "leaf" } },
+            { "box": { "from": [0, 0, 2], "to": [4, 0, 4], "color": "leaf" } },
+            { "box": { "from": [2, 0, 6], "to": [2, 0, 6], "color": "leaf" } },
+            { "noise": { "colors": ["leaf", "leaf_shade"], "scale": 1.5, "seed": 51, "only": ["leaf"] } },
+            { "box": { "from": [2, 0, 1], "to": [2, 0, 5], "color": "vein" } },
+            { "box": { "from": [2, 0, 0], "to": [2, 0, 0], "color": "stem" } }
+          ]
+        },
+        {
+          "size": [4, 1, 5],
+          "colors": { "leaf": "#ffffff", "leaf_shade": "#e0e0e0", "vein": "#bcbcbc", "stem": "#8c7a5c" },
+          "steps": [
+            { "box": { "from": [1, 0, 1], "to": [2, 0, 4], "color": "leaf" } },
+            { "box": { "from": [0, 0, 2], "to": [3, 0, 3], "color": "leaf" } },
+            { "noise": { "colors": ["leaf", "leaf_shade"], "scale": 1.5, "seed": 52, "only": ["leaf"] } },
+            { "box": { "from": [1, 0, 2], "to": [1, 0, 3], "color": "vein" } },
+            { "box": { "from": [1, 0, 0], "to": [1, 0, 0], "color": "stem" } }
+          ]
+        },
+        {
+          "size": [3, 1, 6],
+          "colors": { "leaf": "#ffffff", "leaf_shade": "#e0e0e0", "vein": "#bcbcbc", "stem": "#8c7a5c" },
+          "steps": [
+            { "box": { "from": [1, 0, 1], "to": [1, 0, 5], "color": "leaf" } },
+            { "box": { "from": [0, 0, 2], "to": [2, 0, 4], "color": "leaf" } },
+            { "noise": { "colors": ["leaf", "leaf_shade"], "scale": 1.5, "seed": 53, "only": ["leaf"] } },
+            { "box": { "from": [1, 0, 1], "to": [1, 0, 4], "color": "vein" } },
+            { "box": { "from": [1, 0, 0], "to": [1, 0, 0], "color": "stem" } }
+          ]
+        }
+      ]
+    }
+  ]
+}

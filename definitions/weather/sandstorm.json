@@ -1,0 +1,26 @@
+{
+  "id": "voxeltech:sandstorm",
+  "name": "Sandstorm",
+  "icon": "voxeltech:sand_wind",
+  "when": {
+    "storm": [-9, -0.05],
+    "wind": [38, 500],
+    "temperature": [0.6, 1],
+    "humidity": [0, 0.3],
+    "biomes": [
+      "voxeltech:desert",
+      "voxeltech:badlands",
+      "voxeltech:savanna"
+    ]
+  },
+  "clouds": 0.5,
+  "darkness": 0.45,
+  "fog": 0.85,
+  "fog_color": "#c39a63",
+  "wind": 1.5,
+  "gusts": 0.7,
+  "precipitation": {
+    "kind": "voxeltech:dust",
+    "amount": 1
+  }
+}

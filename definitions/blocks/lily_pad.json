@@ -1,0 +1,29 @@
+{
+  "id": "voxeltech:lily_pad",
+  "name": "Lily Pad",
+  "opaque": false,
+  "plant": true,
+  "model": {
+    "colors": {
+      "pad_dark": "#2f6e2a",
+      "pad": "#3d8434",
+      "pad_light": "#4f9a40",
+      "pad_vein": "#5fae4c"
+    },
+    "steps": [
+      {"box": {"from": [5, 0, 11], "to": [25, 0, 19], "color": "pad"}},
+      {"box": {"from": [11, 0, 5], "to": [19, 0, 25], "color": "pad"}},
+      {"box": {"from": [6, 0, 8], "to": [24, 0, 22], "color": "pad"}},
+      {"box": {"from": [8, 0, 6], "to": [22, 0, 24], "color": "pad"}},
+      {"box": {"from": [7, 0, 7], "to": [23, 0, 23], "color": "pad"}},
+      {"box": {"from": [16, 0, 15], "to": [25, 0, 15], "color": "empty"}},
+      {"box": {"from": [19, 0, 14], "to": [25, 0, 16], "color": "empty"}},
+      {"box": {"from": [22, 0, 13], "to": [25, 0, 17], "color": "empty"}},
+      {"noise": {"colors": ["pad_dark", "pad", "pad_light"], "scale": 2.5, "seed": 1101, "only": ["pad"]}},
+      {"box": {"from": [15, 0, 15], "to": [15, 0, 15], "color": "pad_vein"}},
+      {"box": {"from": [9, 0, 15], "to": [14, 0, 15], "color": "pad_vein"}},
+      {"box": {"from": [15, 0, 9], "to": [15, 0, 14], "color": "pad_vein"}},
+      {"box": {"from": [15, 0, 16], "to": [15, 0, 21], "color": "pad_vein"}}
+    ]
+  }
+}

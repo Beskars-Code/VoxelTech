@@ -1,0 +1,16 @@
+{
+  "id": "voxeltech:mist",
+  "name": "Mist",
+  "icon": "voxeltech:fog",
+  "when": {
+    "storm": [-0.85, -0.1],
+    "wind": [0, 13],
+    "humidity": [0.55, 1]
+  },
+  "clouds": 0.6,
+  "darkness": 0.15,
+  "fog": 0.75,
+  "fog_color": "#c7ced6",
+  "wind": 0.6,
+  "gusts": 0.1
+}

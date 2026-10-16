@@ -1,0 +1,84 @@
+{
+  "id": "voxeltech:mushroom",
+  "name": "Mushroom",
+  "opaque": false,
+  "plant": true,
+  "model": {
+    "colors": {},
+    "steps": []
+  },
+  "variants": {
+    "red": {
+      "name": "Red Mushroom",
+      "colors": {
+        "red_stem_shade": "#d8cfbf",
+        "red_stem": "#ece6da",
+        "red_gill": "#cdb9a4",
+        "red_cap_dark": "#a3161a",
+        "red_cap": "#c8231f",
+        "red_cap_light": "#de3a2c",
+        "red_dot": "#f4efe6"
+      },
+      "steps": [
+        {"box": {"from": [13, 0, 14], "to": [17, 9, 16], "color": "red_stem"}},
+        {"box": {"from": [14, 0, 13], "to": [16, 9, 17], "color": "red_stem"}},
+        {"box": {"from": [8, 10, 10], "to": [22, 13, 20], "color": "red_cap"}},
+        {"box": {"from": [10, 10, 8], "to": [20, 13, 22], "color": "red_cap"}},
+        {"box": {"from": [9, 10, 9], "to": [21, 13, 21], "color": "red_cap"}},
+        {"box": {"from": [10, 14, 10], "to": [20, 15, 20], "color": "red_cap"}},
+        {"box": {"from": [11, 14, 9], "to": [19, 15, 21], "color": "red_cap"}},
+        {"box": {"from": [9, 14, 11], "to": [21, 15, 19], "color": "red_cap"}},
+        {"box": {"from": [12, 16, 12], "to": [18, 16, 18], "color": "red_cap"}},
+        {"box": {"from": [10, 10, 10], "to": [20, 10, 20], "color": "red_gill"}},
+        {"noise": {"colors": ["red_cap_dark", "red_cap", "red_cap_light"], "scale": 2.5, "seed": 501, "only": ["red_cap"]}},
+        {"spots": {"colors": ["red_dot"], "amount": 0.22, "scale": 1.5, "seed": 502, "only": ["red_cap_dark", "red_cap", "red_cap_light"]}},
+        {"noise": {"colors": ["red_stem_shade", "red_stem"], "scale": 2, "seed": 503, "only": ["red_stem"]}}
+      ]
+    },
+    "brown": {
+      "name": "Brown Mushroom",
+      "colors": {
+        "brown_stem": "#d9cbb0",
+        "brown_gill": "#a68866",
+        "brown_cap_dark": "#7a5536",
+        "brown_cap": "#946a45",
+        "brown_cap_light": "#ab8058"
+      },
+      "steps": [
+        {"box": {"from": [14, 0, 14], "to": [16, 6, 16], "color": "brown_stem"}},
+        {"box": {"from": [7, 7, 10], "to": [23, 8, 20], "color": "brown_cap"}},
+        {"box": {"from": [10, 7, 7], "to": [20, 8, 23], "color": "brown_cap"}},
+        {"box": {"from": [8, 7, 8], "to": [22, 8, 22], "color": "brown_cap"}},
+        {"box": {"from": [9, 9, 10], "to": [21, 9, 20], "color": "brown_cap"}},
+        {"box": {"from": [10, 9, 9], "to": [20, 9, 21], "color": "brown_cap"}},
+        {"box": {"from": [12, 10, 12], "to": [18, 10, 18], "color": "brown_cap"}},
+        {"box": {"from": [9, 7, 9], "to": [21, 7, 21], "color": "brown_gill"}},
+        {"noise": {"colors": ["brown_cap_dark", "brown_cap", "brown_cap_light"], "scale": 2.5, "seed": 511, "only": ["brown_cap"]}}
+      ]
+    },
+    "glowcap": {
+      "name": "Glowcap",
+      "colors": {
+        "glow_stem": "#c9e4e2",
+        "glow_gill": "#4cf0f0",
+        "glow_cap_dark": "#8fcfd6",
+        "glow_cap": "#a8e0e6",
+        "glow_cap_light": "#c2ecf0",
+        "glow_bright": "#62f5f5"
+      },
+      "steps": [
+        {"box": {"from": [15, 0, 15], "to": [15, 13, 15], "color": "glow_stem"}},
+        {"box": {"from": [14, 0, 15], "to": [16, 2, 15], "color": "glow_stem"}},
+        {"box": {"from": [15, 0, 14], "to": [15, 2, 16], "color": "glow_stem"}},
+        {"box": {"from": [10, 14, 11], "to": [20, 15, 19], "color": "glow_cap"}},
+        {"box": {"from": [11, 14, 10], "to": [19, 15, 20], "color": "glow_cap"}},
+        {"box": {"from": [12, 16, 12], "to": [18, 17, 18], "color": "glow_cap"}},
+        {"box": {"from": [14, 18, 14], "to": [16, 19, 16], "color": "glow_cap"}},
+        {"box": {"from": [15, 20, 15], "to": [15, 20, 15], "color": "glow_cap"}},
+        {"box": {"from": [11, 14, 11], "to": [19, 14, 19], "color": "glow_gill"}},
+        {"noise": {"colors": ["glow_cap_dark", "glow_cap", "glow_cap_light"], "scale": 2, "seed": 521, "only": ["glow_cap"]}},
+        {"spots": {"colors": ["glow_bright"], "amount": 0.1, "scale": 1, "seed": 522, "only": ["glow_cap_dark", "glow_cap", "glow_cap_light"]}}
+      ]
+    }
+  }
+}

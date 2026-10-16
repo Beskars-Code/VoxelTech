@@ -1,0 +1,105 @@
+{
+  "id": "voxeltech:planks",
+  "name": "Planks",
+  "model": {
+    "colors": {
+      "plank": "#b3925f",
+      "seam": "#6e5534"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "plank" } },
+      { "box": { "from": [0, 3, 0], "to": [30, 3, 30], "color": "seam" } },
+      { "box": { "from": [0, 11, 0], "to": [30, 11, 30], "color": "seam" } },
+      { "box": { "from": [0, 19, 0], "to": [30, 19, 30], "color": "seam" } },
+      { "box": { "from": [0, 27, 0], "to": [30, 27, 30], "color": "seam" } },
+      { "box": { "from": [0, 30, 3], "to": [30, 30, 3], "color": "seam" } },
+      { "box": { "from": [0, 30, 11], "to": [30, 30, 11], "color": "seam" } },
+      { "box": { "from": [0, 30, 19], "to": [30, 30, 19], "color": "seam" } },
+      { "box": { "from": [0, 30, 27], "to": [30, 30, 27], "color": "seam" } },
+      { "box": { "from": [0, 0, 3], "to": [30, 0, 3], "color": "seam" } },
+      { "box": { "from": [0, 0, 11], "to": [30, 0, 11], "color": "seam" } },
+      { "box": { "from": [0, 0, 19], "to": [30, 0, 19], "color": "seam" } },
+      { "box": { "from": [0, 0, 27], "to": [30, 0, 27], "color": "seam" } }
+    ]
+  },
+  "variants": {
+    "oak": {
+      "name": "Oak Planks",
+      "colors": {
+        "oak_plank_dark": "#9a7a4e",
+        "oak_plank_mid": "#b3925f",
+        "oak_plank_light": "#c4a470",
+        "oak_seam": "#6e5534"
+      },
+      "steps": [
+        { "noise": { "colors": ["oak_plank_dark", "oak_plank_mid", "oak_plank_mid", "oak_plank_light"], "scale": 2, "seed": 1101, "only": ["plank"] } },
+        { "noise": { "colors": ["oak_seam"], "scale": 1, "seed": 1102, "only": ["seam"] } }
+      ]
+    },
+    "birch": {
+      "name": "Birch Planks",
+      "colors": {
+        "birch_plank_dark": "#c4ae7c",
+        "birch_plank_mid": "#d4bf8c",
+        "birch_plank_light": "#e0cfa1",
+        "birch_seam": "#9c875a"
+      },
+      "steps": [
+        { "noise": { "colors": ["birch_plank_dark", "birch_plank_mid", "birch_plank_mid", "birch_plank_light"], "scale": 2, "seed": 1111, "only": ["plank"] } },
+        { "noise": { "colors": ["birch_seam"], "scale": 1, "seed": 1112, "only": ["seam"] } }
+      ]
+    },
+    "spruce": {
+      "name": "Spruce Planks",
+      "colors": {
+        "spruce_plank_dark": "#8d6a40",
+        "spruce_plank_mid": "#a0794a",
+        "spruce_plank_light": "#b38a58",
+        "spruce_seam": "#5e4228"
+      },
+      "steps": [
+        { "noise": { "colors": ["spruce_plank_dark", "spruce_plank_mid", "spruce_plank_mid", "spruce_plank_light"], "scale": 2, "seed": 1121, "only": ["plank"] } },
+        { "noise": { "colors": ["spruce_seam"], "scale": 1, "seed": 1122, "only": ["seam"] } }
+      ]
+    },
+    "acacia": {
+      "name": "Acacia Planks",
+      "colors": {
+        "acacia_plank_dark": "#b0552a",
+        "acacia_plank_mid": "#c76834",
+        "acacia_plank_light": "#d97d44",
+        "acacia_seam": "#7e3a1b"
+      },
+      "steps": [
+        { "noise": { "colors": ["acacia_plank_dark", "acacia_plank_mid", "acacia_plank_mid", "acacia_plank_light"], "scale": 2, "seed": 1131, "only": ["plank"] } },
+        { "noise": { "colors": ["acacia_seam"], "scale": 1, "seed": 1132, "only": ["seam"] } }
+      ]
+    },
+    "jungle": {
+      "name": "Jungle Planks",
+      "colors": {
+        "jungle_plank_dark": "#a0714e",
+        "jungle_plank_mid": "#b2805a",
+        "jungle_plank_light": "#c49468",
+        "jungle_seam": "#74513a"
+      },
+      "steps": [
+        { "noise": { "colors": ["jungle_plank_dark", "jungle_plank_mid", "jungle_plank_mid", "jungle_plank_light"], "scale": 2, "seed": 1141, "only": ["plank"] } },
+        { "noise": { "colors": ["jungle_seam"], "scale": 1, "seed": 1142, "only": ["seam"] } }
+      ]
+    },
+    "dark_oak": {
+      "name": "Dark Oak Planks",
+      "colors": {
+        "dark_oak_plank_dark": "#4a3220",
+        "dark_oak_plank_mid": "#5c4029",
+        "dark_oak_plank_light": "#6c4e33",
+        "dark_oak_seam": "#2c1d12"
+      },
+      "steps": [
+        { "noise": { "colors": ["dark_oak_plank_dark", "dark_oak_plank_mid", "dark_oak_plank_mid", "dark_oak_plank_light"], "scale": 2, "seed": 1151, "only": ["plank"] } },
+        { "noise": { "colors": ["dark_oak_seam"], "scale": 1, "seed": 1152, "only": ["seam"] } }
+      ]
+    }
+  }
+}

@@ -1,0 +1,219 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "ModuleBindings/Types/BlockPaletteType.g.h"
+#include "ModuleBindings/Types/DefinitionFileType.g.h"
+
+struct VtGameplay;
+class UTexture2D;
+
+/** A value the server keeps for each creature of a type, such as health, shown as a bar; the server's my_stat rows hold the current value. */
+struct FVoxelStatInfo
+{
+	/** Such as "health": my_stat rows name it. */
+	FString Id;
+	FString Name;
+	float Max = 0.f;
+	/** Its bar's color. */
+	FLinearColor Color = FLinearColor::White;
+	/** The icon ID beside its bar (see Icon). */
+	FString Icon;
+};
+
+/** An icon from definitions/icons: Width by Height RGBA8 pixels, rows top to bottom. */
+struct FVoxelIconPixels
+{
+	int32 Width = 0;
+	int32 Height = 0;
+	TArray<uint8> Rgba;
+};
+
+/** A creature's hitbox and model layout. */
+struct FVoxelEntityInfo
+{
+	/** Hitbox, in blocks. */
+	float Width = 0.f;
+	float Height = 0.f;
+	float EyeHeight = 0.f;
+	int32 PartCount = 0;
+	int32 EquipmentSlotCount = 0;
+};
+
+enum class EVoxelPartAnimation : uint8
+{
+	Still,
+	/** Tilts up and down with where the creature looks. */
+	Look,
+	/** Swings forward and back while walking. */
+	Swing,
+};
+
+struct FVoxelPartInfo
+{
+	FName Name;
+	/** The joint, in centimeters from the point between the feet (X forward, Y right, Z up). */
+	FVector Pivot = FVector::ZeroVector;
+	EVoxelPartAnimation Animation = EVoxelPartAnimation::Still;
+	/** Degrees from hanging straight, and where in the stride it starts (0 to 1). */
+	float SwingAngle = 0.f;
+	float SwingPhase = 0.f;
+};
+
+/** One part's real voxel geometry, in centimeters from its joint, with its colors in the vertex colors (sRGB). */
+struct FVoxelPartMesh
+{
+	TArray<FVector> Vertices;
+	TArray<int32> Triangles;
+	TArray<FVector> Normals;
+	TArray<FColor> Colors;
+};
+
+struct FVoxelItemInfo
+{
+	FString Name;
+	/** How many fit in one slot. */
+	int32 Stack = 1;
+	/** The creature and equipment slot it is worn in, or INDEX_NONE for both. */
+	int32 WornEntity = INDEX_NONE;
+	int32 WornSlot = INDEX_NONE;
+	/** Whether it places a block. */
+	bool bBlock = false;
+};
+
+/** What aiming and breaking need to know about a block. */
+struct FVoxelBlockInfo
+{
+	/** Something you can aim at: not air, not a liquid. */
+	bool bTargetable = false;
+	/** Seconds to break by hand in survival; below 0 when it never breaks. */
+	float Hardness = 0.f;
+};
+
+/** What a creature wants to do for one movement step. */
+struct FVoxelMoveInput
+{
+	/** Along the server's x (east) and z (south); longer than 1 counts as 1. */
+	FVector2D Direction = FVector2D::ZeroVector;
+	bool bJump = false;
+	/** Fly instead of walk (creatures with a fly speed). */
+	bool bFly = false;
+	/** While flying: 1 up, -1 down, 0 hover. */
+	float Rise = 0.f;
+};
+
+/** Where a creature is and how it moves, in the server's units: blocks, x east, y up, z south. */
+struct FVoxelMotion
+{
+	FVector Position = FVector::ZeroVector;
+	FVector Velocity = FVector::ZeroVector;
+	bool bOnGround = false;
+
+	/** A position in blocks as an Unreal location in centimeters, and back. */
+	static FVector ToUnreal(const FVector& Blocks);
+	static FVector FromUnreal(const FVector& Location);
+};
+
+/** Some number of one item, such as a recipe's ingredient. */
+struct FVoxelItemCount
+{
+	FString Item;
+	int32 Count = 0;
+};
+
+/**
+ * A recipe from definitions/recipes: what one craft uses and makes, where, how long it takes, and how its items lie in
+ * the 3x3 crafting grid (one item per cell per craft).
+ */
+struct FVoxelRecipe
+{
+	FString Id;
+	/** Where it is made, such as "hand". */
+	FString Station;
+	float Seconds = 0.f;
+	FVoxelItemCount Result;
+	/** What one craft uses, for both shapes: each item once, with how many grid cells hold it. */
+	TArray<FVoxelItemCount> Ingredients;
+	/** Shaped: laid out as drawn (Width by Height Cells), anywhere in the grid where it fits, never mirrored. Shapeless: Ingredients in any cells. */
+	bool bShaped = false;
+	/** Shaped only: the drawing's columns and rows, 1 to 3. */
+	int32 Width = 0;
+	int32 Height = 0;
+	/** Shaped only: the drawing's cells row by row from the top left, Width * Height of them; an empty string for an empty cell. */
+	TArray<FString> Cells;
+};
+
+/** Which recipe the crafting grid makes, and how many crafts it allows. */
+struct FVoxelGridMatch
+{
+	/** The recipe's index in Recipes() (ID order), or INDEX_NONE when the grid makes nothing. */
+	int32 Recipe = INDEX_NONE;
+	/** The smallest count among occupied cells, up to 64; 0 when the grid makes nothing. */
+	int32 Crafts = 0;
+};
+
+/**
+ * The Rust gameplay library (crates/bridge/src/gameplay.rs): creatures, items and
+ * movement from the server's definitions, with the code the server runs.
+ * Creatures are numbered from 0. Game thread only.
+ */
+class VOXELTECH_API FVoxelGameplayCore
+{
+public:
+	/** Returns null and sets OutError when a definition is broken. */
+	static TSharedPtr<FVoxelGameplayCore> Create(
+		const TArray<FDefinitionFileType>& Files, const TArray<FBlockPaletteType>& Palette, FString& OutError);
+
+	~FVoxelGameplayCore();
+	FVoxelGameplayCore(const FVoxelGameplayCore&) = delete;
+	FVoxelGameplayCore& operator=(const FVoxelGameplayCore&) = delete;
+
+	/** The creature players are. */
+	uint32 PlayerEntity() const;
+	FVoxelEntityInfo EntityInfo(uint32 Entity) const;
+	FVoxelPartInfo Part(uint32 Entity, int32 PartIndex) const;
+	/** The name of equipment slot N, such as "shirt". It is slot N of the server's equipment container. */
+	FString EquipmentSlot(uint32 Entity, int32 Slot) const;
+
+	/** A creature's stats in file order, such as the player's health, energy and hydration: Stats(PlayerEntity()). */
+	TArray<FVoxelStatInfo> Stats(uint32 Entity) const;
+	/** An icon's pixels by ID (such as "voxeltech:heart"), or unset when there is no such icon. */
+	TOptional<FVoxelIconPixels> Icon(const FString& Id) const;
+	/** The icon ID a weather type shows (such as "voxeltech:sun" for "voxeltech:clear"), or empty when it has none. */
+	FString WeatherIcon(const FString& WeatherType) const;
+
+	/** Every part in the default appearance wearing these item IDs (ones it cannot wear are skipped), in part order. */
+	TArray<FVoxelPartMesh> MeshEntity(uint32 Entity, const TArray<FString>& WornItems) const;
+
+	TOptional<FVoxelItemInfo> Item(const FString& Id) const;
+	/** Every item ID (files and placeable blocks), in ID order. */
+	TArray<FString> ItemIds() const;
+	FVoxelBlockInfo Block(uint16 Number) const;
+	/** Every recipe, in ID order. The server crafts them; the game shows them and asks. */
+	TArray<FVoxelRecipe> Recipes() const;
+	/** The recipe the crafting grid makes, as the server matches it. NineCells: row by row from the top left, an empty Item for an empty cell. */
+	FVoxelGridMatch MatchGrid(const TArray<FVoxelItemCount>& NineCells) const;
+	/** The item's icon as a texture, or null when it has nothing to draw yet. */
+	UTexture2D* CreateItemIcon(const FString& Id, int32 Size) const;
+	/** One part of a creature (such as the player's head) seen from the front, wearing the given items, as a texture; null when it has no such part. */
+	UTexture2D* CreatePartIcon(uint32 Entity, const FString& Part, const TArray<FString>& WornItems, int32 Size) const;
+	/** The whole creature wearing the given items, turned Yaw degrees from facing the viewer, as a texture. */
+	UTexture2D* CreateEntityPicture(uint32 Entity, const TArray<FString>& WornItems, float Yaw, int32 Size) const;
+	/** Draws the same picture again into a texture CreateEntityPicture made, such as while the player turns it. */
+	void PaintEntityPicture(UTexture2D& Into, uint32 Entity, const TArray<FString>& WornItems, float Yaw) const;
+
+	/** Moves a creature by one 1/60 s step, in a world of this type. BlockAt gives the palette number of a block (x, y up, z). */
+	FVoxelMotion Step(uint32 Entity, const FString& WorldType, const FVoxelMotion& Motion, const FVoxelMoveInput& Input,
+		TFunctionRef<uint16(const FIntVector&)> BlockAt) const;
+
+	/** Seconds per movement step. */
+	static constexpr double StepSeconds = 1.0 / 60.0;
+	/** Cells in the crafting grid, 3 by 3 (GridWidth per row); slot N of the server's crafting grid container is cell N. */
+	static constexpr int32 GridCells = 9;
+	static constexpr int32 GridWidth = 3;
+
+private:
+	explicit FVoxelGameplayCore(VtGameplay* InGameplay) : Gameplay(InGameplay) {}
+	void DrawEntityPicture(uint32 Entity, const TArray<FString>& WornItems, float Yaw, int32 Size, TArray<uint8>& OutPixels) const;
+
+	VtGameplay* Gameplay;
+};

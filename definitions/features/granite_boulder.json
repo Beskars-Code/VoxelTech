@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:granite_boulder",
+  "name": "Granite Boulder",
+  "weight": 3,
+  "shape": {
+    "boulder": {
+      "blocks": [
+        "voxeltech:granite"
+      ],
+      "radius": [2, 5]
+    }
+  }
+}

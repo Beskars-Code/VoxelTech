@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:sandstone",
+  "station": "hand",
+  "ingredients": [{ "item": "voxeltech:sand", "count": 4 }],
+  "result": { "item": "voxeltech:sandstone", "count": 1 },
+  "seconds": 2
+}

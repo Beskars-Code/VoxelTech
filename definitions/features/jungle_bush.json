@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:jungle_bush",
+  "name": "Jungle Bush",
+  "weight": 4,
+  "shape": {
+    "bush": {
+      "leaves": "voxeltech:leaves/jungle",
+      "radius": [1, 3]
+    }
+  }
+}

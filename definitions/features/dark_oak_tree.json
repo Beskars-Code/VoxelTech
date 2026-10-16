@@ -1,0 +1,15 @@
+{
+  "id": "voxeltech:dark_oak_tree",
+  "name": "Dark Oak Tree",
+  "weight": 4,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/dark_oak",
+      "leaves": "voxeltech:leaves/dark_oak",
+      "trunk_height": [7, 11],
+      "trunk_width": 2,
+      "crown": "blob",
+      "crown_radius": [5, 7]
+    }
+  }
+}

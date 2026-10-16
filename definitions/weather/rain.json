@@ -1,0 +1,18 @@
+{
+  "id": "voxeltech:rain",
+  "name": "Rain",
+  "icon": "voxeltech:rain_cloud",
+  "when": {
+    "storm": [0, 9]
+  },
+  "clouds": 0.95,
+  "darkness": 0.5,
+  "fog": 0.25,
+  "fog_color": "#8c98a5",
+  "wind": 1.25,
+  "gusts": 0.45,
+  "precipitation": {
+    "kind": "voxeltech:rain",
+    "amount": 0.7
+  }
+}

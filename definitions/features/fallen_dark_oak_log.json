@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:fallen_dark_oak_log",
+  "name": "Fallen Dark Oak Log",
+  "weight": 3,
+  "shape": {
+    "fallen_log": {
+      "log": "voxeltech:log/dark_oak",
+      "length": [4, 8]
+    }
+  }
+}

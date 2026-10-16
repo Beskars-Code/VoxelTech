@@ -1,0 +1,11 @@
+[package]
+name = "voxeltech-picture"
+edition.workspace = true
+version.workspace = true
+
+# Draws voxels into pixels: blocktool's previews and the game's item icons.
+[lib]
+name = "picture"
+
+[dependencies]
+voxeltech-content = { path = "../content" }

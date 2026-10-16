@@ -1,0 +1,54 @@
+{
+  "id": "voxeltech:jeans",
+  "name": "Jeans",
+  "entity": "voxeltech:player",
+  "slot": "pants",
+  "colors": {
+    "denim": "#3e5c8f",
+    "dark": "#2f4a77",
+    "light": "#5a78a8",
+    "roll": "#6a87b5",
+    "stitch": "#c99a3a",
+    "belt": "#5b3b22",
+    "buckle": "#c8b27a"
+  },
+  "parts": {
+    "body": [
+      { "box": { "from": [1, 1, 1], "to": [8, 3, 14], "color": "denim" } },
+      { "box": { "from": [9, 1, 1], "to": [9, 2, 14], "color": "denim" } },
+      { "box": { "from": [0, 1, 1], "to": [0, 2, 14], "color": "denim" } },
+      { "noise": { "colors": ["dark", "denim", "denim", "light"], "scale": 1.5, "seed": 70, "only": ["denim"] } },
+      { "box": { "from": [1, 3, 1], "to": [8, 3, 14], "color": "belt" } },
+      { "box": { "from": [9, 3, 1], "to": [9, 3, 14], "color": "belt" } },
+      { "box": { "from": [0, 3, 1], "to": [0, 3, 14], "color": "belt" } },
+      { "box": { "from": [9, 2, 6], "to": [9, 4, 9], "color": "buckle" } },
+      { "box": { "from": [9, 3, 7], "to": [9, 3, 8], "color": "belt" } }
+    ],
+    "right_leg": [
+      { "box": { "from": [1, 5, 1], "to": [8, 20, 7], "color": "denim" } },
+      { "noise": { "colors": ["dark", "denim", "denim", "light"], "scale": 1.5, "seed": 71, "only": ["denim"] } },
+      { "noise": { "colors": ["denim", "light"], "scale": 3, "seed": 72, "only": ["denim"], "from": [7, 9, 1], "to": [8, 13, 7] } },
+      { "box": { "from": [4, 7, 7], "to": [4, 20, 7], "color": "dark" } },
+      { "box": { "from": [8, 18, 6], "to": [8, 20, 7], "color": "dark" } },
+      { "box": { "from": [0, 13, 2], "to": [0, 17, 6], "color": "denim" } },
+      { "box": { "from": [0, 17, 2], "to": [0, 17, 6], "color": "stitch" } },
+      { "box": { "from": [1, 5, 1], "to": [8, 6, 7], "color": "roll" } },
+      { "box": { "from": [0, 5, 1], "to": [0, 6, 7], "color": "roll" } },
+      { "box": { "from": [9, 5, 1], "to": [9, 6, 7], "color": "roll" } },
+      { "box": { "from": [1, 5, 8], "to": [8, 6, 8], "color": "roll" } }
+    ],
+    "left_leg": [
+      { "box": { "from": [1, 5, 1], "to": [8, 20, 7], "color": "denim" } },
+      { "noise": { "colors": ["dark", "denim", "denim", "light"], "scale": 1.5, "seed": 73, "only": ["denim"] } },
+      { "noise": { "colors": ["denim", "light"], "scale": 3, "seed": 74, "only": ["denim"], "from": [7, 9, 1], "to": [8, 13, 7] } },
+      { "box": { "from": [4, 7, 1], "to": [4, 20, 1], "color": "dark" } },
+      { "box": { "from": [8, 18, 1], "to": [8, 20, 2], "color": "dark" } },
+      { "box": { "from": [0, 13, 2], "to": [0, 17, 6], "color": "denim" } },
+      { "box": { "from": [0, 17, 2], "to": [0, 17, 6], "color": "stitch" } },
+      { "box": { "from": [1, 5, 1], "to": [8, 6, 7], "color": "roll" } },
+      { "box": { "from": [0, 5, 1], "to": [0, 6, 7], "color": "roll" } },
+      { "box": { "from": [9, 5, 1], "to": [9, 6, 7], "color": "roll" } },
+      { "box": { "from": [1, 5, 0], "to": [8, 6, 0], "color": "roll" } }
+    ]
+  }
+}

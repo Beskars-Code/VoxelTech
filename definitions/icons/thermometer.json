@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:thermometer",
+  "pixels": [
+    "....KKK....",
+    "...KGGGK...",
+    "...KGLGK...",
+    "...KGLGK...",
+    "...KGRGK...",
+    "...KGRGK...",
+    "...KGRGK...",
+    "..KGRRRGK..",
+    "..KGRRRGK..",
+    "...KGGGK...",
+    "....KKK...."
+  ],
+  "palette": { "G": "#DDE6EE", "K": "#2B3440", "L": "#F4F8FB", "R": "#E0524A" }
+}

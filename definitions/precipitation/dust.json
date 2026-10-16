@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:dust",
+  "name": "Dust",
+  "color": "#c9a26c",
+  "opacity": 0.4,
+  "size": [0.35, 0.6],
+  "fall_speed": 0.4,
+  "flutter": 0.6,
+  "wind_follow": 1,
+  "density": 260
+}

@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:fallen_birch_log",
+  "name": "Fallen Birch Log",
+  "weight": 3,
+  "shape": {
+    "fallen_log": {
+      "log": "voxeltech:log/birch",
+      "length": [4, 8]
+    }
+  }
+}

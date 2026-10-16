@@ -1,0 +1,423 @@
+//! World generation as a pure function: the same world, seed and position
+//! always give the same blocks, and a chunk never waits for its neighbors
+//! (Rule 4). `worldgen` stores the result on the server; `worldview` draws
+//! maps of it with the same functions.
+
+mod biomes;
+mod caves;
+mod climate;
+mod cover;
+mod features;
+pub mod noise;
+mod palette;
+pub mod random;
+mod rivers;
+mod terrain;
+mod veins;
+
+use content::{Content, CoverPlace, SECTION_BLOCKS, Terrain, WorldType};
+
+pub use biomes::{BiomeKind, ClimateSample};
+use biomes::BiomePlan;
+use caves::{CaveColumn, CavePlan};
+pub use climate::{ClimatePlan, ClimatePoint};
+pub use features::PlacedFeature;
+use features::{FeaturePlan, Part, Site};
+pub use palette::Palette;
+use random::{SOIL, between, roll};
+use rivers::{DrainageMap, carve_river};
+use terrain::TerrainPlan;
+use veins::VeinPlan;
+
+pub const AIR: u16 = 0;
+
+const SIDE: usize = SECTION_BLOCKS as usize;
+const BLOCKS_PER_SECTION: usize = SIDE * SIDE * SIDE;
+/// How far apart the spawn search looks, and how far out it goes, in blocks.
+const SPAWN_STEP: i64 = 64;
+const SPAWN_SEARCH: i64 = 30_000;
+/// How far past a river's edge its shore reaches, in blocks.
+const RIVER_SHORE: f64 = 3.0;
+
+/// Everything needed to generate one world, with every variant already
+/// turned into its palette number.
+pub struct WorldPlan {
+    seed: u64,
+    height: i32,
+    sea_level: i32,
+    half_chunks: i32,
+    terrain: TerrainPlan,
+    biomes: BiomePlan,
+    caves: CavePlan,
+    veins: VeinPlan,
+    features: FeaturePlan,
+    drainage: DrainageMap,
+}
+
+/// One column of the world before caves, ores and features.
+#[derive(Clone, Copy)]
+pub struct Column {
+    /// The y of the highest solid block.
+    pub top: i32,
+    /// Index into `WorldPlan::biomes`.
+    pub biome: usize,
+    pub climate: ClimateSample,
+    /// From about -1 (deep ocean) through 0 (coast) to 1 (deep inland).
+    pub continentalness: f64,
+    /// The y of the highest water block, when water (sea, lake or river) covers the ground.
+    pub water: Option<i32>,
+    /// Bare stone on steep ground instead of the biome's soil.
+    pub cliff: bool,
+    caves: CaveColumn,
+    /// The top layer of water: the water itself, or ice where the biome freezes it.
+    water_top: u16,
+    surface: u16,
+    soil: u16,
+    soil_bottom: i32,
+    floor_top: i32,
+}
+
+/// One generated section that is not all air.
+pub struct GeneratedSection {
+    pub chunk_x: i32,
+    pub chunk_z: i32,
+    pub level: u8,
+    /// Palette numbers, x fastest, then z, then y.
+    pub blocks: Vec<u16>,
+}
+
+impl WorldPlan {
+    pub fn new(content: &Content, world_type: &WorldType, seed: u64, palette: &Palette) -> Result<Self, String> {
+        let terrain = match &world_type.terrain {
+            Terrain::Realistic(shape) => TerrainPlan::new(shape, world_type.size, palette)?,
+        };
+        let biomes = BiomePlan::new(&world_type.biomes, &world_type.climate, content, palette)?;
+        let drainage = DrainageMap::build(seed, world_type.size, |x, z| terrain.shape(seed, x, z).elevation);
+        Ok(Self {
+            seed,
+            height: world_type.height as i32,
+            sea_level: world_type.sea_level as i32,
+            half_chunks: (world_type.size / SECTION_BLOCKS / 2) as i32,
+            terrain,
+            caves: CavePlan::new(&world_type.caves),
+            veins: VeinPlan::new(&world_type.veins, content, palette)?,
+            features: FeaturePlan::new(biomes.kinds.iter().flat_map(|kind| &kind.features)),
+            biomes,
+            drainage,
+        })
+    }
+
+    pub fn height(&self) -> i32 {
+        self.height
+    }
+
+    pub fn sea_level(&self) -> i32 {
+        self.sea_level
+    }
+
+    /// Every biome the world uses, in the order `Column::biome` indexes.
+    pub fn biomes(&self) -> &[BiomeKind] {
+        &self.biomes.kinds
+    }
+
+    /// Whether the chunk lies inside the world border.
+    pub fn contains_chunk(&self, chunk_x: i32, chunk_z: i32) -> bool {
+        let inside = |chunk: i32| (-self.half_chunks..self.half_chunks).contains(&chunk);
+        inside(chunk_x) && inside(chunk_z)
+    }
+
+    /// The column at `(x, z)`: its height, water, biome and layers.
+    pub fn column(&self, x: i64, z: i64) -> Column {
+        let (fx, fz) = (x as f64 + 0.5, z as f64 + 0.5);
+        let shape = self.terrain.shape(self.seed, fx, fz);
+        let water_line = self.water_line(fx, fz, shape.elevation);
+        let floor_top = self.terrain.floor_depth(self.seed, x, z);
+        let top = (f64::from(self.sea_level) + water_line.ground).round() as i32;
+        let top = top.clamp(floor_top + 1, self.height - 1);
+        let water = water_line.water.map(|level| (f64::from(self.sea_level) + level).round() as i32).filter(|&level| level > top);
+        let climate = self.biomes.climate(self.seed, fx, fz, water_line.ground);
+        let above_water = water_line.ground - water_line.nearest_water;
+        let biome = self.biomes.pick(self.seed, (fx, fz), water_line.ground, above_water, water.is_some(), climate);
+        let kind = &self.biomes.kinds[biome];
+        let cliff = self.slope(fx, fz, shape.elevation) > self.terrain.cliff_slope();
+        let soil_depth = between(roll(self.seed, SOIL, x, z, 0), kind.soil_depth) as i32;
+        Column {
+            top,
+            biome,
+            climate,
+            continentalness: shape.continentalness,
+            water,
+            cliff,
+            caves: self.caves.column(self.seed, (fx, fz), top, water.is_some(), cliff),
+            water_top: kind.frozen_water.unwrap_or(self.terrain.water),
+            surface: if cliff { self.terrain.stone } else { kind.surface },
+            soil: if cliff { self.terrain.stone } else { kind.soil },
+            soil_bottom: top - soil_depth + 1,
+            floor_top,
+        }
+    }
+
+    /// The block at `(x, y, z)` in a column from `column(x, z)`: ground, water,
+    /// caves, ravines and ore. Features are not included (see `generate_chunk`).
+    pub fn block_at(&self, column: &Column, x: i64, y: i32, z: i64) -> u16 {
+        if y > column.top {
+            return self.water_or_air(column, y);
+        }
+        if y >= column.caves.ravine_floor {
+            return AIR;
+        }
+        if y < column.floor_top {
+            return self.terrain.floor();
+        }
+        if self.is_cave(column, x, y, z) {
+            return AIR;
+        }
+        self.ground_layer(column, x, y, z)
+    }
+
+    /// Above the ground: water up to its level (ice on top where the biome freezes it), then air.
+    fn water_or_air(&self, column: &Column, y: i32) -> u16 {
+        match column.water {
+            Some(level) if y == level => column.water_top,
+            Some(level) if y < level => self.terrain.water,
+            _ => AIR,
+        }
+    }
+
+    /// How many drainage cells (64 blocks wide) drain through the column. For maps.
+    pub fn flow_at(&self, x: i64, z: i64) -> f64 {
+        self.drainage.flow_at(x as f64 + 0.5, z as f64 + 0.5)
+    }
+
+    /// The first spot near the world's center with dry, gentle ground, as `(x, z)`.
+    pub fn find_spawn(&self) -> (i64, i64) {
+        for ring in 0..=SPAWN_SEARCH / SPAWN_STEP {
+            let reach = ring * SPAWN_STEP;
+            let spot = ring_points(reach).find(|&(x, z)| self.good_spawn(x, z));
+            if let Some(spot) = spot {
+                return spot;
+            }
+        }
+        (0, 0)
+    }
+
+    /// The plant stack growing on a column (grass, flowers, bamboo, lily pads), as
+    /// the y of its lowest block and its blocks bottom up.
+    pub fn ground_cover(&self, column: &Column, x: i64, z: i64) -> Option<(i32, Vec<u16>)> {
+        let (base, on) = self.cover_spot(column)?;
+        let kinds = &self.biomes.kinds[column.biome].cover;
+        let stack = cover::grow(self.seed, (x, z), kinds, on, |vein| self.vein_under(x, z, vein))?;
+        Some((base, stack))
+    }
+
+    /// Where a plant could grow on a column: dry, soft ground (not bare cliff stone),
+    /// or the open surface of shallow inland water.
+    fn cover_spot(&self, column: &Column) -> Option<(i32, CoverPlace)> {
+        match column.water {
+            None => self.dry_top(column).filter(|_| !column.cliff).map(|top| (top + 1, CoverPlace::Ground)),
+            Some(level) => {
+                let open = level > self.sea_level && level - column.top <= 3 && column.water_top == self.terrain.water;
+                open.then_some((level + 1, CoverPlace::Water))
+            }
+        }
+    }
+
+    /// Whether the vein with this ID lies under the column.
+    fn vein_under(&self, x: i64, z: i64, vein: &str) -> bool {
+        let (chunk_x, chunk_z) = chunk_of(x, z);
+        self.veins.vein_for_chunk(self.seed, chunk_x, chunk_z).is_some_and(|placed| placed.id() == vein && placed.covers(self.seed, x, z))
+    }
+
+    /// The highest ore a vein puts in the column, if a vein crosses it. For maps.
+    pub fn ore_in_column(&self, column: &Column, x: i64, z: i64) -> Option<u16> {
+        let (chunk_x, chunk_z) = chunk_of(x, z);
+        let vein = self.veins.vein_for_chunk(self.seed, chunk_x, chunk_z)?;
+        vein.rows().rev().filter(|&y| y <= column.top).find_map(|y| vein.ore_at(self.seed, x, y, z))
+    }
+
+    /// Every feature (trees, rocks, vein outcrops) reaching into the square
+    /// from `(x0, z0)` that is `width` blocks wide.
+    pub fn features_near(&self, x0: i64, z0: i64, width: i64) -> Vec<PlacedFeature> {
+        let mut features = self.features.features_near(self.seed, self.height, (x0, z0, width), |x, z| self.feature_site(x, z));
+        for rock in self.veins.outcrops_near(self.seed, x0, z0, width) {
+            let Some(top) = self.dry_top(&self.column(rock.x, rock.z)) else { continue };
+            let spot = (rock.x, rock.z, top + 1);
+            features.push(PlacedFeature::outcrop(self.seed, spot, rock.radius, vec![self.terrain.stone], rock.ores, rock.share));
+        }
+        features
+    }
+
+    /// The tallest feature whose grid cell holds `(x, z)`, as `(top y, marker
+    /// block)`, checking one cell per feature grid. For far-away summaries;
+    /// vein outcrops and features reaching over from nearby cells are left out.
+    pub fn representative_feature(&self, x: i64, z: i64) -> Option<(i32, u16)> {
+        self.features.representative(self.seed, self.height, (x, z), |x, z| self.feature_site(x, z))
+    }
+
+    /// Every section of one chunk column that holds at least one block.
+    pub fn generate_chunk(&self, chunk_x: i32, chunk_z: i32) -> Vec<GeneratedSection> {
+        let mut blocks = self.ground(chunk_x, chunk_z);
+        self.add_features(chunk_x, chunk_z, &mut blocks);
+        blocks
+            .chunks(BLOCKS_PER_SECTION)
+            .enumerate()
+            .filter(|(_, section)| section.iter().any(|&block| block != AIR))
+            .map(|(level, section)| GeneratedSection { chunk_x, chunk_z, level: level as u8, blocks: section.to_vec() })
+            .collect()
+    }
+
+    /// The ground under the water: rivers carve their beds and banks into it, and
+    /// the sea, lakes and rivers set the water level.
+    fn water_line(&self, x: f64, z: f64, elevation: f64) -> WaterLine {
+        let mut line = WaterLine { ground: elevation, water: (elevation < 0.0).then_some(0.0), nearest_water: 0.0 };
+        if let Some(river) = self.drainage.river_near(x, z) {
+            let (ground, river_water) = carve_river(line.ground, &river);
+            line.ground = ground;
+            // Only the river's own edge is shore, not the whole valley around it.
+            if river.distance <= river.half_width + RIVER_SHORE {
+                line.nearest_water = river.level;
+            }
+            line.water = higher(line.water, river_water);
+        }
+        if let Some(lake) = self.drainage.lake_level(x, z) {
+            line.nearest_water = lake;
+            line.water = higher(line.water, (line.ground < lake).then_some(lake));
+        }
+        line
+    }
+
+    /// Height change per block across the column, before rivers carve it.
+    fn slope(&self, x: f64, z: f64, elevation: f64) -> f64 {
+        let elevation_at = |dx: f64, dz: f64| self.terrain.shape(self.seed, x + dx, z + dz).elevation;
+        let (east, south) = (elevation_at(1.0, 0.0) - elevation, elevation_at(0.0, 1.0) - elevation);
+        (east * east + south * south).sqrt()
+    }
+
+    fn ground_layer(&self, column: &Column, x: i64, y: i32, z: i64) -> u16 {
+        if y == column.top {
+            column.surface
+        } else if y >= column.soil_bottom {
+            column.soil
+        } else {
+            self.ore_or_stone(x, y, z)
+        }
+    }
+
+    fn is_cave(&self, column: &Column, x: i64, y: i32, z: i64) -> bool {
+        let depth = (column.top - y).max(column.caves.least_depth);
+        y >= self.caves.lowest() && y <= column.caves.ceiling && self.caves.is_cave(self.seed, x, y, z, depth)
+    }
+
+    fn ore_or_stone(&self, x: i64, y: i32, z: i64) -> u16 {
+        let (chunk_x, chunk_z) = chunk_of(x, z);
+        let vein = self.veins.vein_for_chunk(self.seed, chunk_x, chunk_z);
+        vein.and_then(|vein| vein.ore_at(self.seed, x, y, z)).unwrap_or(self.terrain.stone)
+    }
+
+    /// Dry, gentle ground with nothing (tree, rock) standing over it.
+    fn good_spawn(&self, x: i64, z: i64) -> bool {
+        let column = self.column(x, z);
+        let dry = self.dry_top(&column).is_some_and(|top| top > self.sea_level + 2) && !column.cliff;
+        dry && self.features_near(x, z, 1).is_empty()
+    }
+
+    /// The top block's y on dry, solid ground: no water, not under the sea, no ravine.
+    fn dry_top(&self, column: &Column) -> Option<i32> {
+        let solid = column.caves.ravine_floor > column.top;
+        (column.water.is_none() && column.top >= self.sea_level && solid).then_some(column.top)
+    }
+
+    /// Features stand on the biome's own surface, on dry, gentle ground.
+    fn feature_site(&self, x: i64, z: i64) -> Option<Site<'_>> {
+        let column = self.column(x, z);
+        let top = self.dry_top(&column).filter(|_| !column.cliff)?;
+        Some(Site { top, layers: &self.biomes.kinds[column.biome].features })
+    }
+
+    /// The whole column of terrain, water, caves, ore and ground cover, laid out
+    /// like stacked sections: x fastest, then z, then y.
+    fn ground(&self, chunk_x: i32, chunk_z: i32) -> Vec<u16> {
+        let (x0, z0) = origin(chunk_x, chunk_z);
+        let mut blocks = vec![AIR; SIDE * SIDE * self.height as usize];
+        for local_z in 0..SIDE {
+            for local_x in 0..SIDE {
+                let (x, z) = (x0 + local_x as i64, z0 + local_z as i64);
+                let column = self.column(x, z);
+                for y in 0..=column.top.max(column.water.unwrap_or(0)).min(self.height - 1) {
+                    blocks[index(local_x, y as usize, local_z)] = self.block_at(&column, x, y, z);
+                }
+                let Some((base, plants)) = self.ground_cover(&column, x, z) else { continue };
+                for (y, plant) in (base..self.height).zip(plants) {
+                    blocks[index(local_x, y as usize, local_z)] = plant;
+                }
+            }
+        }
+        blocks
+    }
+
+    /// Soft blocks (leaves) fill only air, then solid ones (logs, rock) go in,
+    /// so leaves never cut into the ground and overlapping features give the
+    /// same result in any chunk.
+    fn add_features(&self, chunk_x: i32, chunk_z: i32, blocks: &mut [u16]) {
+        let (x0, z0) = origin(chunk_x, chunk_z);
+        let features = self.features_near(x0, z0, SIDE as i64);
+        for pass in [Part::Soft, Part::Solid] {
+            for feature in &features {
+                feature.blocks(|x, y, z, block, part| {
+                    if part == pass {
+                        self.put_feature_block(blocks, (x - x0, y, z - z0), block, part);
+                    }
+                });
+            }
+        }
+    }
+
+    /// Puts one feature block at a position inside the chunk (`local x, y, local z`):
+    /// soft blocks only into air, solid ones over anything.
+    fn put_feature_block(&self, blocks: &mut [u16], (local_x, y, local_z): (i64, i32, i64), block: u16, part: Part) {
+        let inside = |local: i64| (0..SIDE as i64).contains(&local);
+        if !inside(local_x) || !inside(local_z) || !(0..self.height).contains(&y) {
+            return;
+        }
+        let slot = &mut blocks[index(local_x as usize, y as usize, local_z as usize)];
+        if part == Part::Solid || *slot == AIR {
+            *slot = block;
+        }
+    }
+}
+
+/// Points on a square ring `reach` blocks from the center, `SPAWN_STEP` apart, in a fixed order.
+fn ring_points(reach: i64) -> impl Iterator<Item = (i64, i64)> {
+    let steps = (reach / SPAWN_STEP).max(1);
+    let side = move |i: i64| -reach + 2 * reach * i / (2 * steps);
+    (0..2 * steps).flat_map(move |i| [(side(i), -reach), (reach, side(i)), (-side(i), reach), (-reach, -side(i))])
+}
+
+/// Where water meets the ground at one column, in blocks above sea level.
+struct WaterLine {
+    ground: f64,
+    /// The water surface, when water covers the ground here.
+    water: Option<f64>,
+    /// The closest water surface (river, lake, or the sea), for telling shores from dry land.
+    nearest_water: f64,
+}
+
+/// The higher of two optional water levels.
+fn higher(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+fn chunk_of(x: i64, z: i64) -> (i32, i32) {
+    (x.div_euclid(SIDE as i64) as i32, z.div_euclid(SIDE as i64) as i32)
+}
+
+fn origin(chunk_x: i32, chunk_z: i32) -> (i64, i64) {
+    (i64::from(chunk_x) * SIDE as i64, i64::from(chunk_z) * SIDE as i64)
+}
+
+fn index(local_x: usize, y: usize, local_z: usize) -> usize {
+    local_x + SIDE * (local_z + SIDE * y)
+}

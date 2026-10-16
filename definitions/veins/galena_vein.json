@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:galena_vein",
+  "name": "Galena Vein",
+  "weight": 15,
+  "heights": [30, 70],
+  "thickness": 7,
+  "radius": 16,
+  "density": 0.6,
+  "primary": "voxeltech:ore/galena",
+  "secondary": "voxeltech:ore/galena",
+  "between": "voxeltech:ore/silver",
+  "sporadic": "voxeltech:ore/sphalerite"
+}

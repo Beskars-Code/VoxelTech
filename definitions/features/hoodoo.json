@@ -1,0 +1,21 @@
+{
+  "id": "voxeltech:hoodoo",
+  "name": "Hoodoo",
+  "weight": 4,
+  "shape": {
+    "spire": {
+      "bands": [
+        "voxeltech:terracotta/red",
+        "voxeltech:terracotta/orange",
+        "voxeltech:terracotta/yellow",
+        "voxeltech:terracotta/white",
+        "voxeltech:terracotta/orange",
+        "voxeltech:terracotta/brown",
+        "voxeltech:terracotta/light_grey"
+      ],
+      "band_height": 2,
+      "height": [12, 30],
+      "radius": [3, 6]
+    }
+  }
+}

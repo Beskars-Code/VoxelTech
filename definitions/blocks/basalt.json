@@ -1,0 +1,30 @@
+{
+  "id": "voxeltech:basalt",
+  "name": "Basalt",
+  "model": {
+    "colors": {
+      "joint": "#1e1f22",
+      "col_a": "#3a3b3f",
+      "col_b": "#44454a",
+      "col_c": "#4e4f54",
+      "dark": "#323337",
+      "light": "#56575c",
+      "cap": "#3e3f43"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "col_a" } },
+      { "pattern": { "rows": [["col_a", "col_a", "col_a", "joint", "col_b", "col_b", "col_b", "col_b", "joint", "col_c", "col_c", "col_c", "joint"]], "size": 2 } },
+      { "noise": { "colors": ["dark", "col_a", "col_b"], "scale": 1.5, "seed": 421, "only": ["col_a"] } },
+      { "noise": { "colors": ["col_a", "col_b", "col_c"], "scale": 1.5, "seed": 422, "only": ["col_b"] } },
+      { "noise": { "colors": ["col_b", "col_c", "light"], "scale": 1.5, "seed": 423, "only": ["col_c"] } },
+      { "coat": { "face": "top", "color": "cap", "depth": [1, 2], "scale": 2, "seed": 425 } },
+      { "coat": { "face": "bottom", "color": "cap", "depth": [1, 2], "scale": 2, "seed": 427 } },
+      { "noise": { "colors": ["dark", "cap", "col_b"], "scale": 2, "seed": 426, "only": ["cap"] } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 1, "scale": 2, "seed": 424} }
+    ]
+  }
+}

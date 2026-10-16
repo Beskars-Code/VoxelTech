@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:frozen_ocean",
+  "name": "Frozen Ocean",
+  "place": "ocean",
+  "temperature": 0.05,
+  "humidity": 0.5,
+  "surface": "voxeltech:gravel",
+  "soil": "voxeltech:sand",
+  "soil_depth": [2, 4],
+  "frozen_water": "voxeltech:ice",
+  "map_color": "#7fa3c8",
+  "weather": {"wind": 1.6, "precipitation": 0.9}
+}

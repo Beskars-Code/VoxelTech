@@ -1,0 +1,28 @@
+{
+  "id": "voxeltech:snow",
+  "name": "Snow",
+  "random_rotation": true,
+  "blends_with": ["voxeltech:podzol", "voxeltech:gravel"],
+  "model": {
+    "colors": {
+      "shade": "#dfe7ef",
+      "base": "#f2f6fa",
+      "bright": "#ffffff"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["shade", "base", "base", "bright"], "scale": 4, "seed": 141 } }
+    ]
+  },
+  "details": {
+    "colors": {
+      "drift": "#f2f6fa",
+      "drift_bright": "#ffffff"
+    },
+    "steps": [
+      { "bumps": { "height": 2, "scale": 7, "seed": 142, "faces": ["top"] } },
+      { "patches": { "colors": ["drift", "drift_bright"], "height": [1, 3], "amount": 0.2, "scale": 4, "seed": 143, "faces": ["top"] } },
+      { "bumps": { "height": 1, "scale": 5, "seed": 144, "faces": ["north", "south", "east", "west"] } }
+    ]
+  }
+}

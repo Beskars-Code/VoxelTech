@@ -1,0 +1,94 @@
+#include "UI/VoxelTheme.h"
+
+#include "Brushes/SlateColorBrush.h"
+
+#include "Styling/CoreStyle.h"
+
+namespace
+{
+	/** Colors are written as sRGB hex, like docs/design.md; Slate draws in linear color. */
+	FLinearColor Hex(const TCHAR* Code, float Alpha = 1.f)
+	{
+		FLinearColor Color(FColor::FromHex(Code));
+		Color.A = Alpha;
+		return Color;
+	}
+}
+
+FLinearColor FVoxelTheme::PanelFill() { return Hex(TEXT("1A1F27"), 0.42f); }
+FLinearColor FVoxelTheme::PanelLight() { return Hex(TEXT("FFFFFF"), 0.30f); }
+FLinearColor FVoxelTheme::PanelShadow() { return Hex(TEXT("000000"), 0.35f); }
+FLinearColor FVoxelTheme::SlotFill() { return Hex(TEXT("000000"), 0.28f); }
+FLinearColor FVoxelTheme::SlotShadow() { return Hex(TEXT("000000"), 0.40f); }
+FLinearColor FVoxelTheme::SlotLight() { return Hex(TEXT("FFFFFF"), 0.18f); }
+FLinearColor FVoxelTheme::Text() { return Hex(TEXT("FFFFFF")); }
+FLinearColor FVoxelTheme::FaintText() { return Hex(TEXT("FFFFFF"), 0.55f); }
+FLinearColor FVoxelTheme::RefusalText() { return Hex(TEXT("FF7A7A")); }
+FLinearColor FVoxelTheme::HoverOverlay() { return Hex(TEXT("FFFFFF"), 0.25f); }
+FLinearColor FVoxelTheme::CountText() { return Hex(TEXT("FFFFFF")); }
+FLinearColor FVoxelTheme::TextShadow() { return Hex(TEXT("000000"), 0.6f); }
+FLinearColor FVoxelTheme::ChatText() { return Hex(TEXT("FFFFFF")); }
+FLinearColor FVoxelTheme::ChatName() { return Hex(TEXT("FFE08A")); }
+FLinearColor FVoxelTheme::MissingOverlay() { return Hex(TEXT("FF5A5A"), 0.28f); }
+FLinearColor FVoxelTheme::InputFill() { return Hex(TEXT("000000"), 0.35f); }
+FLinearColor FVoxelTheme::ChatRefusalText() { return Hex(TEXT("FF6E6E")); }
+FLinearColor FVoxelTheme::Crosshair() { return Hex(TEXT("FFFFFF"), 0.85f); }
+FLinearColor FVoxelTheme::SelectedFrame() { return Hex(TEXT("FFFFFF")); }
+FLinearColor FVoxelTheme::ProgressBar() { return Hex(TEXT("FFFFFF"), 0.9f); }
+FLinearColor FVoxelTheme::LoadingBackdrop() { return Hex(TEXT("1E2228")); }
+FLinearColor FVoxelTheme::ProgressFill() { return Hex(TEXT("3FA34D")); }
+FLinearColor FVoxelTheme::TooltipFill() { return Hex(TEXT("1A1F27"), 0.92f); }
+FLinearColor FVoxelTheme::KeyFill() { return Hex(TEXT("FFFFFF"), 0.18f); }
+
+FSlateFontInfo FVoxelTheme::Font(int32 Size)
+{
+	return FCoreStyle::GetDefaultFontStyle("Bold", Size);
+}
+
+namespace
+{
+	FTextBlockStyle GlassText(const FSlateFontInfo& Font)
+	{
+		return FTextBlockStyle()
+			.SetFont(Font)
+			.SetColorAndOpacity(FVoxelTheme::Text())
+			.SetShadowColorAndOpacity(FVoxelTheme::TextShadow())
+			.SetShadowOffset(FVoxelTheme::ShadowOffset());
+	}
+}
+
+const FTextBlockStyle& FVoxelTheme::TitleText()
+{
+	static const FTextBlockStyle Style = GlassText(TitleFont());
+	return Style;
+}
+
+const FTextBlockStyle& FVoxelTheme::BodyText()
+{
+	static const FTextBlockStyle Style = GlassText(BodyFont());
+	return Style;
+}
+
+const FTextBlockStyle& FVoxelTheme::SmallText()
+{
+	static const FTextBlockStyle Style = GlassText(SmallFont());
+	return Style;
+}
+
+const FEditableTextBoxStyle& FVoxelTheme::InputStyle()
+{
+	static const FEditableTextBoxStyle Style = []()
+	{
+		const FSlateColorBrush Field(InputFill());
+		return FEditableTextBoxStyle(FCoreStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox"))
+			.SetBackgroundImageNormal(Field)
+			.SetBackgroundImageHovered(Field)
+			.SetBackgroundImageFocused(Field)
+			.SetBackgroundImageReadOnly(Field)
+			.SetForegroundColor(FSlateColor(Text()))
+			.SetFocusedForegroundColor(FSlateColor(Text()))
+			.SetTextStyle(BodyText())
+			.SetPadding(FMargin(Px(TextPaddingPixels) * 2.f, Px(TextPaddingPixels)));
+	}();
+	return Style;
+}

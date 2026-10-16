@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:snowflake",
+  "pixels": [
+    ".....B.....",
+    ".B..BBB..B.",
+    "..B..B..B..",
+    "...B.B.B...",
+    ".B..BBB..B.",
+    "BBBBBWBBBBB",
+    ".B..BBB..B.",
+    "...B.B.B...",
+    "..B..B..B..",
+    ".B..BBB..B.",
+    ".....B....."
+  ],
+  "palette": { "B": "#9ED4F7", "W": "#FFFFFF" }
+}

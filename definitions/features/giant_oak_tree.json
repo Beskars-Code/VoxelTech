@@ -1,0 +1,15 @@
+{
+  "id": "voxeltech:giant_oak_tree",
+  "name": "Giant Oak",
+  "weight": 2,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/dark_oak",
+      "leaves": "voxeltech:leaves/dark_oak",
+      "trunk_height": [22, 32],
+      "trunk_width": 2,
+      "crown": "blob",
+      "crown_radius": [8, 11]
+    }
+  }
+}

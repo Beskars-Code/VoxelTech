@@ -1,0 +1,127 @@
+{
+  "id": "voxeltech:terra",
+  "name": "Terra",
+  "home": true,
+  "size": 150000,
+  "height": 510,
+  "sea_level": 180,
+  "physics": {
+    "gravity": 32,
+    "air_drag": 0.4
+  },
+  "terrain": {
+    "realistic": {
+      "continent_size": 9000,
+      "ocean_border": 12000,
+      "ocean_depth": 120,
+      "mountain_height": 290,
+      "ridge_spacing": 700,
+      "cliff_slope": 1.4,
+      "stone": "voxeltech:stone",
+      "water": "voxeltech:water",
+      "floor": "voxeltech:bedrock",
+      "floor_depth": [1, 4]
+    }
+  },
+  "climate": {
+    "scale": 6000,
+    "cooling_per_block": 0.0009
+  },
+  "biomes": [
+    "voxeltech:plains",
+    "voxeltech:forest",
+    "voxeltech:birch_forest",
+    "voxeltech:old_growth_forest",
+    "voxeltech:swamp",
+    "voxeltech:taiga",
+    "voxeltech:giant_taiga",
+    "voxeltech:snowy_taiga",
+    "voxeltech:tundra",
+    "voxeltech:ice_spikes",
+    "voxeltech:snowy_peaks",
+    "voxeltech:stony_peaks",
+    "voxeltech:desert",
+    "voxeltech:savanna",
+    "voxeltech:badlands",
+    "voxeltech:jungle",
+    "voxeltech:beach",
+    "voxeltech:snowy_beach",
+    "voxeltech:ocean",
+    "voxeltech:warm_ocean",
+    "voxeltech:frozen_ocean"
+  ],
+  "caves": {
+    "cavern_size": 90,
+    "cavern_amount": 0.62,
+    "tunnel_width": 6,
+    "tunnel_spacing": 110,
+    "water_margin": 10,
+    "lowest": 8,
+    "mouths": 0.5,
+    "ravines": {
+      "spacing": 900,
+      "width": 14,
+      "depth": 40
+    }
+  },
+  "veins": {
+    "spacing_chunks": 3,
+    "chance": 0.8,
+    "kinds": [
+      "voxeltech:iron_vein",
+      "voxeltech:copper_vein",
+      "voxeltech:tin_vein",
+      "voxeltech:coal_vein",
+      "voxeltech:nickel_vein",
+      "voxeltech:galena_vein",
+      "voxeltech:bauxite_vein",
+      "voxeltech:salt_vein"
+    ],
+    "outcrops": {
+      "chance": 0.12,
+      "count": [1, 3],
+      "radius": [2, 4],
+      "ore": 0.3
+    }
+  },
+  "weather": {
+    "types": [
+      "voxeltech:clear",
+      "voxeltech:overcast",
+      "voxeltech:mist",
+      "voxeltech:rain",
+      "voxeltech:snow",
+      "voxeltech:thunderstorm",
+      "voxeltech:sandstorm"
+    ],
+    "effects": [
+      "voxeltech:lightning",
+      "voxeltech:tumbleweed"
+    ],
+    "wind": {
+      "base": 14,
+      "map_size": 4500,
+      "map_range": [0.35, 2.2],
+      "per_block_up": 0.004,
+      "spell_hours": 5
+    },
+    "precipitation": {
+      "base": 26,
+      "map_size": 5500,
+      "map_range": [0.25, 1.9]
+    },
+    "storms": {
+      "size": 2600,
+      "speed": 4,
+      "change_minutes": 35
+    }
+  },
+  "sky": {
+    "day_minutes": 60,
+    "daylight": 0.67,
+    "noon_height": 62,
+    "moons": [
+      { "name": "Moon", "cycle_days": 8, "size": 1.4 }
+    ]
+  }
+}

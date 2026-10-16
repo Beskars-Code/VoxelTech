@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:jungle_tree",
+  "name": "Jungle Tree",
+  "weight": 5,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/jungle",
+      "leaves": "voxeltech:leaves/jungle",
+      "trunk_height": [12, 18],
+      "crown": "blob",
+      "crown_radius": [4, 6]
+    }
+  }
+}

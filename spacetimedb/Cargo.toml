@@ -11,3 +11,12 @@ crate-type = ["cdylib"]
 [dependencies]
 spacetimedb = { version = "2.12.*" }
 log = "0.4"
+voxeltech-content = { path = "../crates/content" }
+# The weather at a place, so `/weather` can tell players what they stand in.
+voxeltech-weather = { path = "../crates/weather" }
+# The time of day and the moons, so `/time` can tell and move them.
+voxeltech-sky = { path = "../crates/sky" }
+worldgen = { path = "../crates/worldgen", default-features = false }
+
+[build-dependencies]
+voxeltech-content = { path = "../crates/content" }

@@ -21,7 +21,18 @@ public:
 	/** The live connection. Gameplay code reads tables and calls reducers through it. */
 	UDbConnection* GetConnection() const { return Connection; }
 
+	/** True once the first subscription has filled the local copy of the tables. */
+	bool AreTablesReady() const { return bTablesReady; }
+
+	/** Why the last connection attempt failed or dropped; empty while connected or still trying. */
+	const FText& GetProblem() const { return Problem; }
+
+	/** Fires once, when the tables are first ready. Check AreTablesReady() first: it does not fire again for late listeners. */
+	FSimpleMulticastDelegate OnTablesReady;
+
 private:
+	bool TickConnection(float DeltaTime);
+
 	UPROPERTY(Config)
 	FString ServerUri;
 
@@ -30,6 +41,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UDbConnection> Connection;
+
+	bool bTablesReady = false;
+	FText Problem;
 
 	UFUNCTION()
 	void HandleConnect(UDbConnection* InConnection, FSpacetimeDBIdentity Identity, const FString& Token);

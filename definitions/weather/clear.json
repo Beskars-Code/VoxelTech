@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:clear",
+  "name": "Clear",
+  "icon": "voxeltech:sun",
+  "clouds": 0.3,
+  "darkness": 0,
+  "fog": 0.02,
+  "fog_color": "#b9c8d8",
+  "wind": 1,
+  "gusts": 0.3
+}

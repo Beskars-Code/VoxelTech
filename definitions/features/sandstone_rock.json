@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:sandstone_rock",
+  "name": "Sandstone Rock",
+  "weight": 3,
+  "shape": {
+    "boulder": {
+      "blocks": [
+        "voxeltech:sandstone"
+      ],
+      "radius": [1, 3]
+    }
+  }
+}

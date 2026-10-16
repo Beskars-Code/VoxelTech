@@ -1,30 +1,40 @@
-use spacetimedb::{Identity, ReducerContext, Table};
+//! The VoxelTech server module: the authority over every world. Clients call
+//! reducers, and reducers check `ctx.sender()` before changing anything.
 
-/// One row per client identity that has ever connected.
-#[spacetimedb::table(accessor = player, public)]
-pub struct Player {
-    #[primary_key]
-    pub identity: Identity,
-    pub online: bool,
+mod block_palette;
+mod bookmarks;
+mod chat;
+mod crafting;
+mod definitions;
+mod items;
+mod players;
+mod server_owner;
+mod sky;
+mod weather;
+mod world;
+
+use spacetimedb::ReducerContext;
+
+/// Runs once, when the database is first published (or wiped).
+#[spacetimedb::reducer(init)]
+pub fn init(ctx: &ReducerContext) -> Result<(), String> {
+    server_owner::record_owner(ctx);
+    log::info!("server owner is {}", ctx.sender());
+    sync_with_definitions(ctx)
 }
 
-#[spacetimedb::reducer(client_connected)]
-pub fn client_connected(ctx: &ReducerContext) {
-    match ctx.db.player().identity().find(ctx.sender()) {
-        Some(player) => {
-            ctx.db.player().identity().update(Player { online: true, ..player });
-        }
-        None => {
-            ctx.db.player().insert(Player { identity: ctx.sender(), online: true });
-        }
-    }
-    log::info!("{} connected", ctx.sender());
+/// Brings the database up to date with the definitions in this module
+/// version. `init` does not run again on a republish, so the world generator
+/// calls this when it starts. Safe to call any number of times.
+#[spacetimedb::reducer]
+pub fn sync_content(ctx: &ReducerContext) -> Result<(), String> {
+    server_owner::require_owner(ctx)?;
+    sync_with_definitions(ctx)
 }
 
-#[spacetimedb::reducer(client_disconnected)]
-pub fn client_disconnected(ctx: &ReducerContext) {
-    if let Some(player) = ctx.db.player().identity().find(ctx.sender()) {
-        ctx.db.player().identity().update(Player { online: false, ..player });
-    }
-    log::info!("{} disconnected", ctx.sender());
+fn sync_with_definitions(ctx: &ReducerContext) -> Result<(), String> {
+    definitions::publish_definition_files(ctx);
+    block_palette::sync_block_palette(ctx)?;
+    world::create_home_world(ctx);
+    Ok(())
 }

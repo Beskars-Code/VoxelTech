@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:bolt",
+  "pixels": [
+    "......KKKK.",
+    ".....KLYYK.",
+    "....KLYYK..",
+    "...KLYYK...",
+    "..KLYYYKKK.",
+    ".KLYYYYYDK.",
+    ".KKKKYYDK..",
+    "....KYDK...",
+    "...KYDK....",
+    "...KDK.....",
+    "...KK......"
+  ],
+  "palette": { "D": "#B8952A", "K": "#5A4410", "L": "#FFF1A8", "Y": "#E0C14A" }
+}

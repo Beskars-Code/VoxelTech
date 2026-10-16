@@ -1,0 +1,18 @@
+[package]
+name = "worldgen"
+edition.workspace = true
+version.workspace = true
+
+[features]
+default = ["cli"]
+cli = ["dep:spacetimedb-sdk"]
+
+[[bin]]
+name = "worldgen"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[dependencies]
+voxeltech-content = { path = "../content" }
+spacetimedb-sdk = { version = "2.12", optional = true }
+rayon = "1"

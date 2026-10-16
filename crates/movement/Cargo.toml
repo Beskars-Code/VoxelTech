@@ -1,0 +1,13 @@
+[package]
+name = "voxeltech-movement"
+edition.workspace = true
+version.workspace = true
+
+# How creatures move through the block grid. The game runs it every step, and
+# the server module will run the same code to check moves, so it uses only
+# basic arithmetic and square roots (no sine, cosine or powers) and gives the same result everywhere.
+[lib]
+name = "movement"
+
+[dependencies]
+voxeltech-content = { path = "../content" }

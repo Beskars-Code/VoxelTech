@@ -4,7 +4,26 @@
 #include "ModuleBindings/SpacetimeDBClient.g.h"
 #include "DBCache/WithBsatn.h"
 #include "BSATN/UEBSATNHelpers.h"
+#include "ModuleBindings/Tables/BlockPaletteTable.g.h"
+#include "ModuleBindings/Tables/ChatMessageTable.g.h"
+#include "ModuleBindings/Tables/ContainerTable.g.h"
+#include "ModuleBindings/Tables/DefinitionFileTable.g.h"
+#include "ModuleBindings/Tables/ForcedWeatherTable.g.h"
+#include "ModuleBindings/Tables/ItemStackTable.g.h"
+#include "ModuleBindings/Tables/MyBookmarkTable.g.h"
+#include "ModuleBindings/Tables/MyChatReplyTable.g.h"
+#include "ModuleBindings/Tables/MyCraftJobTable.g.h"
+#include "ModuleBindings/Tables/MyStatTable.g.h"
+#include "ModuleBindings/Tables/OperatorTable.g.h"
 #include "ModuleBindings/Tables/PlayerTable.g.h"
+#include "ModuleBindings/Tables/PlayerAbilitiesTable.g.h"
+#include "ModuleBindings/Tables/PlayerLocationTable.g.h"
+#include "ModuleBindings/Tables/PlayerNameTable.g.h"
+#include "ModuleBindings/Tables/SectionTable.g.h"
+#include "ModuleBindings/Tables/WeatherOffsetTable.g.h"
+#include "ModuleBindings/Tables/WorldTable.g.h"
+#include "ModuleBindings/Tables/WorldClockTable.g.h"
+#include "ModuleBindings/Tables/WorldSpawnTable.g.h"
 
 UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
@@ -17,7 +36,26 @@ UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Supe
 	Procedures = ObjectInitializer.CreateDefaultSubobject<URemoteProcedures>(this, TEXT("RemoteProcedures"));
 	Procedures->Conn = this;
 
+	RegisterTable<FBlockPaletteType, UBlockPaletteTable, FEventContext>(TEXT("block_palette"), Db->BlockPalette);
+	RegisterTable<FChatMessageType, UChatMessageTable, FEventContext>(TEXT("chat_message"), Db->ChatMessage);
+	RegisterTable<FContainerType, UContainerTable, FEventContext>(TEXT("container"), Db->Container);
+	RegisterTable<FDefinitionFileType, UDefinitionFileTable, FEventContext>(TEXT("definition_file"), Db->DefinitionFile);
+	RegisterTable<FForcedWeatherType, UForcedWeatherTable, FEventContext>(TEXT("forced_weather"), Db->ForcedWeather);
+	RegisterTable<FItemStackType, UItemStackTable, FEventContext>(TEXT("item_stack"), Db->ItemStack);
+	RegisterTable<FBookmarkType, UMyBookmarkTable, FEventContext>(TEXT("my_bookmark"), Db->MyBookmark);
+	RegisterTable<FChatReplyType, UMyChatReplyTable, FEventContext>(TEXT("my_chat_reply"), Db->MyChatReply);
+	RegisterTable<FCraftJobType, UMyCraftJobTable, FEventContext>(TEXT("my_craft_job"), Db->MyCraftJob);
+	RegisterTable<FPlayerStatType, UMyStatTable, FEventContext>(TEXT("my_stat"), Db->MyStat);
+	RegisterTable<FOperatorType, UOperatorTable, FEventContext>(TEXT("operator"), Db->Operator);
 	RegisterTable<FPlayerType, UPlayerTable, FEventContext>(TEXT("player"), Db->Player);
+	RegisterTable<FPlayerAbilitiesType, UPlayerAbilitiesTable, FEventContext>(TEXT("player_abilities"), Db->PlayerAbilities);
+	RegisterTable<FPlayerLocationType, UPlayerLocationTable, FEventContext>(TEXT("player_location"), Db->PlayerLocation);
+	RegisterTable<FPlayerNameType, UPlayerNameTable, FEventContext>(TEXT("player_name"), Db->PlayerName);
+	RegisterTable<FSectionType, USectionTable, FEventContext>(TEXT("section"), Db->Section);
+	RegisterTable<FWeatherOffsetType, UWeatherOffsetTable, FEventContext>(TEXT("weather_offset"), Db->WeatherOffset);
+	RegisterTable<FWorldType, UWorldTable, FEventContext>(TEXT("world"), Db->World);
+	RegisterTable<FWorldClockType, UWorldClockTable, FEventContext>(TEXT("world_clock"), Db->WorldClock);
+	RegisterTable<FWorldSpawnType, UWorldSpawnTable, FEventContext>(TEXT("world_spawn"), Db->WorldSpawn);
 }
 
 FContextBase::FContextBase(UDbConnection* InConn)
@@ -52,12 +90,924 @@ void URemoteTables::Initialize()
 {
 
 	/** Creating tables */
+	BlockPalette = NewObject<UBlockPaletteTable>(this);
+	ChatMessage = NewObject<UChatMessageTable>(this);
+	Container = NewObject<UContainerTable>(this);
+	DefinitionFile = NewObject<UDefinitionFileTable>(this);
+	ForcedWeather = NewObject<UForcedWeatherTable>(this);
+	ItemStack = NewObject<UItemStackTable>(this);
+	MyBookmark = NewObject<UMyBookmarkTable>(this);
+	MyChatReply = NewObject<UMyChatReplyTable>(this);
+	MyCraftJob = NewObject<UMyCraftJobTable>(this);
+	MyStat = NewObject<UMyStatTable>(this);
+	Operator = NewObject<UOperatorTable>(this);
 	Player = NewObject<UPlayerTable>(this);
+	PlayerAbilities = NewObject<UPlayerAbilitiesTable>(this);
+	PlayerLocation = NewObject<UPlayerLocationTable>(this);
+	PlayerName = NewObject<UPlayerNameTable>(this);
+	Section = NewObject<USectionTable>(this);
+	WeatherOffset = NewObject<UWeatherOffsetTable>(this);
+	World = NewObject<UWorldTable>(this);
+	WorldClock = NewObject<UWorldClockTable>(this);
+	WorldSpawn = NewObject<UWorldSpawnTable>(this);
 	/**/
 
 	/** Initialization */
+	BlockPalette->PostInitialize();
+	ChatMessage->PostInitialize();
+	Container->PostInitialize();
+	DefinitionFile->PostInitialize();
+	ForcedWeather->PostInitialize();
+	ItemStack->PostInitialize();
+	MyBookmark->PostInitialize();
+	MyChatReply->PostInitialize();
+	MyCraftJob->PostInitialize();
+	MyStat->PostInitialize();
+	Operator->PostInitialize();
 	Player->PostInitialize();
+	PlayerAbilities->PostInitialize();
+	PlayerLocation->PostInitialize();
+	PlayerName->PostInitialize();
+	Section->PostInitialize();
+	WeatherOffset->PostInitialize();
+	World->PostInitialize();
+	WorldClock->PostInitialize();
+	WorldSpawn->PostInitialize();
 	/**/
+}
+
+void URemoteReducers::AddBookmark(const EBookmarkKindType& Kind, const FString& Target)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FAddBookmarkArgs ReducerArgs(Kind, Target);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("add_bookmark"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::AddBookmark(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeAddBookmark(const FReducerEventContext& Context, const UAddBookmarkReducer* Args)
+{
+    if (!OnAddBookmark.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for AddBookmark"));
+        }
+        return false;
+    }
+
+    OnAddBookmark.Broadcast(Context, Args->Kind, Args->Target);
+    return true;
+}
+
+bool URemoteReducers::InvokeAddBookmarkWithArgs(const FReducerEventContext& Context, const FAddBookmarkArgs& Args)
+{
+    if (!OnAddBookmark.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for AddBookmark"));
+        }
+        return false;
+    }
+
+    OnAddBookmark.Broadcast(Context, Args.Kind, Args.Target);
+    return true;
+}
+
+void URemoteReducers::BreakBlock(const int64 X, const int64 Y, const int64 Z)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FBreakBlockArgs ReducerArgs(X, Y, Z);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("break_block"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::BreakBlock(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeBreakBlock(const FReducerEventContext& Context, const UBreakBlockReducer* Args)
+{
+    if (!OnBreakBlock.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for BreakBlock"));
+        }
+        return false;
+    }
+
+    OnBreakBlock.Broadcast(Context, Args->X, Args->Y, Args->Z);
+    return true;
+}
+
+bool URemoteReducers::InvokeBreakBlockWithArgs(const FReducerEventContext& Context, const FBreakBlockArgs& Args)
+{
+    if (!OnBreakBlock.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for BreakBlock"));
+        }
+        return false;
+    }
+
+    OnBreakBlock.Broadcast(Context, Args.X, Args.Y, Args.Z);
+    return true;
+}
+
+void URemoteReducers::CancelCraft(const uint64 Job)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FCancelCraftArgs ReducerArgs(Job);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("cancel_craft"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::CancelCraft(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeCancelCraft(const FReducerEventContext& Context, const UCancelCraftReducer* Args)
+{
+    if (!OnCancelCraft.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CancelCraft"));
+        }
+        return false;
+    }
+
+    OnCancelCraft.Broadcast(Context, Args->Job);
+    return true;
+}
+
+bool URemoteReducers::InvokeCancelCraftWithArgs(const FReducerEventContext& Context, const FCancelCraftArgs& Args)
+{
+    if (!OnCancelCraft.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CancelCraft"));
+        }
+        return false;
+    }
+
+    OnCancelCraft.Broadcast(Context, Args.Job);
+    return true;
+}
+
+void URemoteReducers::ClearSections(const uint32 WorldId)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FClearSectionsArgs ReducerArgs(WorldId);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("clear_sections"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::ClearSections(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeClearSections(const FReducerEventContext& Context, const UClearSectionsReducer* Args)
+{
+    if (!OnClearSections.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for ClearSections"));
+        }
+        return false;
+    }
+
+    OnClearSections.Broadcast(Context, Args->WorldId);
+    return true;
+}
+
+bool URemoteReducers::InvokeClearSectionsWithArgs(const FReducerEventContext& Context, const FClearSectionsArgs& Args)
+{
+    if (!OnClearSections.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for ClearSections"));
+        }
+        return false;
+    }
+
+    OnClearSections.Broadcast(Context, Args.WorldId);
+    return true;
+}
+
+void URemoteReducers::CraftGrid(const bool All)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FCraftGridArgs ReducerArgs(All);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("craft_grid"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::CraftGrid(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeCraftGrid(const FReducerEventContext& Context, const UCraftGridReducer* Args)
+{
+    if (!OnCraftGrid.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CraftGrid"));
+        }
+        return false;
+    }
+
+    OnCraftGrid.Broadcast(Context, Args->All);
+    return true;
+}
+
+bool URemoteReducers::InvokeCraftGridWithArgs(const FReducerEventContext& Context, const FCraftGridArgs& Args)
+{
+    if (!OnCraftGrid.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CraftGrid"));
+        }
+        return false;
+    }
+
+    OnCraftGrid.Broadcast(Context, Args.All);
+    return true;
+}
+
+void URemoteReducers::CreativeClear(const uint64 Container, const uint32 Slot)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FCreativeClearArgs ReducerArgs(Container, Slot);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("creative_clear"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::CreativeClear(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeCreativeClear(const FReducerEventContext& Context, const UCreativeClearReducer* Args)
+{
+    if (!OnCreativeClear.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CreativeClear"));
+        }
+        return false;
+    }
+
+    OnCreativeClear.Broadcast(Context, Args->Container, Args->Slot);
+    return true;
+}
+
+bool URemoteReducers::InvokeCreativeClearWithArgs(const FReducerEventContext& Context, const FCreativeClearArgs& Args)
+{
+    if (!OnCreativeClear.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CreativeClear"));
+        }
+        return false;
+    }
+
+    OnCreativeClear.Broadcast(Context, Args.Container, Args.Slot);
+    return true;
+}
+
+void URemoteReducers::CreativeTake(const FString& Item, const uint32 HotbarSlot)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FCreativeTakeArgs ReducerArgs(Item, HotbarSlot);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("creative_take"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::CreativeTake(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeCreativeTake(const FReducerEventContext& Context, const UCreativeTakeReducer* Args)
+{
+    if (!OnCreativeTake.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CreativeTake"));
+        }
+        return false;
+    }
+
+    OnCreativeTake.Broadcast(Context, Args->Item, Args->HotbarSlot);
+    return true;
+}
+
+bool URemoteReducers::InvokeCreativeTakeWithArgs(const FReducerEventContext& Context, const FCreativeTakeArgs& Args)
+{
+    if (!OnCreativeTake.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CreativeTake"));
+        }
+        return false;
+    }
+
+    OnCreativeTake.Broadcast(Context, Args.Item, Args.HotbarSlot);
+    return true;
+}
+
+void URemoteReducers::EmptyGrid()
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FEmptyGridArgs ReducerArgs;
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("empty_grid"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::EmptyGrid(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeEmptyGrid(const FReducerEventContext& Context, const UEmptyGridReducer* Args)
+{
+    if (!OnEmptyGrid.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for EmptyGrid"));
+        }
+        return false;
+    }
+
+    OnEmptyGrid.Broadcast(Context);
+    return true;
+}
+
+bool URemoteReducers::InvokeEmptyGridWithArgs(const FReducerEventContext& Context, const FEmptyGridArgs& Args)
+{
+    if (!OnEmptyGrid.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for EmptyGrid"));
+        }
+        return false;
+    }
+
+    OnEmptyGrid.Broadcast(Context);
+    return true;
+}
+
+void URemoteReducers::FillGrid(const FString& Recipe, const bool All)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FFillGridArgs ReducerArgs(Recipe, All);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("fill_grid"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::FillGrid(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeFillGrid(const FReducerEventContext& Context, const UFillGridReducer* Args)
+{
+    if (!OnFillGrid.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for FillGrid"));
+        }
+        return false;
+    }
+
+    OnFillGrid.Broadcast(Context, Args->Recipe, Args->All);
+    return true;
+}
+
+bool URemoteReducers::InvokeFillGridWithArgs(const FReducerEventContext& Context, const FFillGridArgs& Args)
+{
+    if (!OnFillGrid.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for FillGrid"));
+        }
+        return false;
+    }
+
+    OnFillGrid.Broadcast(Context, Args.Recipe, Args.All);
+    return true;
+}
+
+void URemoteReducers::MoveStack(const uint64 FromContainer, const uint32 FromSlot, const uint64 ToContainer, const uint32 ToSlot)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FMoveStackArgs ReducerArgs(FromContainer, FromSlot, ToContainer, ToSlot);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("move_stack"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::MoveStack(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeMoveStack(const FReducerEventContext& Context, const UMoveStackReducer* Args)
+{
+    if (!OnMoveStack.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for MoveStack"));
+        }
+        return false;
+    }
+
+    OnMoveStack.Broadcast(Context, Args->FromContainer, Args->FromSlot, Args->ToContainer, Args->ToSlot);
+    return true;
+}
+
+bool URemoteReducers::InvokeMoveStackWithArgs(const FReducerEventContext& Context, const FMoveStackArgs& Args)
+{
+    if (!OnMoveStack.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for MoveStack"));
+        }
+        return false;
+    }
+
+    OnMoveStack.Broadcast(Context, Args.FromContainer, Args.FromSlot, Args.ToContainer, Args.ToSlot);
+    return true;
+}
+
+void URemoteReducers::PlaceBlock(const int64 X, const int64 Y, const int64 Z, const uint32 HotbarSlot)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FPlaceBlockArgs ReducerArgs(X, Y, Z, HotbarSlot);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("place_block"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::PlaceBlock(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokePlaceBlock(const FReducerEventContext& Context, const UPlaceBlockReducer* Args)
+{
+    if (!OnPlaceBlock.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for PlaceBlock"));
+        }
+        return false;
+    }
+
+    OnPlaceBlock.Broadcast(Context, Args->X, Args->Y, Args->Z, Args->HotbarSlot);
+    return true;
+}
+
+bool URemoteReducers::InvokePlaceBlockWithArgs(const FReducerEventContext& Context, const FPlaceBlockArgs& Args)
+{
+    if (!OnPlaceBlock.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for PlaceBlock"));
+        }
+        return false;
+    }
+
+    OnPlaceBlock.Broadcast(Context, Args.X, Args.Y, Args.Z, Args.HotbarSlot);
+    return true;
+}
+
+void URemoteReducers::QuickMove(const uint64 Container, const uint32 Slot)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FQuickMoveArgs ReducerArgs(Container, Slot);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("quick_move"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::QuickMove(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeQuickMove(const FReducerEventContext& Context, const UQuickMoveReducer* Args)
+{
+    if (!OnQuickMove.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for QuickMove"));
+        }
+        return false;
+    }
+
+    OnQuickMove.Broadcast(Context, Args->Container, Args->Slot);
+    return true;
+}
+
+bool URemoteReducers::InvokeQuickMoveWithArgs(const FReducerEventContext& Context, const FQuickMoveArgs& Args)
+{
+    if (!OnQuickMove.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for QuickMove"));
+        }
+        return false;
+    }
+
+    OnQuickMove.Broadcast(Context, Args.Container, Args.Slot);
+    return true;
+}
+
+void URemoteReducers::RemoveBookmark(const EBookmarkKindType& Kind, const FString& Target)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FRemoveBookmarkArgs ReducerArgs(Kind, Target);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("remove_bookmark"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::RemoveBookmark(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeRemoveBookmark(const FReducerEventContext& Context, const URemoveBookmarkReducer* Args)
+{
+    if (!OnRemoveBookmark.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for RemoveBookmark"));
+        }
+        return false;
+    }
+
+    OnRemoveBookmark.Broadcast(Context, Args->Kind, Args->Target);
+    return true;
+}
+
+bool URemoteReducers::InvokeRemoveBookmarkWithArgs(const FReducerEventContext& Context, const FRemoveBookmarkArgs& Args)
+{
+    if (!OnRemoveBookmark.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for RemoveBookmark"));
+        }
+        return false;
+    }
+
+    OnRemoveBookmark.Broadcast(Context, Args.Kind, Args.Target);
+    return true;
+}
+
+void URemoteReducers::ReportLocation(const uint32 WorldId, const double X, const double Y, const double Z, const uint32 Moves)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FReportLocationArgs ReducerArgs(WorldId, X, Y, Z, Moves);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("report_location"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::ReportLocation(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeReportLocation(const FReducerEventContext& Context, const UReportLocationReducer* Args)
+{
+    if (!OnReportLocation.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for ReportLocation"));
+        }
+        return false;
+    }
+
+    OnReportLocation.Broadcast(Context, Args->WorldId, Args->X, Args->Y, Args->Z, Args->Moves);
+    return true;
+}
+
+bool URemoteReducers::InvokeReportLocationWithArgs(const FReducerEventContext& Context, const FReportLocationArgs& Args)
+{
+    if (!OnReportLocation.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for ReportLocation"));
+        }
+        return false;
+    }
+
+    OnReportLocation.Broadcast(Context, Args.WorldId, Args.X, Args.Y, Args.Z, Args.Moves);
+    return true;
+}
+
+void URemoteReducers::SendChat(const FString& Text)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSendChatArgs ReducerArgs(Text);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("send_chat"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SendChat(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSendChat(const FReducerEventContext& Context, const USendChatReducer* Args)
+{
+    if (!OnSendChat.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SendChat"));
+        }
+        return false;
+    }
+
+    OnSendChat.Broadcast(Context, Args->Text);
+    return true;
+}
+
+bool URemoteReducers::InvokeSendChatWithArgs(const FReducerEventContext& Context, const FSendChatArgs& Args)
+{
+    if (!OnSendChat.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SendChat"));
+        }
+        return false;
+    }
+
+    OnSendChat.Broadcast(Context, Args.Text);
+    return true;
+}
+
+void URemoteReducers::SetSpawn(const uint32 WorldId, const int64 X, const int64 Z)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSetSpawnArgs ReducerArgs(WorldId, X, Z);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("set_spawn"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SetSpawn(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSetSpawn(const FReducerEventContext& Context, const USetSpawnReducer* Args)
+{
+    if (!OnSetSpawn.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SetSpawn"));
+        }
+        return false;
+    }
+
+    OnSetSpawn.Broadcast(Context, Args->WorldId, Args->X, Args->Z);
+    return true;
+}
+
+bool URemoteReducers::InvokeSetSpawnWithArgs(const FReducerEventContext& Context, const FSetSpawnArgs& Args)
+{
+    if (!OnSetSpawn.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SetSpawn"));
+        }
+        return false;
+    }
+
+    OnSetSpawn.Broadcast(Context, Args.WorldId, Args.X, Args.Z);
+    return true;
+}
+
+void URemoteReducers::SplitStack(const uint64 Container, const uint32 Slot)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSplitStackArgs ReducerArgs(Container, Slot);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("split_stack"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SplitStack(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSplitStack(const FReducerEventContext& Context, const USplitStackReducer* Args)
+{
+    if (!OnSplitStack.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SplitStack"));
+        }
+        return false;
+    }
+
+    OnSplitStack.Broadcast(Context, Args->Container, Args->Slot);
+    return true;
+}
+
+bool URemoteReducers::InvokeSplitStackWithArgs(const FReducerEventContext& Context, const FSplitStackArgs& Args)
+{
+    if (!OnSplitStack.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SplitStack"));
+        }
+        return false;
+    }
+
+    OnSplitStack.Broadcast(Context, Args.Container, Args.Slot);
+    return true;
+}
+
+void URemoteReducers::SubmitSection(const uint32 WorldId, const int32 ChunkX, const int32 ChunkZ, const uint8 Level, const TArray<uint16>& Blocks)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSubmitSectionArgs ReducerArgs(WorldId, ChunkX, ChunkZ, Level, Blocks);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("submit_section"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SubmitSection(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSubmitSection(const FReducerEventContext& Context, const USubmitSectionReducer* Args)
+{
+    if (!OnSubmitSection.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SubmitSection"));
+        }
+        return false;
+    }
+
+    OnSubmitSection.Broadcast(Context, Args->WorldId, Args->ChunkX, Args->ChunkZ, Args->Level, Args->Blocks);
+    return true;
+}
+
+bool URemoteReducers::InvokeSubmitSectionWithArgs(const FReducerEventContext& Context, const FSubmitSectionArgs& Args)
+{
+    if (!OnSubmitSection.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SubmitSection"));
+        }
+        return false;
+    }
+
+    OnSubmitSection.Broadcast(Context, Args.WorldId, Args.ChunkX, Args.ChunkZ, Args.Level, Args.Blocks);
+    return true;
+}
+
+void URemoteReducers::SyncContent()
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSyncContentArgs ReducerArgs;
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("sync_content"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SyncContent(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSyncContent(const FReducerEventContext& Context, const USyncContentReducer* Args)
+{
+    if (!OnSyncContent.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SyncContent"));
+        }
+        return false;
+    }
+
+    OnSyncContent.Broadcast(Context);
+    return true;
+}
+
+bool URemoteReducers::InvokeSyncContentWithArgs(const FReducerEventContext& Context, const FSyncContentArgs& Args)
+{
+    if (!OnSyncContent.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SyncContent"));
+        }
+        return false;
+    }
+
+    OnSyncContent.Broadcast(Context);
+    return true;
 }
 
 void UDbConnection::PostInitProperties()
@@ -147,6 +1097,120 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     // Dispatch by typed reducer metadata
     const FString& ReducerName = ReducerEvent.Reducer.ReducerName;
 
+    if (ReducerName == TEXT("add_bookmark"))
+    {
+        FAddBookmarkArgs Args = ReducerEvent.Reducer.GetAsAddBookmark();
+        Reducers->InvokeAddBookmarkWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("break_block"))
+    {
+        FBreakBlockArgs Args = ReducerEvent.Reducer.GetAsBreakBlock();
+        Reducers->InvokeBreakBlockWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("cancel_craft"))
+    {
+        FCancelCraftArgs Args = ReducerEvent.Reducer.GetAsCancelCraft();
+        Reducers->InvokeCancelCraftWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("clear_sections"))
+    {
+        FClearSectionsArgs Args = ReducerEvent.Reducer.GetAsClearSections();
+        Reducers->InvokeClearSectionsWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("craft_grid"))
+    {
+        FCraftGridArgs Args = ReducerEvent.Reducer.GetAsCraftGrid();
+        Reducers->InvokeCraftGridWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("creative_clear"))
+    {
+        FCreativeClearArgs Args = ReducerEvent.Reducer.GetAsCreativeClear();
+        Reducers->InvokeCreativeClearWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("creative_take"))
+    {
+        FCreativeTakeArgs Args = ReducerEvent.Reducer.GetAsCreativeTake();
+        Reducers->InvokeCreativeTakeWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("empty_grid"))
+    {
+        FEmptyGridArgs Args = ReducerEvent.Reducer.GetAsEmptyGrid();
+        Reducers->InvokeEmptyGridWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("fill_grid"))
+    {
+        FFillGridArgs Args = ReducerEvent.Reducer.GetAsFillGrid();
+        Reducers->InvokeFillGridWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("move_stack"))
+    {
+        FMoveStackArgs Args = ReducerEvent.Reducer.GetAsMoveStack();
+        Reducers->InvokeMoveStackWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("place_block"))
+    {
+        FPlaceBlockArgs Args = ReducerEvent.Reducer.GetAsPlaceBlock();
+        Reducers->InvokePlaceBlockWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("quick_move"))
+    {
+        FQuickMoveArgs Args = ReducerEvent.Reducer.GetAsQuickMove();
+        Reducers->InvokeQuickMoveWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("remove_bookmark"))
+    {
+        FRemoveBookmarkArgs Args = ReducerEvent.Reducer.GetAsRemoveBookmark();
+        Reducers->InvokeRemoveBookmarkWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("report_location"))
+    {
+        FReportLocationArgs Args = ReducerEvent.Reducer.GetAsReportLocation();
+        Reducers->InvokeReportLocationWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("send_chat"))
+    {
+        FSendChatArgs Args = ReducerEvent.Reducer.GetAsSendChat();
+        Reducers->InvokeSendChatWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("set_spawn"))
+    {
+        FSetSpawnArgs Args = ReducerEvent.Reducer.GetAsSetSpawn();
+        Reducers->InvokeSetSpawnWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("split_stack"))
+    {
+        FSplitStackArgs Args = ReducerEvent.Reducer.GetAsSplitStack();
+        Reducers->InvokeSplitStackWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("submit_section"))
+    {
+        FSubmitSectionArgs Args = ReducerEvent.Reducer.GetAsSubmitSection();
+        Reducers->InvokeSubmitSectionWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("sync_content"))
+    {
+        FSyncContentArgs Args = ReducerEvent.Reducer.GetAsSyncContent();
+        Reducers->InvokeSyncContentWithArgs(Context, Args);
+        return;
+    }
 
     UE_LOG(LogTemp, Warning, TEXT("Unknown reducer: %s"), *ReducerName);
 }
@@ -249,7 +1313,159 @@ USubscriptionBuilder* USubscriptionBuilder::AddBlueprintQuery(const FBlueprintQu
 	return this;
 }
 
+USubscriptionBuilder* USubscriptionBuilder::AddBlockPaletteQuery(const FBlockPaletteQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddChatMessageQuery(const FChatMessageQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddContainerQuery(const FContainerQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddDefinitionFileQuery(const FDefinitionFileQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddForcedWeatherQuery(const FForcedWeatherQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddItemStackQuery(const FItemStackQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddMyBookmarkQuery(const FMyBookmarkQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddMyChatReplyQuery(const FMyChatReplyQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddMyCraftJobQuery(const FMyCraftJobQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddMyStatQuery(const FMyStatQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddOperatorQuery(const FOperatorQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
 USubscriptionBuilder* USubscriptionBuilder::AddPlayerQuery(const FPlayerQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddPlayerAbilitiesQuery(const FPlayerAbilitiesQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddPlayerLocationQuery(const FPlayerLocationQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddPlayerNameQuery(const FPlayerNameQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddSectionQuery(const FSectionQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddWeatherOffsetQuery(const FWeatherOffsetQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddWorldQuery(const FWorldQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddWorldClockQuery(const FWorldClockQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddWorldSpawnQuery(const FWorldSpawnQuery& Query)
 {
 	FBlueprintQuery GenericQuery;
 	GenericQuery.Sql = Query.Sql;

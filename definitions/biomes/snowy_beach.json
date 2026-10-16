@@ -1,0 +1,12 @@
+{
+  "id": "voxeltech:snowy_beach",
+  "name": "Snowy Beach",
+  "place": "shore",
+  "temperature": 0.1,
+  "humidity": 0.5,
+  "surface": "voxeltech:snow",
+  "soil": "voxeltech:sand",
+  "soil_depth": [2, 4],
+  "map_color": "#e6e6dc",
+  "weather": {"wind": 1.4, "precipitation": 0.8}
+}

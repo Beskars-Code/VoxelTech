@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:iron_vein",
+  "name": "Iron Vein",
+  "weight": 30,
+  "heights": [15, 50],
+  "thickness": 7,
+  "radius": 16,
+  "density": 0.6,
+  "primary": "voxeltech:ore/iron",
+  "secondary": "voxeltech:ore/magnetite",
+  "between": "voxeltech:ore/limonite",
+  "sporadic": "voxeltech:ore/gold"
+}

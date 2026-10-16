@@ -1,0 +1,32 @@
+{
+  "id": "voxeltech:gravel",
+  "name": "Gravel",
+  "random_rotation": true,
+  "model": {
+    "colors": {
+      "deep": "#5d5a57",
+      "dark": "#76726e",
+      "base": "#8d8984",
+      "light": "#a7a29c",
+      "rust": "#8a6f5c"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["deep", "dark", "base", "light", "rust"], "scale": 2.5, "seed": 131 } }
+    ]
+  },
+  "details": {
+    "colors": {
+      "pebble_deep": "#5d5a57",
+      "pebble_dark": "#76726e",
+      "pebble": "#8d8984",
+      "pebble_light": "#a7a29c",
+      "pebble_rust": "#8a6f5c"
+    },
+    "steps": [
+      { "bumps": { "height": 1, "scale": 2, "seed": 132 } },
+      { "patches": { "colors": ["pebble_deep", "pebble_dark", "pebble", "pebble_light"], "height": [1, 3], "amount": 0.3, "scale": 2.5, "seed": 133 } },
+      { "patches": { "colors": ["pebble_dark", "pebble_rust"], "height": [1, 2], "amount": 0.06, "scale": 2, "seed": 134 } }
+    ]
+  }
+}

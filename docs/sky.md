@@ -1,0 +1,60 @@
+# Sky
+
+How day and night work, a world's `sky` section, and `/time`. Run the commands from the repository root.
+
+## How it works
+
+- **One clock for everyone.** The time of day and the moons are a pure function of the world's `sky` section, the UTC time and the server's `world_clock` row (`crates/sky`). Every game computes them itself; the server sends nothing per frame, and computes them too when a player types `/time`. Each game uses its computer's UTC clock, the same known gap as the weather (`docs/weather.md`).
+- **The sun** rises in the east, crosses the south and sets in the west, on a tilted circle worked out from the world's `daylight` and `noon_height`. Unreal's sky atmosphere colors sunrise and sunset and darkens the sky once it sets; the volumetric clouds and the sky light follow.
+- **A moon stands where its phase puts it**, as the real moon does: it trails the sun by its age, a full turn per cycle. A full moon rises at sunset and is up all night; a half moon is up half the night (the first quarter in the evening, the last quarter in the morning); a crescent shows only near dusk or dawn; a new moon crosses the sky with the sun and cannot be seen, so that night is the darkest. Its lit side always faces the sun, and its light (the atmosphere's second light) grows with how much of it is lit.
+- **A night is named after its moon's phase at midnight**, one of 8: new, waxing crescent, first quarter, waxing gibbous, full, waning gibbous, last quarter, waning crescent. With `"cycle_days": 8`, each night shows the next phase.
+- **Night stays night, but readable.** At night the moon's light (the atmosphere's second light) comes from the first moon while it is up and lit, and faintly from high above on any night (starlight and the night sky's glow, `voxel.Sky.NightLight`, a share of the sun's light: 0.012, plus 0.02 under a full moon). The atmosphere scatters it into a dark blue night sky that the sky light catches; at night the sky light is brighter (`voxel.Sky.NightSkyLight`, 4 times its day brightness), because night light comes from the whole sky, so the sides and undersides of things are not black (Lumen keeps it out of caves). The glow from above is a wide light (40 degrees), so a moonless night casts soft shadows; as the moon gives more of the light, it narrows to the moon's size and its shadows sharpen. Fog glows in the open sky's light in color (`GetDaylightColor`: the sun's through the air, nearly white high up and red as it sets, plus the night's), so far land fades into a red dusk instead of a grey haze. Exposure is lowered as daylight fades (`voxel.Sky.NightExposure`, -2 stops), so auto-exposure does not brighten a night back to day and torches still read as lights. Storms darken the sky further (the weather tells the sky how dark), and lightning flashes it.
+- **Unreal's own pieces:** the sky atmosphere with the sun and the moon as its two lights, volumetric clouds lit by both, a sky light capturing the sky as it changes, and the CelestialVault plugin's art: its moon material and texture, its catalog of the brightest stars, and its Milky Way dome (a sky material that also draws the atmosphere and the sun's disc). CelestialVault needs the DaySequence plugin; we use neither one's time-of-day actor.
+
+## A world's sky (`sky` in `definitions/worlds/*.json`)
+
+```json
+"sky": {
+  "day_minutes": 60, "daylight": 0.67, "noon_height": 62,
+  "moons": [ { "name": "Moon", "cycle_days": 8, "size": 1.4 } ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `day_minutes` | Real minutes in one day and night (1 to 1440). |
+| `daylight` | Share of the day the sun is up (0.5 to 0.9). Terra's 0.67 gives about 40 minutes of day and 20 of night. |
+| `noon_height` | How high the sun stands at noon, in degrees above the horizon (10 to 90). |
+| `moons` | Optional, any number: `name`, `cycle_days` (days from one new moon to the next, 1 to 1000) and `size` (how wide it looks, 0.05 to 20 degrees; Earth's moon is about 0.5). The first moon lights the night and is the one `/time moon` uses. |
+
+A world without `sky` keeps the level's fixed sun and has no moon or stars. Check the files with `cargo run -q --manifest-path crates/Cargo.toml -p blocktool -- validate`; after a change, publish and run `spacetime call --server local voxeltech sync_content`.
+
+## `/time`
+
+- `/time` tells anyone the time, day or night, each moon's phase and how much of it is lit, and the sunrise and sunset times.
+- `/time set <sunrise|noon|sunset|midnight|hh:mm>` (operators) jumps forward to the next time the clock shows that, for everyone.
+- `/time moon <new|first|full|last>` (operators) jumps forward to the next time the first moon is best seen in that phase: midnight for a new (the darkest night) or full moon, an hour after sunset for a first quarter, an hour before sunrise for a last quarter.
+
+The clock only jumps forward, so the moons keep going through their phases in order. A moment passed less than 5 minutes ago on the clock still counts as now, so sending the same command twice does not jump a whole day.
+
+## In the game
+
+- `UVoxelSkySubsystem` (`Source/VoxelTech/*/Sky/`) builds the sky from the server's definitions, reads `world_clock`, and shows the sky for each frame. `GetDaylight` (how brightly the open sky lights things, as a share of the day's) comes from the same numbers as the lights, so rain, snow, fog and the far terrain, which light themselves, match the land.
+- `AVoxelSkyActor` turns the level's sun, adds the moon's light, the moons (`UVoxelMoonComponent`), the stars (`UVoxelStarsComponent`) and the Milky Way, keeps the sky light capturing the sky, and owns the light levels and the exposure. Only one of the sun and the moon's light leads at a time: it casts the shadows and is the main light for translucency, water and fog (`ForwardShadingPriority`), so Unreal never warns about competing directional lights.
+- `voxel.Sky.Hour <0 to 24>` holds the sky at that hour of the clock's current day on this machine only, for tests (`-1` follows the clock again). Playtests hold noon so captures compare between runs: `-VoxelPlaytestTime=hh:mm` holds another hour, `-VoxelPlaytestTime=clock` follows the world's clock (use it with `/time`).
+
+## Looking at it
+
+One run takes every view (about 4 seconds each after the game starts), into `Saved\Screenshots\sky_<shot>.png`:
+
+```powershell
+powershell -File Tools\playtest_capture.ps1 -Name sky -Settle 8 -Shots ("noon 12:00 64,256,64,90,10;" +
+    "sunset 19:58 64,256,64,180,5;" +
+    "newmoon clock 64,256,64,90,8 /time moon new;" +
+    "firstquarter clock 64,256,64,135,25 /time moon first;" +
+    "fullmoon clock 64,256,64,90,12 /time moon full")
+```
+
+- `noon` and `sunset` hold the hour on this machine only; the moon shots move the server's clock forward (`/time moon`) and follow it (`clock`).
+- `newmoon` is the darkest night: tree sides and far land should read as dark shapes, not black cutouts.
+- `firstquarter` faces south-west in the evening; `fullmoon` and `newmoon` face south at midnight.

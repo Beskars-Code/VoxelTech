@@ -1,0 +1,28 @@
+{
+  "id": "voxeltech:dirt",
+  "name": "Dirt",
+  "random_rotation": true,
+  "blends_with": ["voxeltech:grass_block", "voxeltech:coarse_dirt", "voxeltech:podzol", "voxeltech:mud", "voxeltech:sand", "voxeltech:gravel", "voxeltech:savanna_grass", "voxeltech:jungle_grass"],
+  "model": {
+    "colors": {
+      "dark": "#5e4129",
+      "base": "#765335",
+      "light": "#8c6643"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["dark", "base", "light"], "scale": 2.5, "seed": 21 } }
+    ]
+  },
+  "details": {
+    "colors": {
+      "clod_dark": "#5e4129",
+      "clod": "#765335",
+      "clod_light": "#8c6643"
+    },
+    "steps": [
+      { "bumps": { "height": 1, "scale": 3, "seed": 22 } },
+      { "patches": { "colors": ["clod_dark", "clod", "clod_light"], "height": [1, 2], "amount": 0.12, "scale": 1.5, "seed": 23 } }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:dead_spruce_tree",
+  "name": "Dead Spruce",
+  "weight": 1,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/spruce",
+      "leaves": "voxeltech:leaves/spruce",
+      "trunk_height": [8, 14],
+      "crown": "none",
+      "crown_radius": [1, 2]
+    }
+  }
+}

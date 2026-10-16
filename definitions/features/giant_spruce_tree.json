@@ -1,0 +1,15 @@
+{
+  "id": "voxeltech:giant_spruce_tree",
+  "name": "Giant Spruce",
+  "weight": 2,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/spruce",
+      "leaves": "voxeltech:leaves/spruce",
+      "trunk_height": [32, 46],
+      "trunk_width": 3,
+      "crown": "cone",
+      "crown_radius": [7, 9]
+    }
+  }
+}

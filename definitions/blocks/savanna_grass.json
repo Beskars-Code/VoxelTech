@@ -1,0 +1,35 @@
+{
+  "id": "voxeltech:savanna_grass",
+  "name": "Savanna Grass",
+  "random_rotation": true,
+  "model": {
+    "colors": {
+      "dirt_dark": "#5e4129",
+      "dirt": "#765335",
+      "dirt_light": "#8c6643",
+      "dry_dark": "#8f8a3e",
+      "dry": "#ada64e",
+      "dry_light": "#c8bf68"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "dirt" } },
+      { "noise": { "colors": ["dirt_dark", "dirt", "dirt_light"], "scale": 2.5, "seed": 21 } },
+      { "coat": { "face": "top", "color": "dry", "depth": [3, 8], "scale": 3, "seed": 301 } },
+      { "noise": { "colors": ["dry_dark", "dry", "dry_light"], "scale": 2, "seed": 302, "only": ["dry"] } }
+    ]
+  },
+  "details": {
+    "colors": {
+      "straw_dark": "#8f8a3e",
+      "straw": "#ada64e",
+      "straw_light": "#c8bf68",
+      "straw_pale": "#d2c87a"
+    },
+    "steps": [
+      { "bumps": { "height": 1, "scale": 2, "seed": 303, "faces": ["top"] } },
+      { "patches": { "colors": ["straw_dark", "straw", "straw_light"], "height": [1, 2], "amount": 0.3, "scale": 1.5, "seed": 304, "faces": ["top"] } },
+      { "patches": { "colors": ["straw", "straw_light", "straw_pale"], "height": [2, 5], "amount": 0.08, "scale": 1, "seed": 305, "faces": ["top"] } },
+      { "bumps": { "height": 1, "scale": 3, "seed": 34, "faces": ["north", "south", "east", "west"] } }
+    ]
+  }
+}

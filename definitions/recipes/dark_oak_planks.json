@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:dark_oak_planks",
+  "station": "hand",
+  "ingredients": [{ "item": "voxeltech:log/dark_oak", "count": 1 }],
+  "result": { "item": "voxeltech:planks/dark_oak", "count": 4 },
+  "seconds": 1
+}

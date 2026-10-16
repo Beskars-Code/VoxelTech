@@ -1,6 +1,7 @@
 #include "Connection/VoxelConnectionSubsystem.h"
 
 #include "Connection/Credentials.h"
+#include "Containers/Ticker.h"
 #include "ModuleBindings/Tables/PlayerTable.g.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVoxelConnection, Log, All);
@@ -33,7 +34,20 @@ void UVoxelConnectionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 	UE_LOG(LogVoxelConnection, Log, TEXT("Connecting to %s, database '%s'"), *ServerUri, *DatabaseName);
 	Connection = Builder->Build();
-	Connection->SetAutoTicking(true);
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UVoxelConnectionSubsystem::TickConnection));
+}
+
+bool UVoxelConnectionSubsystem::TickConnection(float DeltaTime)
+{
+	if (!Connection) { return false; }
+	const double Began = FPlatformTime::Seconds();
+	Connection->FrameTick();
+	const double Elapsed = FPlatformTime::Seconds() - Began;
+	if (Elapsed >= 0.05)
+	{
+		UE_LOG(LogVoxelConnection, Warning, TEXT("Connection FrameTick took %.3f seconds"), Elapsed);
+	}
+	return true;
 }
 
 void UVoxelConnectionSubsystem::Deinitialize()
@@ -49,6 +63,7 @@ void UVoxelConnectionSubsystem::Deinitialize()
 void UVoxelConnectionSubsystem::HandleConnect(UDbConnection* InConnection, FSpacetimeDBIdentity Identity, const FString& Token)
 {
 	UE_LOG(LogVoxelConnection, Log, TEXT("Connected as %s"), *Identity.ToHex());
+	Problem = FText::GetEmpty();
 	UCredentials::SaveToken(Token);
 
 	FOnSubscriptionApplied AppliedDelegate;
@@ -59,11 +74,13 @@ void UVoxelConnectionSubsystem::HandleConnect(UDbConnection* InConnection, FSpac
 void UVoxelConnectionSubsystem::HandleConnectError(const FString& Error)
 {
 	UE_LOG(LogVoxelConnection, Error, TEXT("Connection failed: %s. Is 'spacetime start' running?"), *Error);
+	Problem = NSLOCTEXT("VoxelConnection", "ConnectFailed", "Cannot reach the server. Is 'spacetime start' running?");
 }
 
 void UVoxelConnectionSubsystem::HandleDisconnect(UDbConnection* InConnection, const FString& Error)
 {
 	UE_LOG(LogVoxelConnection, Warning, TEXT("Disconnected: %s"), Error.IsEmpty() ? TEXT("closed") : *Error);
+	Problem = NSLOCTEXT("VoxelConnection", "Disconnected", "Lost the connection to the server.");
 }
 
 void UVoxelConnectionSubsystem::HandleSubscriptionApplied(FSubscriptionEventContext Context)
@@ -71,4 +88,9 @@ void UVoxelConnectionSubsystem::HandleSubscriptionApplied(FSubscriptionEventCont
 	const TArray<FPlayerType> Players = Connection->Db->Player->Iter();
 	const int32 OnlineCount = Players.FilterByPredicate([](const FPlayerType& Player) { return Player.Online; }).Num();
 	UE_LOG(LogVoxelConnection, Log, TEXT("Subscribed: %d players known, %d online"), Players.Num(), OnlineCount);
+	if (!bTablesReady)
+	{
+		bTablesReady = true;
+		OnTablesReady.Broadcast();
+	}
 }

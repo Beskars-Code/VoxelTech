@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:red_rock",
+  "name": "Red Rock",
+  "weight": 3,
+  "shape": {
+    "boulder": {
+      "blocks": [
+        "voxeltech:red_sandstone",
+        "voxeltech:terracotta/orange"
+      ],
+      "radius": [2, 4]
+    }
+  }
+}

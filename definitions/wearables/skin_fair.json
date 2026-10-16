@@ -1,0 +1,42 @@
+{
+  "id": "voxeltech:skin_fair",
+  "name": "Fair skin",
+  "entity": "voxeltech:player",
+  "slot": "skin",
+  "colors": {
+    "skin": "#dcae88",
+    "shade": "#d2a37d",
+    "light": "#e3b892",
+    "ear": "#c99a74"
+  },
+  "parts": {
+    "head": [
+      { "box": { "from": [1, 1, 1], "to": [14, 14, 14], "color": "skin" } },
+      { "box": { "from": [6, 6, 0], "to": [8, 9, 0], "color": "skin" } },
+      { "box": { "from": [6, 6, 15], "to": [8, 9, 15], "color": "skin" } },
+      { "box": { "from": [7, 7, 0], "to": [7, 8, 0], "color": "ear" } },
+      { "box": { "from": [7, 7, 15], "to": [7, 8, 15], "color": "ear" } },
+      { "noise": { "colors": ["shade", "skin", "skin", "light"], "scale": 3, "seed": 11, "only": ["skin"] } }
+    ],
+    "body": [
+      { "box": { "from": [1, 1, 1], "to": [8, 21, 14], "color": "skin" } },
+      { "noise": { "colors": ["shade", "skin", "skin", "light"], "scale": 3, "seed": 12, "only": ["skin"] } }
+    ],
+    "right_arm": [
+      { "box": { "from": [1, 1, 1], "to": [8, 21, 7], "color": "skin" } },
+      { "noise": { "colors": ["shade", "skin", "skin", "light"], "scale": 3, "seed": 13, "only": ["skin"] } }
+    ],
+    "left_arm": [
+      { "box": { "from": [1, 1, 1], "to": [8, 21, 7], "color": "skin" } },
+      { "noise": { "colors": ["shade", "skin", "skin", "light"], "scale": 3, "seed": 14, "only": ["skin"] } }
+    ],
+    "right_leg": [
+      { "box": { "from": [1, 0, 1], "to": [8, 20, 7], "color": "skin" } },
+      { "noise": { "colors": ["shade", "skin", "skin", "light"], "scale": 3, "seed": 15, "only": ["skin"] } }
+    ],
+    "left_leg": [
+      { "box": { "from": [1, 0, 1], "to": [8, 20, 7], "color": "skin" } },
+      { "noise": { "colors": ["shade", "skin", "skin", "light"], "scale": 3, "seed": 16, "only": ["skin"] } }
+    ]
+  }
+}

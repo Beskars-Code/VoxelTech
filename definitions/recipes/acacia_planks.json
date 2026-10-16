@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:acacia_planks",
+  "station": "hand",
+  "ingredients": [{ "item": "voxeltech:log/acacia", "count": 1 }],
+  "result": { "item": "voxeltech:planks/acacia", "count": 4 },
+  "seconds": 1
+}

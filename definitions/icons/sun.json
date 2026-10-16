@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:sun",
+  "pixels": [
+    ".....Y.....",
+    ".Y...Y...Y.",
+    "..Y.KKK.Y..",
+    "...KOOOK...",
+    "..KOLOOOK..",
+    "YYKOOOOOKYY",
+    "..KOOOODK..",
+    "...KODDK...",
+    "..Y.KKK.Y..",
+    ".Y...Y...Y.",
+    ".....Y....."
+  ],
+  "palette": { "D": "#D9831A", "K": "#7A4A0E", "L": "#FFE08A", "O": "#F5A623", "Y": "#F7C948" }
+}

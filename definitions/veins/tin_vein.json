@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:tin_vein",
+  "name": "Tin Vein",
+  "weight": 20,
+  "heights": [10, 40],
+  "thickness": 7,
+  "radius": 16,
+  "density": 0.6,
+  "primary": "voxeltech:ore/tin",
+  "secondary": "voxeltech:ore/tin",
+  "between": "voxeltech:ore/sphalerite",
+  "sporadic": "voxeltech:ore/silver"
+}

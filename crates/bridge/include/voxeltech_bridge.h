@@ -1,0 +1,607 @@
+// C interface to the VoxelTech Rust crates (crates/bridge/src/lib.rs and gameplay.rs).
+// The Unreal game uses it to bake and mesh blocks, creatures and items, and to
+// move creatures, with the same code as
+// blocktool and the server. Keep this file in step with the Rust.
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* UTF-8 text that is not null-terminated. */
+typedef struct VtText
+{
+	const char* data;
+	size_t length;
+} VtText;
+
+typedef struct VtDefinitionFile
+{
+	VtText path; /* such as "blocks/stone.json" */
+	VtText text;
+} VtDefinitionFile;
+
+typedef struct VtPaletteEntry
+{
+	uint16_t number;
+	VtText variant; /* such as "voxeltech:log/oak" */
+} VtPaletteEntry;
+
+/* A finished mesh. Positions are in blocks relative to the section's corner,
+ * x east, y up, z south; triangles wind counter-clockwise seen from outside.
+ * The arrays stay valid until vt_mesh_free. */
+typedef struct VtMesh
+{
+	const float* positions;  /* 3 per vertex */
+	const float* normals;    /* 3 per vertex */
+	const float* tangents;   /* 3 per vertex: where texture u grows */
+	const float* bitangents; /* 3 per vertex: where texture v grows */
+	const float* uvs;        /* 2 per vertex: 0 to 1 across the face */
+	const uint32_t* tiles;   /* 1 per vertex: the face's atlas tile */
+	const uint8_t* colors;   /* 4 per vertex, RGBA: terrain faces keep blend bits in R, a random-turn flag in G (255 or 0), open sides in A */
+	const float* neighbors;  /* 4 per vertex: tiles of the flush faces past +u, -u, +v, -v (-1 for none) */
+	size_t vertex_count;
+	const uint32_t* indices;
+	size_t index_count;
+	void* owner;
+} VtMesh;
+
+typedef struct VtTerrain VtTerrain;
+
+/* Builds the terrain from the server's definition files and block palette.
+ * Returns NULL on a broken definition and writes the reason to *error
+ * (free it with vt_free_error). */
+VtTerrain* vt_terrain_new(const VtDefinitionFile* files, size_t file_count, const VtPaletteEntry* palette, size_t palette_count, char** error);
+void vt_terrain_free(VtTerrain* terrain);
+
+/* The ID of the world type players start in. Valid while the terrain lives. */
+VtText vt_terrain_home_world_type(const VtTerrain* terrain);
+
+/* A solid mesh (with collision) and a liquid mesh (without). The horizon's tiles use it. */
+typedef struct VtSectionMeshes
+{
+	VtMesh solid;  /* blocks, drawn with the terrain material and given collision */
+	VtMesh liquid; /* liquid surfaces, drawn with the liquid material, no collision */
+} VtSectionMeshes;
+
+/* Meshes one section from 17 * 17 * 17 palette numbers: the section plus a
+ * one-block border from its six neighbors, x fastest, then z, then y, 0 for
+ * missing neighbors. Solid, cutout and lit vertices carry their block's open sides
+ * in the color alpha (bit i for direction i: +x, -x, +y, -y, +z, -z).
+ * Safe to call from many threads at once. */
+typedef struct VtChunkMeshes
+{
+	VtMesh solid;   /* opaque blocks' flat faces: terrain material, collision */
+	VtMesh cutout;  /* see-through blocks' (leaves) flat faces: cut-out material */
+	VtMesh lit;     /* flat faces of opaque blocks that give light (lamps): terrain material, collision, casts no shadows */
+	VtMesh details; /* shells above faces of blocks with raised details: details material */
+	VtMesh liquid;  /* liquid surfaces: liquid material, no collision */
+} VtChunkMeshes;
+
+VtChunkMeshes vt_terrain_mesh(const VtTerrain* terrain, const uint16_t* padded_blocks);
+void vt_mesh_free(VtMesh mesh); /* free each mesh of a VtChunkMeshes or VtSectionMeshes */
+
+/* The voxel atlas: every block's full 31-cube of colors as 31 height slices
+ * of 32 by 32 RGBA8 texels (alpha 255 solid, 0 empty). Shape i (the atlas
+ * tile index / 6) owns slices 31 * i to 31 * i + 30, one per height y;
+ * inside a slice, column x, row z. */
+typedef struct VtVoxelAtlas
+{
+	uint32_t slices_per_row;
+	uint32_t width;
+	uint32_t height;
+	const uint8_t* pixels; /* valid while the terrain lives */
+} VtVoxelAtlas;
+
+VtVoxelAtlas vt_terrain_voxel_atlas(const VtTerrain* terrain);
+
+/* Whether a palette number is a liquid, such as water. */
+bool vt_terrain_is_liquid(const VtTerrain* terrain, uint16_t number);
+
+/* A plant's voxel mesh (grass, flowers, a torch), centered on its block's bottom face, in
+ * blocks; empty (vertex_count 0) for any other block. A block with light marks its glowing
+ * voxels with vertex alpha 255 (0 for the rest). Free it with vt_mesh_free. */
+VtMesh vt_terrain_plant_mesh(const VtTerrain* terrain, uint16_t number);
+
+/* The light a block gives off, such as a torch's: level is how many blocks it reaches (1 to 15, 0 for none),
+ * color its sRGB color, flicker how much it flickers like a flame (0 steady to 1). */
+typedef struct VtLight
+{
+	uint8_t level;
+	uint8_t color[3];
+	float flicker;
+} VtLight;
+
+VtLight vt_terrain_light(const VtTerrain* terrain, uint16_t number);
+
+/* Whether blocks of this palette number play ambient effects (a torch's flame, leaves falling):
+ * their spots go to vt_effects_set_column. */
+bool vt_terrain_has_ambient_effects(const VtTerrain* terrain, uint16_t number);
+
+/* The tile atlas: one tile per block face with its voxel colors (RGB) and
+ * relief height (A: 255 on the face, lower in dents). */
+typedef struct VtAtlas
+{
+	uint32_t tiles_per_row;
+	uint32_t tile_rows;
+	uint32_t tile_texels;  /* 32 for face tiles: 31 voxels plus one padding texel */
+	uint32_t mip_count;
+	float relief_depth;    /* depth of the lowest height, as a share of a block side */
+	/* Face tiles' alpha: for see-through blocks the height (0 for a gap); for solid blocks 255, or 0 where the voxel glows. */
+} VtAtlas;
+
+VtAtlas vt_terrain_atlas(const VtTerrain* terrain);
+
+/* RGBA8 pixels of one mip level. Mip 0 is tiles_per_row * tile_texels wide
+ * and tile_rows * tile_texels tall; each level halves both. Valid while the terrain lives. */
+const uint8_t* vt_terrain_atlas_mip(const VtTerrain* terrain, uint32_t level);
+
+/* How the details atlas is laid out: one tile per face of each block with details, holding the
+ * face's whole details pattern (4 by 4 blocks), tile_texels the pattern plus one padding texel; no mips. */
+VtAtlas vt_terrain_details_atlas(const VtTerrain* terrain);
+
+/* RGBA8 pixels of the details atlas: each face's raised details pattern, color in RGB and height
+ * in alpha (31 per voxel, 0 for none). Valid while the terrain lives. */
+const uint8_t* vt_terrain_details_atlas_pixels(const VtTerrain* terrain);
+
+void vt_free_error(char* error);
+
+/* ---- Distant terrain (crates/bridge/src/horizon/) ---- */
+
+typedef struct VtHorizon VtHorizon;
+
+/* Expensive, immutable generator. Create once on a worker, using the home
+ * world's seed and the server definitions/palette. Returns NULL and an error
+ * freed with vt_free_error on invalid content. Terrain must remain live for
+ * construction; only its immutable palette colors are read and copied. */
+VtHorizon* vt_horizon_new(const VtTerrain* terrain, const VtDefinitionFile* files, size_t file_count,
+    const VtPaletteEntry* palette, size_t palette_count, uint64_t seed, char** error);
+void vt_horizon_free(VtHorizon* horizon);
+
+typedef struct VtHorizonInfo
+{
+    int32_t half_size; /* world border, in blocks from its center */
+    int32_t height;
+} VtHorizonInfo;
+
+VtHorizonInfo vt_horizon_info(const VtHorizon* horizon);
+
+typedef struct VtHorizonColumn
+{
+    int32_t x;
+    int32_t z;
+    int32_t solid_height;
+    int32_t liquid_height;
+    uint16_t solid;
+    uint16_t liquid;
+} VtHorizonColumn;
+
+/* A tile is 15 * 2^level blocks wide, level 0..13. Coordinates index tiles,
+ * including negative ones. At most 17 * 17 sampled authoritative columns
+ * override the generator. Heights are top block y + 1 (zero means air).
+ * Every cell is a block column: a flat top at its sampled height, walls down to
+ * lower neighbors, flat colors. Safe on several workers. */
+typedef struct VtHorizonTile
+{
+    VtSectionMeshes meshes;
+    const float* column_tops; /* 16 * 16 column tops, row-major Z then X: the tile's 15 cells and its east/south border samples */
+    float min_height;
+    float max_height;
+    float coarsening_error; /* how far these columns sit from the parent's coarser columns, in blocks */
+    uint32_t flags; /* bit 0 shoreline, bit 1 morphs from the parent */
+    void* owner;
+} VtHorizonTile;
+/* parent_tops is null or the parent tile's 16 * 16 column tops: each vertex then carries in
+ * u how far it starts above its place, so the tile can settle from the parent's shape. */
+VtHorizonTile vt_horizon_mesh(const VtHorizon* horizon, int32_t tile_x, int32_t tile_z,
+	uint8_t level, const VtHorizonColumn* columns, size_t column_count, const float* parent_tops);
+void vt_horizon_tile_free(VtHorizonTile tile);
+
+/* ---- Creatures, items and movement (crates/bridge/src/gameplay.rs) ---- */
+
+typedef struct VtGameplay VtGameplay;
+
+/* Built from the same definition files and palette as the terrain. Returns
+ * NULL on a broken definition and writes the reason to *error. */
+VtGameplay* vt_gameplay_new(const VtDefinitionFile* files, size_t file_count, const VtPaletteEntry* palette, size_t palette_count, char** error);
+void vt_gameplay_free(VtGameplay* gameplay);
+
+/* Creatures are numbered from 0. This is the one players are. */
+uint32_t vt_player_entity(const VtGameplay* gameplay);
+
+typedef struct VtEntityInfo
+{
+	float width;      /* hitbox, in blocks */
+	float height;
+	float eye_height;
+	uint32_t part_count;
+	uint32_t equipment_slot_count;
+} VtEntityInfo;
+
+VtEntityInfo vt_entity_info(const VtGameplay* gameplay, uint32_t entity);
+
+/* A value the server keeps for each creature of a type, such as health, shown as a bar. Its texts live as long as the
+ * gameplay. */
+typedef struct VtStat
+{
+	VtText id;          /* such as "health": the server's my_stat rows name it */
+	VtText name;
+	float max;
+	uint8_t color[3];   /* its bar's color, sRGB */
+	VtText icon;        /* the icon ID beside its bar */
+} VtStat;
+
+/* A creature's stats, in file order. */
+uint32_t vt_entity_stat_count(const VtGameplay* gameplay, uint32_t entity);
+VtStat vt_entity_stat(const VtGameplay* gameplay, uint32_t entity, uint32_t stat);
+
+/* An icon from definitions/icons: width by height RGBA8, rows top to bottom; the pixels live as long as the gameplay. */
+typedef struct VtIcon
+{
+	uint32_t width;
+	uint32_t height;
+	const uint8_t* rgba;
+} VtIcon;
+
+/* Fills out with icon id; false when there is no such icon. */
+bool vt_icon(const VtGameplay* gameplay, VtText id, VtIcon* out);
+/* The icon ID a weather type shows, or an empty text when it has none. It lives as long as the gameplay. */
+VtText vt_weather_type_icon(const VtGameplay* gameplay, VtText weather_type);
+
+typedef struct VtPart
+{
+	VtText name;
+	float pivot[3];      /* the joint, in blocks from between the feet: x front, y up, z right */
+	uint8_t animation;   /* 0: still, 1: tilts with the look, 2: swings while walking */
+	float swing_angle;   /* degrees */
+	float swing_phase;   /* 0 to 1 */
+} VtPart;
+
+VtPart vt_entity_part(const VtGameplay* gameplay, uint32_t entity, uint32_t part);
+
+/* Slot N of the creature is slot N of the server's equipment container. */
+VtText vt_entity_equipment_slot(const VtGameplay* gameplay, uint32_t entity, uint32_t slot);
+
+/* Meshes every part in the default appearance, wearing the given item IDs
+ * (items it cannot wear are skipped). Writes part_count meshes to out_meshes,
+ * positions in blocks relative to each part's joint, colors in the vertex
+ * colors. Free each with vt_mesh_free. */
+void vt_entity_mesh(const VtGameplay* gameplay, uint32_t entity, const VtText* worn_items, size_t worn_count, VtMesh* out_meshes);
+
+/* Draws one part (such as "head") seen from the front, in the default appearance wearing the given item IDs:
+ * size * size RGBA8, rows top to bottom, transparent where empty. Returns false when there is no part of that name. */
+bool vt_entity_part_icon(const VtGameplay* gameplay, uint32_t entity, VtText part, const VtText* worn_items, size_t worn_count,
+	uint32_t size, uint8_t* out_rgba);
+
+/* Draws the whole creature wearing the given item IDs, turned yaw degrees from facing the viewer, seen a little from above:
+ * size * size RGBA8, rows top to bottom, transparent where empty. */
+void vt_entity_picture(const VtGameplay* gameplay, uint32_t entity, const VtText* worn_items, size_t worn_count, float yaw,
+	uint32_t size, uint8_t* out_rgba);
+
+typedef struct VtItem
+{
+	VtText name;
+	uint32_t stack;       /* how many fit in one slot */
+	int32_t worn_entity;  /* the creature and equipment slot it is worn in, or -1 for both */
+	int32_t worn_slot;
+	bool block;           /* whether it places a block */
+} VtItem;
+
+/* Returns false for an unknown item ID. The name lives as long as the gameplay. */
+bool vt_item(const VtGameplay* gameplay, VtText id, VtItem* out);
+
+/* Item types: files in definitions/items and every placeable block, in ID order.
+ * IDs live as long as the gameplay. */
+uint32_t vt_item_count(const VtGameplay* gameplay);
+VtText vt_item_id(const VtGameplay* gameplay, uint32_t index);
+
+/* Draws an item's icon (a worn item's wearable, or a block's model): size * size RGBA8, rows top to bottom, transparent
+ * where empty. Returns false when the item has nothing to draw yet. */
+bool vt_item_icon(const VtGameplay* gameplay, VtText id, uint32_t size, uint8_t* out_rgba);
+
+/* Some number of one item. */
+typedef struct VtItemCount
+{
+	VtText item;
+	uint32_t count;
+} VtItemCount;
+
+/* A recipe: where it is made ("hand"), how long one craft takes, what it makes, how many ingredients it uses, and how
+ * its items lie in the 3x3 crafting grid. A shaped recipe is a drawing of width by height cells that fits anywhere in
+ * the grid (never mirrored); a shapeless one takes its ingredients in any cells. */
+typedef struct VtRecipe
+{
+	VtText id;
+	VtText station;
+	float seconds;
+	VtItemCount result;
+	uint32_t ingredient_count; /* both shapes: each item once, with how many grid cells hold it */
+	bool shaped;
+	uint32_t width;            /* shaped: the drawing's columns and rows, 1 to 3; 0 when shapeless */
+	uint32_t height;
+} VtRecipe;
+
+/* Recipes in ID order; their texts live as long as the gameplay. */
+uint32_t vt_recipe_count(const VtGameplay* gameplay);
+void vt_recipe(const VtGameplay* gameplay, uint32_t index, VtRecipe* out);
+/* What one craft uses: an item and how many grid cells hold it (one item per cell). */
+VtItemCount vt_recipe_ingredient(const VtGameplay* gameplay, uint32_t index, uint32_t ingredient);
+/* Cell N (below width * height) of a shaped recipe's drawing, row by row from the top left: its item, or an empty text
+ * for an empty cell. */
+VtText vt_recipe_cell(const VtGameplay* gameplay, uint32_t index, uint32_t cell);
+/* The recipe the crafting grid makes, as its index in ID order, or -1. items and counts each hold the grid's 9 cells,
+ * row by row from the top left: each cell's item ID (an empty text for an empty cell) and how many it holds.
+ * out_crafts gets how many crafts the grid allows (the smallest count among occupied cells, up to 64), 0 when it
+ * makes nothing. */
+int32_t vt_match_grid(const VtGameplay* gameplay, const VtText* items, const uint32_t* counts, uint32_t* out_crafts);
+
+/* Positions in blocks, x east, y up, z south. */
+typedef struct VtMotion
+{
+	double position[3];  /* the point between the feet */
+	double velocity[3];
+	bool on_ground;
+} VtMotion;
+
+typedef struct VtMoveInput
+{
+	double direction[2]; /* along x and z; longer than 1 counts as 1 */
+	bool jump;
+	bool fly;            /* fly instead of walk (creatures with a fly speed) */
+	double rise;         /* while flying: 1 up, -1 down, 0 hover */
+} VtMoveInput;
+
+/* What aiming and breaking need to know about a palette number (zeroes for air). */
+typedef struct VtBlock
+{
+	bool targetable;  /* not air, not a liquid */
+	float hardness;   /* seconds to break by hand in survival; below 0 when it never breaks */
+} VtBlock;
+
+VtBlock vt_block(const VtGameplay* gameplay, uint16_t number);
+
+/* The palette number of the block at a position, 0 for air. */
+typedef uint16_t (*VtBlockAt)(void* context, int32_t x, int32_t y, int32_t z);
+
+/* Moves a creature by one 1/60 s step in a world of the given type (the
+ * motion comes back unchanged for an unknown type). The server will run the same code to check moves. */
+VtMotion vt_entity_step(const VtGameplay* gameplay, uint32_t entity, VtText world_type, VtMotion motion, VtMoveInput input, VtBlockAt block_at, void* context);
+
+/* ---- Weather (crates/bridge/src/weather.rs) ---- */
+
+typedef struct VtWeather VtWeather;
+
+#define VT_WEATHER_MOST_PRECIPITATION 8
+
+/* One world type's weather from the server's definitions, palette and world
+ * seed. Returns NULL with *error set (free with vt_free_error) when it fails,
+ * or NULL with *error left NULL when the world type has no weather. Read-only
+ * afterwards: workers may place, sample and query events at the same time. */
+VtWeather* vt_weather_new(const VtDefinitionFile* files, size_t file_count, const VtPaletteEntry* palette, size_t palette_count,
+    VtText world_type, uint64_t seed, char** error);
+void vt_weather_free(VtWeather* weather);
+
+typedef struct VtWeatherInfo
+{
+	double sea_level;              /* in blocks */
+	uint32_t type_count;           /* weather types, from the base weather up */
+	uint32_t precipitation_count;  /* at most VT_WEATHER_MOST_PRECIPITATION */
+	uint32_t effect_count;
+} VtWeatherInfo;
+
+VtWeatherInfo vt_weather_info(const VtWeather* weather);
+
+/* Texts below live as long as the weather. */
+typedef struct VtWeatherTypeInfo
+{
+	VtText id;
+	VtText name;
+} VtWeatherTypeInfo;
+
+VtWeatherTypeInfo vt_weather_type(const VtWeather* weather, uint32_t index);
+
+/* Lengths in blocks, speeds in blocks per second, density in particles per 1000 cubic blocks. */
+typedef struct VtPrecipitationInfo
+{
+	VtText id;
+	VtText name;
+	float color[3];   /* sRGB 0 to 1 */
+	float opacity;
+	float width;
+	float length;
+	float fall_speed;
+	float flutter;
+	float wind_follow;
+	float density;
+	bool wets;
+} VtPrecipitationInfo;
+
+VtPrecipitationInfo vt_weather_precipitation(const VtWeather* weather, uint32_t index);
+
+typedef struct VtEffectInfo
+{
+	VtText id;
+	VtText name;
+	VtText kind;      /* the game code that draws it: "lightning", "roll" */
+	float reach;      /* how far from the player it happens, in blocks */
+	VtText settings;  /* the kind's settings as JSON text, such as {"color":"#dfe6ff"} */
+} VtEffectInfo;
+
+VtEffectInfo vt_weather_effect(const VtWeather* weather, uint32_t index);
+
+/* The lasting character of a place. Costs a few microseconds; keep it. */
+typedef struct VtWeatherPlace
+{
+	uint32_t biome;       /* index into the world type's biomes */
+	float temperature;    /* 0 to 1 */
+	float humidity;       /* 0 to 1 */
+	float elevation;      /* ground height above sea level, in blocks */
+	float wind;           /* average km/h */
+	float precipitation;  /* 0 to 100: about the share of time it rains or snows */
+} VtWeatherPlace;
+
+VtWeatherPlace vt_weather_place(const VtWeather* weather, double x, double z);
+
+/* The server's weather rows: forced is a weather type index or -1. */
+typedef struct VtWeatherOverrides
+{
+	int32_t forced;
+	double forced_until;  /* UTC seconds */
+	float wind;           /* km/h added everywhere */
+	float precipitation;  /* added to every place's precipitation value */
+} VtWeatherOverrides;
+
+typedef struct VtWeatherSample
+{
+	uint32_t weather;     /* the type covering most of it */
+	float clouds;         /* 0 to 1 */
+	float darkness;       /* 0 to 1 */
+	float fog;            /* 0 to 1 */
+	float fog_color[3];   /* sRGB 0 to 1 */
+	float wind_x;         /* km/h toward east */
+	float wind_z;         /* km/h toward south */
+	float gusts;          /* 0 to 1 */
+	float precipitation[VT_WEATHER_MOST_PRECIPITATION]; /* 0 to 1 by precipitation index */
+	float wetness;        /* 0 to 1 */
+	float precipitation_value; /* with the offset */
+} VtWeatherSample;
+
+/* The weather at a place (from vt_weather_place at the same x, z) at UTC seconds time. */
+VtWeatherSample vt_weather_sample(const VtWeather* weather, const VtWeatherPlace* place, double x, double z, double time,
+    const VtWeatherOverrides* overrides);
+
+typedef struct VtWeatherEvent
+{
+	uint32_t effect;  /* index of the effect */
+	double x;
+	double z;
+	double time;      /* UTC seconds it starts */
+	double ground;    /* ground or sea surface height, in blocks */
+	uint64_t seed;
+	float strength;
+} VtWeatherEvent;
+
+/* Effects starting at UTC times in [from, to) within reach of (x, z), by start
+ * time. Writes at most capacity and returns how many it wrote. Every machine
+ * gets the same events for the same window. */
+size_t vt_weather_events(const VtWeather* weather, double x, double z, double from, double to, const VtWeatherOverrides* overrides,
+    VtWeatherEvent* events, size_t capacity);
+
+/* ---- Sky (crates/bridge/src/sky.rs) ---- */
+
+typedef struct VtSky VtSky;
+
+/* The world type's day and night, or null: with *error set (free with vt_free_error) when it
+ * failed, or left null when the world type has no sky. */
+VtSky* vt_sky_new(const VtDefinitionFile* files, size_t file_count, VtText world_type, char** error);
+void vt_sky_free(VtSky* sky);
+
+/* Directions are unit vectors in world axes: x east, y up, z south. */
+typedef struct VtSkyInfo
+{
+	double day_seconds;
+	uint32_t moon_count;
+	double pole[3];  /* the axis the sky turns about */
+} VtSkyInfo;
+
+VtSkyInfo vt_sky_info(const VtSky* sky);
+
+typedef struct VtSkyNow
+{
+	int64_t day;     /* days since the clock started */
+	double time;     /* share of the day since midnight (0.5 is noon) */
+	double turn;     /* radians the sky has turned about its pole since noon */
+	double sun[3];
+} VtSkyNow;
+
+typedef struct VtMoonNow
+{
+	double direction[3];
+	double age;      /* share of its cycle since new moon (0.5 is full) */
+	double lit;      /* share of its face the sun lights */
+	double size;     /* how wide it looks, in degrees */
+} VtMoonNow;
+
+/* The sky at UTC seconds utc, with the server's clock offset in seconds (world_clock). */
+VtSkyNow vt_sky_now(const VtSky* sky, double utc, double offset);
+/* One moon (below moon_count) at the same moment. */
+VtMoonNow vt_sky_moon(const VtSky* sky, uint32_t moon, double utc, double offset);
+
+/* ---- Effects (crates/bridge/src/effects.rs) ---- */
+
+/* Visual effects (definitions/effects): particles that blocks play on and on
+ * near the camera (a torch's flame, leaves falling) or once (debris where a
+ * block broke). Use one effects object from one thread. */
+typedef struct VtEffects VtEffects;
+
+/* NULL with *error set (free it with vt_free_error) when a definition is broken. */
+VtEffects* vt_effects_new(const VtDefinitionFile* files, size_t file_count, const VtPaletteEntry* palette, size_t palette_count,
+	uint64_t seed, char** error);
+void vt_effects_free(VtEffects* effects);
+
+/* A block that may play ambient effects: its lowest corner (blocks: x, height, z), its palette
+ * number, and whether the block below it is air (0 or 1). */
+typedef struct VtEffectSpot
+{
+	int32_t x;
+	int32_t y;
+	int32_t z;
+	uint16_t number;
+	uint8_t air_below;
+} VtEffectSpot;
+
+/* Replaces the ambient effects of a chunk column (in sections) with those of its blocks in spots
+ * (the blocks vt_terrain_has_ambient_effects names). */
+void vt_effects_set_column(VtEffects* effects, int32_t chunk_x, int32_t chunk_z, const VtEffectSpot* spots, size_t count);
+/* Moments that play a block's effect once, numbered as content's Trigger::ALL. */
+enum
+{
+	VT_TRIGGER_BREAK = 0, /* the block disappears: broken, or replaced by air */
+};
+
+/* The most effect particles of one shape alive at once (crates/effects MOST_PER_SHAPE). */
+#define VT_EFFECTS_MOST_PER_SHAPE 1024
+
+/* Plays the effect a block of this palette number at x, y, z (its lowest corner, blocks) plays once at
+ * trigger (VT_TRIGGER_BREAK...), if it has one. */
+void vt_effects_trigger(VtEffects* effects, uint8_t trigger, int32_t x, int32_t y, int32_t z, uint16_t number);
+/* Plays an effect's bursts once in the block whose lowest corner is x, y, z (blocks), in the colors of
+ * the block of palette number `number` (0 for none). False when there is no effect with that ID, or it only
+ * plays on and on (those play from blocks near the camera). */
+bool vt_effects_play(VtEffects* effects, VtText id, double x, double y, double z, uint16_t number);
+
+typedef struct VtEffectsFrame
+{
+	double camera[3]; /* blocks: x, height, z; ambient effects play near it */
+	float wind[2];    /* blocks per second along x and z */
+	float seconds;    /* since the last frame */
+	double origin[3]; /* blocks: particle positions are written relative to it */
+} VtEffectsFrame;
+
+/* The height (blocks) of the top of the ground below a point (blocks: x, height, z). */
+typedef double (*VtFloorBelow)(void* context, double x, double y, double z);
+
+/* How many shapes particles take (small voxel models; an emitter without shapes has a single voxel). */
+size_t vt_effects_shape_count(const VtEffects* effects);
+/* Whether a shape's particles are see-through (smoke): drawn blended rather than solid. */
+bool vt_effects_shape_see_through(const VtEffects* effects, size_t shape);
+/* One shape's mesh, centered on its middle, in blocks at its voxels' own size (a block's voxel), each vertex
+ * with its voxel's color. Free it with vt_mesh_free. */
+VtMesh vt_effects_shape_mesh(const VtEffects* effects, size_t shape);
+
+/* Moves the particles a frame on and writes them into texels grouped by shape: shape s fills particles
+ * s * per_shape onward (at most per_shape) and counts[s] gets how many it wrote. Each particle is 12 floats
+ * (three RGBA texels) in Unreal's axes and centimeters: position relative to the origin and how big its
+ * shape's voxels are (in block voxels); sRGB tint (0 to 1) and opacity; the rotation quaternion's x, y and z
+ * (w is the positive rest) and glow. counts holds vt_effects_shape_count numbers, texels that many times
+ * per_shape * 12 floats. */
+void vt_effects_step(VtEffects* effects, const VtEffectsFrame* frame, VtFloorBelow floor, void* context, float* texels,
+	size_t per_shape, uint32_t* counts);
+
+#ifdef __cplusplus
+}
+#endif

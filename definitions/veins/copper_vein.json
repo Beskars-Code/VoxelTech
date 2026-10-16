@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:copper_vein",
+  "name": "Copper Vein",
+  "weight": 30,
+  "heights": [10, 45],
+  "thickness": 7,
+  "radius": 16,
+  "density": 0.6,
+  "primary": "voxeltech:ore/copper",
+  "secondary": "voxeltech:ore/malachite",
+  "between": "voxeltech:ore/pyrite",
+  "sporadic": "voxeltech:ore/gold"
+}

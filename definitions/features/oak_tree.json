@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:oak_tree",
+  "name": "Oak Tree",
+  "weight": 5,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/oak",
+      "leaves": "voxeltech:leaves/oak",
+      "trunk_height": [8, 13],
+      "crown": "blob",
+      "crown_radius": [4, 6]
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "id": "voxeltech:red_sand",
+  "name": "Red Sand",
+  "random_rotation": true,
+  "blends_with": ["voxeltech:red_sandstone", "voxeltech:terracotta", "voxeltech:savanna_grass"],
+  "model": {
+    "colors": {
+      "dark": "#a0491b",
+      "base": "#b95a24",
+      "light": "#cc7034",
+      "grain": "#8a3c16"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["dark", "base", "base", "light"], "scale": 1.5, "seed": 351 } },
+      { "spots": { "colors": ["grain"], "amount": 0.05, "scale": 1, "seed": 352 } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 1, "scale": 5, "seed": 353, "faces": ["top"] } },
+      { "bumps": { "height": 1, "scale": 4, "seed": 354, "faces": ["north", "south", "east", "west"] } }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "voxeltech:lightning",
+  "name": "Lightning",
+  "during": ["voxeltech:thunderstorm"],
+  "per_minute": 0.25,
+  "reach": 3000,
+  "kind": {
+    "lightning": {
+      "color": "#dfe6ff"
+    }
+  }
+}

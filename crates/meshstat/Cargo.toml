@@ -1,0 +1,9 @@
+[package]
+name = "meshstat"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+voxeltech-content = { path = "../content" }
+voxeltech-mesher = { path = "../mesher" }
+worldgen = { path = "../worldgen", default-features = false }

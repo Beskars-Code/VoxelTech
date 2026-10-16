@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:spruce_tree",
+  "name": "Spruce Tree",
+  "weight": 4,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/spruce",
+      "leaves": "voxeltech:leaves/spruce",
+      "trunk_height": [16, 26],
+      "crown": "cone",
+      "crown_radius": [4, 6]
+    }
+  }
+}

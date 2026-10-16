@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:fog",
+  "pixels": [
+    "...........",
+    "....KKK....",
+    "..KKWWWKK..",
+    ".KWWWWWWWK.",
+    ".KSSSSSSSK.",
+    "..KKKKKKK..",
+    "...........",
+    ".FFFFF.FFF.",
+    "...........",
+    "..FFF.FFFFF",
+    "..........."
+  ],
+  "palette": { "F": "#AEB8C2", "K": "#4A5560", "S": "#B9C3CD", "W": "#E2E7EC" }
+}

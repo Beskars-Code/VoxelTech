@@ -1,0 +1,84 @@
+{
+  "id": "voxeltech:leaves",
+  "name": "Leaves",
+  "opaque": false,
+  "effects": { "ambient": ["voxeltech:falling_leaves"] },
+  "model": {
+    "colors": {
+      "leaf": "#4f8a32"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "leaf" } },
+      { "spots": { "colors": ["empty"], "amount": 0.3, "scale": 1.5, "seed": 91 } },
+      { "relief": { "depth": 2, "scale": 2, "seed": 92 } }
+    ]
+  },
+  "variants": {
+    "oak": {
+      "name": "Oak Leaves",
+      "colors": {
+        "oak_leaf_dark": "#366922",
+        "oak_leaf": "#4a8530",
+        "oak_leaf_light": "#5e9e3c"
+      },
+      "steps": [
+        { "noise": { "colors": ["oak_leaf_dark", "oak_leaf", "oak_leaf_light"], "scale": 1.5, "seed": 93, "only": ["leaf"] } }
+      ]
+    },
+    "birch": {
+      "name": "Birch Leaves",
+      "colors": {
+        "birch_leaf_dark": "#5c8a34",
+        "birch_leaf": "#73a443",
+        "birch_leaf_light": "#8cbb52"
+      },
+      "steps": [
+        { "noise": { "colors": ["birch_leaf_dark", "birch_leaf", "birch_leaf_light"], "scale": 1.5, "seed": 94, "only": ["leaf"] } }
+      ]
+    },
+    "spruce": {
+      "name": "Spruce Leaves",
+      "colors": {
+        "spruce_leaf_dark": "#1f4a32",
+        "spruce_leaf": "#2b5e40",
+        "spruce_leaf_light": "#38704e"
+      },
+      "steps": [
+        { "noise": { "colors": ["spruce_leaf_dark", "spruce_leaf", "spruce_leaf_light"], "scale": 1.5, "seed": 95, "only": ["leaf"] } }
+      ]
+    },
+    "acacia": {
+      "name": "Acacia Leaves",
+      "colors": {
+        "acacia_leaf_dark": "#6a7a26",
+        "acacia_leaf": "#84962f",
+        "acacia_leaf_light": "#9dad3e"
+      },
+      "steps": [
+        { "noise": { "colors": ["acacia_leaf_dark", "acacia_leaf", "acacia_leaf_light"], "scale": 1.5, "seed": 96, "only": ["leaf"] } }
+      ]
+    },
+    "jungle": {
+      "name": "Jungle Leaves",
+      "colors": {
+        "jungle_leaf_dark": "#156a14",
+        "jungle_leaf": "#1f8a1c",
+        "jungle_leaf_light": "#2ca826"
+      },
+      "steps": [
+        { "noise": { "colors": ["jungle_leaf_dark", "jungle_leaf", "jungle_leaf_light"], "scale": 1.5, "seed": 97, "only": ["leaf"] } }
+      ]
+    },
+    "dark_oak": {
+      "name": "Dark Oak Leaves",
+      "colors": {
+        "dark_oak_leaf_dark": "#1c3f15",
+        "dark_oak_leaf": "#27511c",
+        "dark_oak_leaf_light": "#326324"
+      },
+      "steps": [
+        { "noise": { "colors": ["dark_oak_leaf_dark", "dark_oak_leaf", "dark_oak_leaf_light"], "scale": 1.5, "seed": 98, "only": ["leaf"] } }
+      ]
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "id": "voxeltech:granite",
+  "name": "Granite",
+  "model": {
+    "colors": {
+      "dark": "#9a6c5c",
+      "base": "#b2826f",
+      "light": "#c69884",
+      "quartz": "#e6dcd4",
+      "mica": "#2a2624"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["dark", "base", "base", "light"], "scale": 2, "seed": 411 } },
+      { "spots": { "colors": ["quartz"], "amount": 0.12, "scale": 1, "seed": 412 } },
+      { "spots": { "colors": ["mica"], "amount": 0.08, "scale": 1, "seed": 413 } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 2, "scale": 4, "seed": 414 } },
+      { "bumps": { "height": 1, "scale": 1.5, "seed": 415 } }
+    ]
+  }
+}

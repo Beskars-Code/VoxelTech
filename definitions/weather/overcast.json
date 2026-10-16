@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:overcast",
+  "name": "Overcast",
+  "icon": "voxeltech:cloud",
+  "when": {
+    "storm": [-0.45, 9]
+  },
+  "clouds": 0.85,
+  "darkness": 0.3,
+  "fog": 0.08,
+  "fog_color": "#a3adb8",
+  "wind": 1.1,
+  "gusts": 0.35
+}

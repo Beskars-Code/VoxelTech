@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:rain",
+  "name": "Rain",
+  "color": "#aebfd0",
+  "opacity": 0.32,
+  "size": [0.025, 0.75],
+  "fall_speed": 11,
+  "wind_follow": 0.3,
+  "density": 300,
+  "wets": true
+}

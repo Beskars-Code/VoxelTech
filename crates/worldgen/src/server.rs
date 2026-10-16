@@ -1,0 +1,271 @@
+//! Talking to the SpacetimeDB server as its owner: connect, sync the module
+//! with its definitions, read the home world and palette, store sections.
+
+use std::collections::HashSet;
+use std::process::Command;
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
+
+use spacetimedb_sdk::{DbContext, Table};
+
+use worldgen::generate::{GeneratedSection, Palette};
+use crate::module_bindings::*;
+
+const WAIT: Duration = Duration::from_secs(30);
+const GAME_CONFIG: &str = "Config/DefaultGame.ini";
+type KnownColumns = Arc<Mutex<HashSet<(i32, i32)>>>;
+
+/// The server address and database name the game uses, from its config.
+pub fn server_address() -> Result<(String, String), String> {
+    let text = std::fs::read_to_string(GAME_CONFIG)
+        .map_err(|err| format!("{GAME_CONFIG}: {err} (run worldgen from the repository root)"))?;
+    let value = |key: &str| {
+        text.lines()
+            .find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))
+            .map(str::trim)
+            .ok_or_else(|| format!("{GAME_CONFIG} has no {key}"))
+    };
+    Ok((format!("http://{}", value("ServerUri")?), value("DatabaseName")?.to_string()))
+}
+
+/// The token of the identity the SpacetimeDB CLI is logged in as. That
+/// identity published the module, so the server treats it as its owner.
+pub fn owner_token() -> Result<String, String> {
+    let output = Command::new("spacetime")
+        .args(["login", "show", "--token"])
+        .output()
+        .map_err(|err| format!("could not run the spacetime CLI: {err}"))?;
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .find(|line| line.contains("auth token"))
+        .and_then(|line| line.split_whitespace().last())
+        .map(str::to_string)
+        .ok_or_else(|| "could not read a token from `spacetime login show --token`, run `spacetime login` first".to_string())
+}
+
+pub fn connect(uri: &str, database: &str, token: String) -> Result<DbConnection, String> {
+    let (sender, receiver) = mpsc::channel();
+    let error_sender = sender.clone();
+    let conn = DbConnection::builder()
+        .with_uri(uri)
+        .with_database_name(database)
+        .with_token(Some(token))
+        .on_connect(move |_, identity, _| drop(sender.send(Ok(identity))))
+        .on_connect_error(move |_, err| drop(error_sender.send(Err(err.to_string()))))
+        .build()
+        .map_err(|err| format!("could not connect to {uri}: {err} (is `spacetime start` running?)"))?;
+    conn.run_threaded();
+    let identity = receiver.recv_timeout(WAIT).map_err(|_| format!("timed out connecting to {uri}"))??;
+    println!("connected to {database} as {identity}");
+    Ok(conn)
+}
+
+/// `init` only runs on a database's first publish, so new block variants get
+/// their palette numbers here.
+pub fn sync_content(conn: &DbConnection) -> Result<(), String> {
+    wait_for_reducer("sync_content", |done| conn.reducers.sync_content_then(move |_, result| drop(done.send(reducer_outcome(result)))))
+}
+
+/// Removes every stored section of the world, before rebuilding it from scratch.
+pub fn clear_sections(conn: &DbConnection, world_id: u32) -> Result<(), String> {
+    wait_for_reducer("clear_sections", |done| {
+        conn.reducers.clear_sections_then(world_id, move |_, result| drop(done.send(reducer_outcome(result))))
+    })
+}
+
+pub fn set_spawn(conn: &DbConnection, world_id: u32, (x, z): (i64, i64)) -> Result<(), String> {
+    wait_for_reducer("set_spawn", |done| conn.reducers.set_spawn_then(world_id, x, z, move |_, result| drop(done.send(reducer_outcome(result)))))
+}
+
+/// Calls a reducer through `call` and waits for the server's answer.
+fn wait_for_reducer(
+    name: &str,
+    call: impl FnOnce(mpsc::Sender<Result<(), String>>) -> spacetimedb_sdk::Result<()>,
+) -> Result<(), String> {
+    let (done, answer) = mpsc::channel();
+    call(done).map_err(|err| err.to_string())?;
+    let outcome = answer.recv_timeout(WAIT).map_err(|_| format!("timed out waiting for {name}"))?;
+    outcome.map_err(|message| format!("{name}: {message}"))
+}
+
+/// Loads the world and palette tables into the local cache.
+pub fn subscribe(conn: &DbConnection) -> Result<(), String> {
+    subscribe_queries(conn, vec!["SELECT * FROM world".into(), "SELECT * FROM block_palette".into()]).map(drop)
+}
+
+/// Loads who is online, where they are and their names, kept current from then on.
+pub fn watch_players(conn: &DbConnection) -> Result<(), String> {
+    let queries = ["player", "player_location", "player_name"].map(|table| format!("SELECT * FROM {table}"));
+    subscribe_queries(conn, queries.into()).map(drop)
+}
+
+/// Subscribes and waits until the rows are in the local cache. They stay until the handle unsubscribes.
+fn subscribe_queries(conn: &DbConnection, queries: Vec<String>) -> Result<SubscriptionHandle, String> {
+    let (sender, receiver) = mpsc::channel();
+    let error_sender = sender.clone();
+    let handle = conn.subscription_builder()
+        .on_applied(move |_| drop(sender.send(Ok(()))))
+        .on_error(move |_, err| drop(error_sender.send(Err(err.to_string()))))
+        .subscribe(queries);
+    receiver.recv_timeout(WAIT).map_err(|_| "timed out subscribing".to_string())??;
+    Ok(handle)
+}
+
+/// The ID and seed of the world of this type.
+pub fn find_world(conn: &DbConnection, world_type: &str) -> Result<(u32, u64), String> {
+    conn.db
+        .world()
+        .iter()
+        .find(|world| world.world_type == world_type)
+        .map(|world| (world.id, world.seed))
+        .ok_or_else(|| format!("the server has no '{world_type}' world"))
+}
+
+pub fn palette(conn: &DbConnection) -> Palette {
+    Palette::new(conn.db.block_palette().iter().map(|row| (row.variant, row.number)))
+}
+
+pub struct OnlinePlayer {
+    pub name: String,
+    /// Where the player last reported standing, in blocks (x east, z south).
+    pub x: f64,
+    pub z: f64,
+}
+
+/// The online players in the world, from the cache `watch_players` keeps current.
+pub fn online_players(conn: &DbConnection, world_id: u32) -> Vec<OnlinePlayer> {
+    conn.db.player().iter()
+        .filter(|player| player.online)
+        .filter_map(|player| conn.db.player_location().identity().find(&player.identity))
+        .filter(|location| location.world_id == world_id)
+        .map(|location| OnlinePlayer {
+            name: conn.db.player_name().identity().find(&location.identity)
+                .map_or_else(|| location.identity.to_abbreviated_hex().to_string(), |row| row.name),
+            x: location.x,
+            z: location.z,
+        })
+        .collect()
+}
+
+pub struct PublishedWorld {
+    pub content: content::Content,
+    pub palette: Palette,
+    pub palette_identity: Vec<(u16, String)>,
+    pub world_id: u32,
+    pub seed: u64,
+    pub spawn: (i64, i64),
+    known_columns: KnownColumns,
+}
+
+impl PublishedWorld {
+    pub fn spawn_chunk(&self) -> (i32, i32) {
+        let side = i64::from(content::SECTION_BLOCKS);
+        (self.spawn.0.div_euclid(side) as i32, self.spawn.1.div_euclid(side) as i32)
+    }
+
+    pub fn has_column(&self, position: (i32, i32)) -> bool {
+        self.known_columns.lock().expect("column tracking lock poisoned").contains(&position)
+    }
+}
+
+/// Reads the published content and existing home world without syncing or creating anything.
+/// It knows the columns `watch_columns` loads.
+pub fn published_world(conn: &DbConnection) -> Result<PublishedWorld, String> {
+    subscribe_queries(conn, vec![
+        "SELECT * FROM definition_file".into(),
+        "SELECT * FROM block_palette".into(),
+        "SELECT * FROM world".into(),
+        "SELECT * FROM world_spawn".into(),
+    ])?;
+    let definitions = conn.db.definition_file();
+    let files = definitions.iter().map(|row| (row.path, row.text));
+    let content = content::parse_content(files).map_err(|err| format!("server definitions: {err}"))?;
+    let (world_id, seed) = find_world(conn, content.home_world_type().id.as_str())?;
+    let spawn = conn.db.world_spawn().iter().find(|row| row.world_id == world_id)
+        .ok_or_else(|| format!("world {world_id} has no stored spawn; generate its initial area first"))?;
+    let mut palette_identity: Vec<_> = conn.db.block_palette().iter().map(|row| (row.number, row.variant)).collect();
+    palette_identity.sort();
+    let world = PublishedWorld {
+        content,
+        palette: Palette::new(palette_identity.iter().map(|(number, variant)| (variant.clone(), *number))),
+        palette_identity,
+        world_id,
+        seed,
+        spawn: (spawn.x, spawn.z),
+        known_columns: Arc::new(Mutex::new(HashSet::new())),
+    };
+    track_columns(conn, &world);
+    Ok(world)
+}
+
+/// A column becomes known when any of its sections reaches the local cache. The SDK puts the
+/// sections a reducer stored in the cache before answering, so a stored column is known at once.
+fn track_columns(conn: &DbConnection, world: &PublishedWorld) {
+    let world_id = world.world_id;
+    let inserted = Arc::clone(&world.known_columns);
+    conn.db.section().on_insert(move |_, row| {
+        if row.world_id == world_id {
+            inserted.lock().expect("column tracking lock poisoned").insert((row.chunk_x, row.chunk_z));
+        }
+    });
+}
+
+/// Loads which columns within `radius` chunks of `center` the server has, and keeps that current
+/// until the handle unsubscribes. Only level 0 is read: every generated column has floor blocks there.
+pub fn watch_columns(conn: &DbConnection, world: &PublishedWorld, center: (i32, i32), radius: i32) -> Result<SubscriptionHandle, String> {
+    let query = format!(
+        "SELECT * FROM section WHERE world_id = {} AND level = 0 AND chunk_x >= {} AND chunk_x <= {} AND chunk_z >= {} AND chunk_z <= {}",
+        world.world_id, center.0 - radius, center.0 + radius, center.1 - radius, center.1 + radius,
+    );
+    subscribe_queries(conn, vec![query])
+}
+
+/// Reads every level of one column for recovery, refusing any player-edited row.
+pub fn column_sections(
+    conn: &DbConnection,
+    world_id: u32,
+    position: (i32, i32),
+) -> Result<Vec<GeneratedSection>, String> {
+    let query = format!("SELECT * FROM section WHERE world_id = {world_id} AND chunk_x = {} AND chunk_z = {}", position.0, position.1);
+    subscribe_queries(conn, vec![query])?;
+    conn.db.section().iter()
+        .filter(|row| row.world_id == world_id && (row.chunk_x, row.chunk_z) == position)
+        .map(|row| {
+            if row.edited {
+                return Err(format!("column {position:?} level {} is player-edited; journal retained without world writes", row.level));
+            }
+            Ok(GeneratedSection { chunk_x: row.chunk_x, chunk_z: row.chunk_z, level: row.level, blocks: row.blocks })
+        })
+        .collect()
+}
+
+/// Sends every section and waits until the server has answered each one.
+pub fn submit_sections(conn: &DbConnection, world_id: u32, sections: Vec<GeneratedSection>) -> Result<(), String> {
+    let total = sections.len();
+    let (sender, receiver) = mpsc::channel();
+    for section in sections {
+        let sender = sender.clone();
+        let position = (section.chunk_x, section.chunk_z, section.level);
+        conn.reducers
+            .submit_section_then(world_id, section.chunk_x, section.chunk_z, section.level, section.blocks, move |_, result| {
+                drop(sender.send((position, reducer_outcome(result))))
+            })
+            .map_err(|err| err.to_string())?;
+    }
+    let mut refused = 0;
+    for _ in 0..total {
+        let (position, outcome) = receiver.recv_timeout(WAIT).map_err(|_| "timed out waiting for the server".to_string())?;
+        if let Err(message) = outcome {
+            refused += 1;
+            eprintln!("section {position:?} refused: {message}");
+        }
+    }
+    if refused > 0 {
+        return Err(format!("the server refused {refused} of {total} sections"));
+    }
+    Ok(())
+}
+
+fn reducer_outcome<E: std::fmt::Display>(result: Result<Result<(), String>, E>) -> Result<(), String> {
+    result.map_err(|err| err.to_string())?
+}

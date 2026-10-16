@@ -1,0 +1,33 @@
+{
+  "id": "voxeltech:player",
+  "name": "Player",
+  "player": true,
+  "body": { "width": 0.6, "height": 1.8, "eye_height": 1.62 },
+  "movement": { "walk": { "speed": 4.3, "jump_speed": 9.6, "fly_speed": 11 } },
+  "appearance": {
+    "slots": ["skin", "face", "hair", "underwear"],
+    "default": {
+      "skin": "voxeltech:skin_fair",
+      "face": "voxeltech:face_blue_eyes",
+      "hair": "voxeltech:hair_blond",
+      "underwear": "voxeltech:diaper"
+    }
+  },
+  "equipment": {
+    "slots": ["shirt", "pants", "shoes"],
+    "starting": ["voxeltech:flannel_shirt", "voxeltech:jeans", "voxeltech:work_boots"]
+  },
+  "parts": [
+    { "name": "head", "size": [16, 18, 16], "at": [-8, 41, -8], "pivot": [0, 42, 0], "animation": "look" },
+    { "name": "body", "size": [10, 23, 16], "at": [-5, 20, -8], "pivot": [0, 21, 0] },
+    { "name": "right_arm", "size": [10, 23, 9], "at": [-5, 20, 6], "pivot": [0, 40, 10.5], "animation": { "swing": { "angle": 40, "phase": 0.5 } } },
+    { "name": "left_arm", "size": [10, 23, 9], "at": [-5, 20, -15], "pivot": [0, 40, -10.5], "animation": { "swing": { "angle": 40, "phase": 0 } } },
+    { "name": "right_leg", "size": [10, 22, 9], "at": [-5, 0, -1], "pivot": [0, 21, 3.5], "animation": { "swing": { "angle": 40, "phase": 0 } } },
+    { "name": "left_leg", "size": [10, 22, 9], "at": [-5, 0, -8], "pivot": [0, 21, -3.5], "animation": { "swing": { "angle": 40, "phase": 0.5 } } }
+  ],
+  "stats": [
+    { "id": "health", "name": "Health", "max": 100, "icon": "voxeltech:heart", "color": "#E0524A" },
+    { "id": "energy", "name": "Energy", "max": 100, "icon": "voxeltech:bolt", "color": "#E0C14A" },
+    { "id": "hydration", "name": "Hydration", "max": 100, "icon": "voxeltech:drop", "color": "#4A9BE0" }
+  ]
+}

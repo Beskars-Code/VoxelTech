@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:drop",
+  "pixels": [
+    ".....K.....",
+    "....KBK....",
+    "...KBBBK...",
+    "...KBBBK...",
+    "..KBBBBBK..",
+    ".KBLBBBBBK.",
+    ".KBLBBBBBK.",
+    ".KBBBBBBDK.",
+    ".KBBBBBDDK.",
+    "..KBBDDDK..",
+    "...KKKKK..."
+  ],
+  "palette": { "B": "#4A9BE0", "D": "#2F6FB0", "K": "#15365C", "L": "#BFE3FF" }
+}

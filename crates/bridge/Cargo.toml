@@ -1,0 +1,20 @@
+[package]
+name = "voxeltech-bridge"
+edition.workspace = true
+version.workspace = true
+
+# A C library the Unreal game links, so it bakes and meshes blocks with the
+# same Rust code as blocktool and the server. Header: include/voxeltech_bridge.h
+[lib]
+name = "voxeltech_bridge"
+crate-type = ["staticlib"]
+
+[dependencies]
+voxeltech-content = { path = "../content" }
+voxeltech-effects = { path = "../effects" }
+voxeltech-mesher = { path = "../mesher" }
+voxeltech-movement = { path = "../movement" }
+voxeltech-picture = { path = "../picture" }
+voxeltech-sky = { path = "../sky" }
+voxeltech-weather = { path = "../weather" }
+worldgen = { path = "../worldgen", default-features = false }

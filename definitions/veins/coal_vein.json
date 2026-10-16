@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:coal_vein",
+  "name": "Carbon Vein",
+  "weight": 40,
+  "heights": [25, 60],
+  "thickness": 7,
+  "radius": 16,
+  "density": 0.6,
+  "primary": "voxeltech:ore/coal",
+  "secondary": "voxeltech:ore/coal",
+  "between": "voxeltech:ore/graphite",
+  "sporadic": "voxeltech:ore/diamond"
+}

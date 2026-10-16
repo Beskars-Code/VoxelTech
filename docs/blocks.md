@@ -1,0 +1,213 @@
+# Writing a block type
+
+How to add a block to VoxelTech. Every block type is one JSON file in `definitions/blocks/`. Nothing else changes: the server, the world generator and `blocktool` pick the file up by themselves.
+
+## The loop
+
+1. If the new block is the same as an existing one plus a layer (a new ore, a new kind of wood), add a variant to that block instead. Otherwise, copy the closest existing block in `definitions/blocks/` to a new file, such as `definitions/blocks/sand.json`.
+2. Give it a new `id` and `name`, then change its colors and steps.
+3. Check it, and render a preview (from the repository root):
+
+   ```powershell
+   cargo run -q --manifest-path crates/Cargo.toml -p blocktool -- validate
+   cargo run -q --manifest-path crates/Cargo.toml -p blocktool -- preview voxeltech:sand
+   ```
+
+   A block ID previews all its variants. A variant ID (`voxeltech:log/birch`) previews just that one.
+
+4. Open `Saved/BlockPreviews/voxeltech_sand.png` (a variant's file is `voxeltech_log_birch.png`). It shows three views: from above (top, east and south faces), from below (bottom, west and north faces), and straight at the south face.
+5. Adjust and repeat until it looks right.
+
+A broken file stops loading with the file name and the reason, for example `step 2 (noise): unknown color 'drak'`.
+
+## The file
+
+```json
+{
+  "id": "voxeltech:stone",
+  "name": "Stone",
+  "model": {
+    "colors": {
+      "dark": "#717276",
+      "base": "#83848a",
+      "light": "#97989d"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["dark", "base", "light"], "scale": 3, "seed": 11 } },
+      { "relief": { "depth": 2, "scale": 5, "seed": 7 } }
+    ]
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | `namespace:name`, lowercase letters, digits and underscores. Base game blocks use `voxeltech:`. Must be unique. |
+| `name` | The name players see. |
+| `opaque` | Optional, `true` by default. Set `false` for see-through blocks such as leaves or glass, so the blocks behind them still draw their faces. |
+| `hardness` | Optional: seconds to break by hand in survival (plants 0, other blocks 1 by default), or `"unbreakable"` (bedrock). Creative breaks any block at once. |
+| `liquid` | Optional, `false` by default. Set `true` for liquids such as water: the game draws them as one surface with the liquid material, and you move through them. Liquids must also set `"opaque": false`. |
+| `plant` | Optional, `false` by default. Set `true` for plants such as grass, flowers or bamboo: the game draws the block as its own voxel model (many copies at once, swaying in the wind) instead of block faces, and it never hides the blocks behind it. Leave most of the cube empty and let stems touch `y = 0`, since the plant stands on the block below. Biomes place plants with `ground_cover`. |
+| `passable` | Plants only. Optional, `true` by default: you walk through the plant. Set `false` for a plant that blocks you, such as cactus. |
+| `model.base` | Optional. Start from another block's model (its colors and steps), such as `"voxeltech:stone"` for ores. The base must have no base and no variants of its own. |
+| `model.colors` | Named colors as `#rrggbb`. Steps refer to colors by name. A model uses at most 255 colors, counting its base and variant. The name `empty` is reserved: painting with it removes voxels. |
+| `model.steps` | Shape steps, run in order on an empty cube. Later steps change what earlier steps made. |
+| `variants` | Optional. See [Variants](#variants). |
+| `details` | Optional. Raised details on top of the faces: see [Details](#details). |
+| `blends_with` | Optional list of block IDs. Where this block and one of them meet on the same surface (two tops side by side, or two sides one above the other), their textures mix across the edge in small clumps, so stone fades into dirt instead of meeting in a line. Naming the pair in either file is enough. |
+| `random_rotation` | Optional, `false` by default; solid blocks only. Turns the top and bottom faces' texture a random quarter turn per block (picked by the block's position, so it never changes and every player sees the same), so noisy ground never shows the same block twice. Side faces keep their way up, and details never turn. Only for noise-like textures (dirt, sand, grass tops): a pattern that runs across blocks would break at each edge. |
+| `light` | Optional. Light the block gives off, such as a torch's: see [Light](#light). |
+| `effects` | Optional. Effects the block plays: `ambient` (on and on while near, a torch's fire, leaves falling) and `break` (once where it disappears; the default debris otherwise). See [effects.md](effects.md). |
+
+Unknown fields are errors, so a typo never gets silently ignored.
+
+## Variants
+
+When blocks differ only by a layer, write one block with variants instead of several copies: one `log` with `oak`, `birch` and `spruce`, or one `ore` (based on stone) with `iron`, `copper`, `tin` and `coal`. Each variant is its own item, such as `voxeltech:log/birch`, and recipes name the variant they use (`docs/crafting.md`).
+
+```json
+"variants": {
+  "birch": {
+    "name": "Birch Log",
+    "colors": { "birch_bark": "#e2ded2", "birch_mark": "#2e2b27" },
+    "steps": [
+      { "noise": { "colors": ["birch_bark"], "scale": 2, "seed": 71, "only": ["bark"] } },
+      { "spots": { "colors": ["birch_mark"], "amount": 0.1, "scale": 2, "seed": 72, "only": ["birch_bark"] } }
+    ]
+  }
+}
+```
+
+- Each variant runs the shared model's steps first, then its own. Its colors add to the shared ones, and the names must not repeat.
+- Variant names use lowercase letters, digits and underscores. The variant's ID is `block_id/name`, such as `voxeltech:log/birch`.
+- The world places and saves variants. A block without `variants` has one variant whose ID is the block ID.
+- A useful pattern: the shared model paints regions with neutral marker colors (`bark`, `wood`), and each variant recolors them with `only`. See `definitions/blocks/log.json`.
+
+## The cube
+
+A block is 31 by 31 by 31 voxels. Coordinates go from 0 to 30 on each axis, and 15 is the center voxel.
+
+- `x` grows east, `y` grows up, `z` grows south.
+- Faces are `top` (y = 30), `bottom` (y = 0), `north` (z = 0), `south` (z = 30), `west` (x = 0) and `east` (x = 30).
+
+## Steps
+
+Each step is an object with one key, the step kind.
+
+### `box`: fill a box with one color
+
+| Field | Meaning |
+| --- | --- |
+| `from`, `to` | Opposite corners `[x, y, z]`, both included. `from` must not be past `to` on any axis. |
+| `color` | A color name. |
+
+Start most blocks with a full box: `"from": [0, 0, 0], "to": [30, 30, 30]`.
+
+### `noise`: recolor with natural variation
+
+Recolors solid voxels with a smooth random mix of colors. Empty voxels stay empty.
+
+| Field | Meaning |
+| --- | --- |
+| `colors` | Color names to mix. Middle entries show up most often, the first and last entries least. Repeat a name to make it more common. |
+| `scale` | Size of the blotches in voxels, at least 1. Around 2 to 3 reads as grain, around 6 as large patches. |
+| `seed` | Any whole number. Change it to get a different pattern. |
+| `from`, `to` | Optional box to limit the step to. Give both or neither. |
+| `only` | Optional color names. When given, only voxels that currently have one of these colors change. |
+
+### `coat`: a layer of uneven depth from one face
+
+Paints solid voxels near a face, such as grass over dirt, moss or snow. The layer is thicker in some places than others.
+
+| Field | Meaning |
+| --- | --- |
+| `face` | The face the layer grows from. |
+| `color` | A color name. |
+| `depth` | `[thinnest, thickest]` in voxels. Thickest is 1 to 31. |
+| `scale` | Size of the thickness changes in voxels, at least 1. |
+| `seed` | Any whole number. |
+
+A coat from `top` also shows on the sides, because the side voxels near the top are within its depth. That gives the grass block its ragged edge.
+
+### `spots`: scattered patches over what is there
+
+Paints patches over solid voxels and leaves everything else as it was. Use it for ore flecks, bark marks, or holes (with the color `empty`).
+
+| Field | Meaning |
+| --- | --- |
+| `colors` | Color names for the patches, picked across each patch. |
+| `amount` | Roughly the share of voxels covered, above 0 and at most 1. At `scale` 1 it is close to exact. Larger scales give bigger, rarer patches. |
+| `scale` | Size of the patches in voxels, at least 1. |
+| `seed` | Any whole number. |
+| `only` | Optional color names. When given, only voxels that currently have one of these colors change. |
+
+### `pattern`: a repeating grid of colors
+
+Repaints solid voxels with a grid that repeats: plaid, checks, stripes or tiles. Rows go up the model; each row runs around it (along x + z), so the pattern wraps its sides.
+
+| Field | Meaning |
+| --- | --- |
+| `rows` | The grid as lists of color names, from the bottom row up. Every row has the same number of colors. One row gives vertical stripes; one color per row gives horizontal stripes. |
+| `size` | Voxels per grid cell, at least 1. |
+| `only` | Optional color names. When given, only voxels that currently have one of these colors change. |
+
+For a plaid, cross bands of colors both ways: where a red band crosses a white one, use a pink. See `definitions/wearables/flannel_shirt.json`.
+
+### `relief`: carve real bumps into the faces
+
+Removes voxels just under the surface. Only for see-through blocks (leaves) and plants: a solid block must fill its whole cube, so its bumps go in [Details](#details) instead.
+
+| Field | Meaning |
+| --- | --- |
+| `depth` | Deepest cut in voxels, 1 to 15. 1 to 3 suits natural blocks. |
+| `scale` | Size of the bumps in voxels, at least 1. |
+| `seed` | Any whole number. |
+| `faces` | Optional list of faces. Leave it out to carve all six. |
+
+## Details
+
+A solid block always fills its whole 31-cube, so it touches its neighbors with no gaps; loading fails if a voxel on its surface is empty. Its bumps, moss, pebbles and grass tufts are raised on top, up to 8 voxels out from each face, in a `details` section shared by every variant:
+
+```json
+"details": {
+  "colors": { "tuft": "#5c9a37", "tuft_light": "#74b347" },
+  "steps": [
+    { "bumps": { "height": 2, "scale": 5, "seed": 7 } },
+    { "patches": { "colors": ["tuft", "tuft_light"], "height": [2, 6], "amount": 0.3, "scale": 1.5, "seed": 8, "faces": ["top"] } }
+  ]
+}
+```
+
+| Step | Fields | What it does |
+| --- | --- | --- |
+| `bumps` | `height` (1 to 8), `scale`, `seed`, optional `faces` and `colors` | Soft bumps from 0 to `height` voxels, in the face's own color underneath, or in a mix of `colors`. |
+| `patches` | `colors`, `height` `[low, high]` (1 to 8), `amount`, `scale`, `seed`, optional `faces` | Scattered raised patches covering about `amount` of the face, in `colors`. |
+
+The taller step wins on each texel. Details are a height per face texel (no overhangs), drawn by the game on a thin shell above the face, and they cast no shadows yet.
+
+Solid blocks tile: their noise, coats and spots repeat every block side, so a wall of stone reads as one surface. Details form one seamless pattern 4 by 4 blocks wide on each face, laid over the world by position: they run on across blocks of the same kind and repeat only every 4 blocks. The preview shows one block of that pattern standing out of the block.
+
+## Light
+
+A block with `light` shines and lights the blocks around it (`definitions/blocks/torch.json`, `lamp.json`):
+
+```json
+"light": { "level": 14, "color": "#ffb565", "glow": ["flame_core", "flame", "flame_edge", "ember"] }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `level` | 1 to 15, as in Minecraft: how many blocks the light reaches. A torch is 14, the brightest lamp 15. |
+| `color` | The light's color, `#rrggbb`. |
+| `glow` | Optional color names from the block's shared `model.colors`: voxels of those colors shine (the flame, not the stick). Solid blocks and plants only. |
+| `flicker` | Optional, 0 by default: how much the light and the glowing voxels flicker together, like a flame, from 0 (steady) to 1 (dips to dark). A torch is 0.18. |
+
+The game gives each placed block with light a point light at a little above its middle, with shadows, and switches it off past 50 m. A solid block with light (a lamp) casts no shadows itself, or its own faces would hold its light in; other blocks still stop it. A light-giving plant (a torch) does not sway in the wind. Previews do not show the glow; see it in the game, for example with `/setblock ~2 ~ ~ torch`.
+
+## Recipes
+
+- **Stone-like:** full box, a `noise` with 4 or 5 grays, `details` with `bumps` of height 2.
+- **Ores:** no new block. Add a variant to `definitions/blocks/ore.json` with a `spots` step in the ore's colors.
+- **Two materials on top of each other** (grass over dirt): full box of the bottom material, `noise` on it, `coat` from `top` with the top material, then `noise` with `only` set to the top color, so the top layer gets its own shades.
+- **Rough natural blocks:** taller `bumps` with a small `scale`, plus `patches` (moss, pebbles, tufts). Machines and smooth surfaces: no `details`.

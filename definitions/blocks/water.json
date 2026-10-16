@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:water",
+  "name": "Water",
+  "opaque": false,
+  "liquid": true,
+  "model": {
+    "colors": {
+      "deep": "#1f4f8a",
+      "base": "#2b62a3",
+      "light": "#3a76b8"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["deep", "base", "light"], "scale": 6, "seed": 151 } }
+    ]
+  }
+}

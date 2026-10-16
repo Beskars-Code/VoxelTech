@@ -1,0 +1,10 @@
+[package]
+name = "voxeltech-mesher"
+edition.workspace = true
+version.workspace = true
+
+[lib]
+name = "mesher"
+
+[dependencies]
+voxeltech-content = { path = "../content" }

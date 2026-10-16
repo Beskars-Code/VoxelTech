@@ -1,0 +1,114 @@
+{
+  "id": "voxeltech:log",
+  "name": "Log",
+  "model": {
+    "colors": {
+      "wood": "#a8875a",
+      "bark": "#5b4430"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "wood" } },
+      { "coat": { "face": "north", "color": "bark", "depth": [2, 3], "scale": 2, "seed": 51 } },
+      { "coat": { "face": "south", "color": "bark", "depth": [2, 3], "scale": 2, "seed": 52 } },
+      { "coat": { "face": "east", "color": "bark", "depth": [2, 3], "scale": 2, "seed": 53 } },
+      { "coat": { "face": "west", "color": "bark", "depth": [2, 3], "scale": 2, "seed": 54 } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 2, "scale": 2, "seed": 55, "faces": ["north", "south", "east", "west"] } }
+    ]
+  },
+  "variants": {
+    "oak": {
+      "name": "Oak Log",
+      "colors": {
+        "oak_bark_dark": "#47331f",
+        "oak_bark": "#5e4630",
+        "oak_bark_light": "#735a3f",
+        "oak_wood_dark": "#9a7a4e",
+        "oak_wood": "#b3925f",
+        "oak_wood_light": "#c4a470"
+      },
+      "steps": [
+        { "noise": { "colors": ["oak_bark_dark", "oak_bark", "oak_bark_light"], "scale": 1.5, "seed": 61, "only": ["bark"] } },
+        { "noise": { "colors": ["oak_wood_dark", "oak_wood", "oak_wood_light"], "scale": 2, "seed": 62, "only": ["wood"] } }
+      ]
+    },
+    "birch": {
+      "name": "Birch Log",
+      "colors": {
+        "birch_bark_shade": "#c9c4b6",
+        "birch_bark": "#e2ded2",
+        "birch_mark": "#2e2b27",
+        "birch_wood": "#d4bf8c",
+        "birch_wood_light": "#e0cfa1"
+      },
+      "steps": [
+        { "noise": { "colors": ["birch_bark_shade", "birch_bark", "birch_bark"], "scale": 2, "seed": 71, "only": ["bark"] } },
+        { "spots": { "colors": ["birch_mark"], "amount": 0.1, "scale": 2, "seed": 72, "only": ["birch_bark", "birch_bark_shade"] } },
+        { "noise": { "colors": ["birch_wood", "birch_wood_light"], "scale": 2, "seed": 73, "only": ["wood"] } }
+      ]
+    },
+    "spruce": {
+      "name": "Spruce Log",
+      "colors": {
+        "spruce_bark_dark": "#2c1e14",
+        "spruce_bark": "#3e2b1c",
+        "spruce_bark_light": "#513928",
+        "spruce_wood": "#a0794a",
+        "spruce_wood_light": "#b38a58"
+      },
+      "steps": [
+        { "noise": { "colors": ["spruce_bark_dark", "spruce_bark", "spruce_bark_light"], "scale": 1.5, "seed": 81, "only": ["bark"] } },
+        { "noise": { "colors": ["spruce_wood", "spruce_wood_light"], "scale": 2, "seed": 82, "only": ["wood"] } }
+      ]
+    },
+    "acacia": {
+      "name": "Acacia Log",
+      "colors": {
+        "acacia_bark_dark": "#5c5752",
+        "acacia_bark": "#716b65",
+        "acacia_bark_light": "#878079",
+        "acacia_wood_dark": "#b0552a",
+        "acacia_wood": "#c76834",
+        "acacia_wood_light": "#d97d44"
+      },
+      "steps": [
+        { "noise": { "colors": ["acacia_bark_dark", "acacia_bark", "acacia_bark_light"], "scale": 2, "seed": 83, "only": ["bark"] } },
+        { "noise": { "colors": ["acacia_wood_dark", "acacia_wood", "acacia_wood_light"], "scale": 2, "seed": 84, "only": ["wood"] } }
+      ]
+    },
+    "jungle": {
+      "name": "Jungle Log",
+      "colors": {
+        "jungle_bark_dark": "#3e2c19",
+        "jungle_bark": "#594025",
+        "jungle_bark_light": "#735634",
+        "jungle_mottle": "#4e4a26",
+        "jungle_wood": "#b2805a",
+        "jungle_wood_light": "#c49468"
+      },
+      "steps": [
+        { "noise": { "colors": ["jungle_bark_dark", "jungle_bark", "jungle_bark_light", "jungle_bark"], "scale": 3, "seed": 85, "only": ["bark"] } },
+        { "spots": { "colors": ["jungle_mottle", "jungle_bark_dark"], "amount": 0.2, "scale": 2.5, "seed": 86, "only": ["jungle_bark_dark", "jungle_bark", "jungle_bark_light"] } },
+        { "noise": { "colors": ["jungle_wood", "jungle_wood_light"], "scale": 2, "seed": 87, "only": ["wood"] } }
+      ]
+    },
+    "dark_oak": {
+      "name": "Dark Oak Log",
+      "colors": {
+        "dark_oak_bark_dark": "#1c130b",
+        "dark_oak_bark": "#2a1d11",
+        "dark_oak_bark_light": "#3a2918",
+        "dark_oak_wood_dark": "#4a3220",
+        "dark_oak_wood": "#5c4029",
+        "dark_oak_wood_light": "#6c4e33"
+      },
+      "steps": [
+        { "noise": { "colors": ["dark_oak_bark_dark", "dark_oak_bark", "dark_oak_bark_light"], "scale": 1.5, "seed": 88, "only": ["bark"] } },
+        { "noise": { "colors": ["dark_oak_wood_dark", "dark_oak_wood", "dark_oak_wood_light"], "scale": 2, "seed": 89, "only": ["wood"] } }
+      ]
+    }
+  }
+}

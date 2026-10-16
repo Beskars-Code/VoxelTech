@@ -1,0 +1,29 @@
+{
+  "id": "voxeltech:berry_bush",
+  "name": "Berry Bush",
+  "opaque": false,
+  "plant": true,
+  "model": {
+    "colors": {
+      "berry_twig": "#5b4430",
+      "bush_dark": "#2f6224",
+      "bush": "#3d7a2e",
+      "bush_light": "#4e9238",
+      "berry": "#c41e2a",
+      "berry_light": "#e0404a"
+    },
+    "steps": [
+      {"box": {"from": [14, 0, 14], "to": [16, 3, 16], "color": "berry_twig"}},
+      {"box": {"from": [5, 4, 8], "to": [25, 14, 22], "color": "bush"}},
+      {"box": {"from": [8, 4, 5], "to": [22, 14, 25], "color": "bush"}},
+      {"box": {"from": [6, 3, 6], "to": [24, 15, 24], "color": "bush"}},
+      {"box": {"from": [8, 16, 8], "to": [22, 17, 22], "color": "bush"}},
+      {"box": {"from": [11, 18, 11], "to": [19, 18, 19], "color": "bush"}},
+      {"box": {"from": [9, 2, 9], "to": [21, 2, 21], "color": "bush"}},
+      {"spots": {"colors": ["empty"], "amount": 0.25, "scale": 1.5, "seed": 1001, "only": ["bush"]}},
+      {"relief": {"depth": 3, "scale": 3, "seed": 1002}},
+      {"noise": {"colors": ["bush_dark", "bush", "bush_light"], "scale": 2, "seed": 1003, "only": ["bush"]}},
+      {"spots": {"colors": ["berry", "berry_light"], "amount": 0.06, "scale": 1, "seed": 1004, "only": ["bush_dark", "bush", "bush_light"]}}
+    ]
+  }
+}

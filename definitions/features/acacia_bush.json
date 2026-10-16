@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:acacia_bush",
+  "name": "Acacia Bush",
+  "weight": 4,
+  "shape": {
+    "bush": {
+      "leaves": "voxeltech:leaves/acacia",
+      "radius": [1, 2]
+    }
+  }
+}

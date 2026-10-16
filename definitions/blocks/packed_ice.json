@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:packed_ice",
+  "name": "Packed Ice",
+  "model": {
+    "colors": {
+      "dark": "#6a96d0",
+      "base": "#7ca6da",
+      "light": "#8fb5e2",
+      "flake": "#b4cff0"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["dark", "base", "light"], "scale": 2.5, "seed": 391 } },
+      { "spots": { "colors": ["flake"], "amount": 0.05, "scale": 1, "seed": 392 } }
+    ]
+  }
+}

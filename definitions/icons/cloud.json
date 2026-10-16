@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:cloud",
+  "pixels": [
+    "...........",
+    "...........",
+    "....KKK....",
+    "...KWWWK...",
+    ".KKWWWWWKK.",
+    "KWWWWWWWWWK",
+    "KWWWWWWWWWK",
+    "KSWWWWWWWSK",
+    ".KSSSSSSSK.",
+    "..KKKKKKK..",
+    "..........."
+  ],
+  "palette": { "K": "#3D4A5A", "S": "#C5CED8", "W": "#F4F6F8" }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "voxeltech:work_boots",
+  "name": "Work boots",
+  "entity": "voxeltech:player",
+  "slot": "shoes",
+  "colors": {
+    "leather": "#6e4a2b",
+    "dark": "#4f331d",
+    "toe": "#7d5634",
+    "sole": "#2a221c",
+    "lace": "#d8c69a"
+  },
+  "parts": {
+    "right_leg": [
+      { "box": { "from": [1, 0, 1], "to": [8, 4, 7], "color": "leather" } },
+      { "box": { "from": [0, 0, 1], "to": [0, 4, 7], "color": "leather" } },
+      { "box": { "from": [1, 0, 8], "to": [8, 4, 8], "color": "leather" } },
+      { "box": { "from": [9, 0, 1], "to": [9, 2, 7], "color": "toe" } },
+      { "noise": { "colors": ["dark", "leather", "leather", "toe"], "scale": 2, "seed": 81, "only": ["leather"] } },
+      { "box": { "from": [0, 4, 1], "to": [8, 4, 7], "color": "dark" } },
+      { "box": { "from": [1, 4, 8], "to": [8, 4, 8], "color": "dark" } },
+      { "box": { "from": [0, 0, 1], "to": [9, 0, 7], "color": "sole" } },
+      { "box": { "from": [1, 0, 8], "to": [8, 0, 8], "color": "sole" } },
+      { "box": { "from": [8, 2, 4], "to": [8, 4, 4], "color": "lace" } },
+      { "box": { "from": [8, 3, 3], "to": [8, 3, 5], "color": "lace" } }
+    ],
+    "left_leg": [
+      { "box": { "from": [1, 0, 1], "to": [8, 4, 7], "color": "leather" } },
+      { "box": { "from": [0, 0, 1], "to": [0, 4, 7], "color": "leather" } },
+      { "box": { "from": [1, 0, 0], "to": [8, 4, 0], "color": "leather" } },
+      { "box": { "from": [9, 0, 1], "to": [9, 2, 7], "color": "toe" } },
+      { "noise": { "colors": ["dark", "leather", "leather", "toe"], "scale": 2, "seed": 82, "only": ["leather"] } },
+      { "box": { "from": [0, 4, 1], "to": [8, 4, 7], "color": "dark" } },
+      { "box": { "from": [1, 4, 0], "to": [8, 4, 0], "color": "dark" } },
+      { "box": { "from": [0, 0, 1], "to": [9, 0, 7], "color": "sole" } },
+      { "box": { "from": [1, 0, 0], "to": [8, 0, 0], "color": "sole" } },
+      { "box": { "from": [8, 2, 4], "to": [8, 4, 4], "color": "lace" } },
+      { "box": { "from": [8, 3, 3], "to": [8, 3, 5], "color": "lace" } }
+    ]
+  }
+}

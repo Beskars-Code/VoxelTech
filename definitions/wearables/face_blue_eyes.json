@@ -1,0 +1,29 @@
+{
+  "id": "voxeltech:face_blue_eyes",
+  "name": "Blue eyes",
+  "entity": "voxeltech:player",
+  "slot": "face",
+  "colors": {
+    "white": "#f2f1ec",
+    "iris": "#3f86dc",
+    "pupil": "#1f4278",
+    "brow": "#a8823f",
+    "nose": "#cc9a74",
+    "lips": "#b9786a"
+  },
+  "parts": {
+    "head": [
+      { "box": { "from": [14, 7, 2], "to": [14, 8, 5], "color": "white" } },
+      { "box": { "from": [14, 7, 3], "to": [14, 8, 4], "color": "iris" } },
+      { "box": { "from": [14, 7, 4], "to": [14, 7, 4], "color": "pupil" } },
+      { "box": { "from": [14, 7, 10], "to": [14, 8, 13], "color": "white" } },
+      { "box": { "from": [14, 7, 11], "to": [14, 8, 12], "color": "iris" } },
+      { "box": { "from": [14, 7, 11], "to": [14, 7, 11], "color": "pupil" } },
+      { "box": { "from": [14, 10, 2], "to": [14, 10, 5], "color": "brow" } },
+      { "box": { "from": [14, 10, 10], "to": [14, 10, 13], "color": "brow" } },
+      { "box": { "from": [15, 5, 7], "to": [15, 6, 8], "color": "nose" } },
+      { "box": { "from": [14, 4, 7], "to": [14, 4, 8], "color": "nose" } },
+      { "box": { "from": [14, 3, 5], "to": [14, 3, 10], "color": "lips" } }
+    ]
+  }
+}

@@ -1,0 +1,292 @@
+{
+  "id": "voxeltech:ore",
+  "name": "Ore",
+  "model": {
+    "base": "voxeltech:stone"
+  },
+  "variants": {
+    "iron": {
+      "name": "Iron Ore",
+      "colors": {
+        "iron_dark": "#8a5a45",
+        "iron": "#b07f66",
+        "iron_light": "#d0a58c"
+      },
+      "steps": [
+        { "spots": { "colors": ["iron_dark", "iron", "iron_light"], "amount": 0.25, "scale": 2.5, "seed": 101 } }
+      ]
+    },
+    "copper": {
+      "name": "Copper Ore",
+      "colors": {
+        "copper_dark": "#a65a2c",
+        "copper": "#d07a3e",
+        "copper_light": "#eb9d5c"
+      },
+      "steps": [
+        { "spots": { "colors": ["copper_dark", "copper", "copper_light"], "amount": 0.25, "scale": 2.5, "seed": 102 } }
+      ]
+    },
+    "tin": {
+      "name": "Tin Ore",
+      "colors": {
+        "tin_dark": "#a3a6b2",
+        "tin": "#c6c9d4",
+        "tin_light": "#e6e8ef"
+      },
+      "steps": [
+        { "spots": { "colors": ["tin_dark", "tin", "tin_light"], "amount": 0.25, "scale": 2.5, "seed": 103 } }
+      ]
+    },
+    "coal": {
+      "name": "Coal Ore",
+      "colors": {
+        "coal_dark": "#141414",
+        "coal": "#232323",
+        "coal_light": "#353536"
+      },
+      "steps": [
+        { "spots": { "colors": ["coal_dark", "coal", "coal_light"], "amount": 0.25, "scale": 2.5, "seed": 104 } }
+      ]
+    },
+    "graphite": {
+      "name": "Graphite Ore",
+      "colors": {
+        "graphite_dark": "#2a2d33",
+        "graphite": "#3e424a",
+        "graphite_sheen": "#7d8592"
+      },
+      "steps": [
+        { "spots": { "colors": ["graphite_dark", "graphite", "graphite_dark"], "amount": 0.38, "scale": 2.5, "seed": 201 } },
+        { "spots": { "colors": ["graphite_sheen"], "amount": 0.14, "scale": 1, "seed": 202, "only": ["graphite_dark", "graphite"] } }
+      ]
+    },
+    "diamond": {
+      "name": "Diamond Ore",
+      "colors": {
+        "diamond_dark": "#2aa3b8",
+        "diamond": "#6fdfea",
+        "diamond_light": "#d2fbff"
+      },
+      "steps": [
+        { "spots": { "colors": ["diamond_dark", "diamond", "diamond_light"], "amount": 0.2, "scale": 2, "seed": 203 } }
+      ]
+    },
+    "magnetite": {
+      "name": "Magnetite Ore",
+      "colors": {
+        "magnetite_dark": "#16171c",
+        "magnetite": "#25272f",
+        "magnetite_glint": "#5a6b86"
+      },
+      "steps": [
+        { "spots": { "colors": ["magnetite_dark", "magnetite", "magnetite_dark"], "amount": 0.3, "scale": 3.5, "seed": 204 } },
+        { "spots": { "colors": ["magnetite_glint"], "amount": 0.18, "scale": 1, "seed": 205, "only": ["magnetite_dark", "magnetite"] } }
+      ]
+    },
+    "limonite": {
+      "name": "Limonite Ore",
+      "colors": {
+        "limonite_dark": "#7a4f1c",
+        "limonite": "#a06c28",
+        "limonite_light": "#c48f3c"
+      },
+      "steps": [
+        { "spots": { "colors": ["limonite_dark", "limonite", "limonite_light"], "amount": 0.3, "scale": 3, "seed": 206 } }
+      ]
+    },
+    "gold": {
+      "name": "Gold Ore",
+      "colors": {
+        "gold_dark": "#c48a10",
+        "gold": "#f0bf24",
+        "gold_light": "#fff07a"
+      },
+      "steps": [
+        { "spots": { "colors": ["gold_dark", "gold", "gold_light"], "amount": 0.22, "scale": 2, "seed": 207 } }
+      ]
+    },
+    "malachite": {
+      "name": "Malachite Ore",
+      "colors": {
+        "malachite_dark": "#0f5a3a",
+        "malachite": "#1f8a58",
+        "malachite_light": "#4fc488"
+      },
+      "steps": [
+        { "spots": { "colors": ["malachite_dark", "malachite", "malachite_light", "malachite", "malachite_dark"], "amount": 0.28, "scale": 3, "seed": 208 } }
+      ]
+    },
+    "pyrite": {
+      "name": "Pyrite Ore",
+      "colors": {
+        "pyrite_dark": "#9a8c3a",
+        "pyrite": "#c4b456",
+        "pyrite_light": "#e4d987"
+      },
+      "steps": [
+        { "spots": { "colors": ["pyrite_dark", "pyrite", "pyrite_light"], "amount": 0.25, "scale": 3, "seed": 209 } },
+        { "pattern": { "rows": [["pyrite_dark", "pyrite_light"], ["pyrite_light", "pyrite"]], "size": 2, "only": ["pyrite_dark", "pyrite", "pyrite_light"] } }
+      ]
+    },
+    "sphalerite": {
+      "name": "Sphalerite Ore",
+      "colors": {
+        "sphalerite_dark": "#2e1a0c",
+        "sphalerite": "#5e3412",
+        "sphalerite_light": "#a0621c"
+      },
+      "steps": [
+        { "spots": { "colors": ["sphalerite_dark", "sphalerite", "sphalerite_light"], "amount": 0.25, "scale": 2.5, "seed": 210 } }
+      ]
+    },
+    "silver": {
+      "name": "Silver Ore",
+      "colors": {
+        "silver_tarnish": "#55585f",
+        "silver": "#dde2e8",
+        "silver_light": "#ffffff"
+      },
+      "steps": [
+        { "spots": { "colors": ["silver_tarnish", "silver", "silver_light", "silver"], "amount": 0.28, "scale": 1.5, "seed": 211 } }
+      ]
+    },
+    "garnierite": {
+      "name": "Garnierite Ore",
+      "colors": {
+        "garnierite_dark": "#5e9c4a",
+        "garnierite": "#86c46a",
+        "garnierite_light": "#b2e39a"
+      },
+      "steps": [
+        { "spots": { "colors": ["garnierite_dark", "garnierite", "garnierite_light"], "amount": 0.3, "scale": 2.5, "seed": 212 } }
+      ]
+    },
+    "pentlandite": {
+      "name": "Pentlandite Ore",
+      "colors": {
+        "pentlandite_rust": "#6e5a3a",
+        "pentlandite": "#bfa25a",
+        "pentlandite_light": "#dcc47c"
+      },
+      "steps": [
+        { "spots": { "colors": ["pentlandite_rust", "pentlandite", "pentlandite_light", "pentlandite_rust"], "amount": 0.3, "scale": 2.5, "seed": 213 } }
+      ]
+    },
+    "cobaltite": {
+      "name": "Cobaltite Ore",
+      "colors": {
+        "cobaltite_dark": "#94405f",
+        "cobaltite": "#c46588",
+        "cobaltite_light": "#e59ab6",
+        "cobaltite_metal": "#d6d4dc"
+      },
+      "steps": [
+        { "spots": { "colors": ["cobaltite_dark", "cobaltite", "cobaltite_light"], "amount": 0.25, "scale": 2.5, "seed": 214 } },
+        { "spots": { "colors": ["cobaltite_metal"], "amount": 0.15, "scale": 1, "seed": 215, "only": ["cobaltite_dark", "cobaltite", "cobaltite_light"] } }
+      ]
+    },
+    "platinum": {
+      "name": "Platinum Ore",
+      "colors": {
+        "platinum_dark": "#a39c8a",
+        "platinum": "#cfc8b4",
+        "platinum_light": "#f2ecdc"
+      },
+      "steps": [
+        { "spots": { "colors": ["platinum_dark", "platinum", "platinum_light"], "amount": 0.2, "scale": 2, "seed": 216 } }
+      ]
+    },
+    "galena": {
+      "name": "Galena Ore",
+      "colors": {
+        "galena_dark": "#3a4256",
+        "galena": "#66708a",
+        "galena_light": "#b0bcd8"
+      },
+      "steps": [
+        { "spots": { "colors": ["galena_dark", "galena", "galena_light"], "amount": 0.35, "scale": 3.5, "seed": 217 } },
+        { "pattern": { "rows": [["galena_dark", "galena", "galena_light"], ["galena", "galena_light", "galena_dark"], ["galena_light", "galena_dark", "galena"]], "size": 2, "only": ["galena_dark", "galena", "galena_light"] } }
+      ]
+    },
+    "bauxite": {
+      "name": "Bauxite Ore",
+      "colors": {
+        "bauxite_dark": "#8a3418",
+        "bauxite": "#b04e26",
+        "bauxite_light": "#cf7444",
+        "bauxite_pea": "#e0a070"
+      },
+      "steps": [
+        { "spots": { "colors": ["bauxite_dark", "bauxite", "bauxite_light"], "amount": 0.35, "scale": 4, "seed": 218 } },
+        { "spots": { "colors": ["bauxite_pea"], "amount": 0.12, "scale": 1, "seed": 219, "only": ["bauxite_dark", "bauxite", "bauxite_light"] } }
+      ]
+    },
+    "ilmenite": {
+      "name": "Ilmenite Ore",
+      "colors": {
+        "ilmenite_dark": "#221815",
+        "ilmenite": "#3a2a24",
+        "ilmenite_light": "#6a5040"
+      },
+      "steps": [
+        { "spots": { "colors": ["ilmenite_dark", "ilmenite", "ilmenite_light"], "amount": 0.32, "scale": 2.5, "seed": 220 } }
+      ]
+    },
+    "rutile": {
+      "name": "Rutile Ore",
+      "colors": {
+        "rutile_dark": "#5e140c",
+        "rutile": "#962816",
+        "rutile_light": "#d4602a"
+      },
+      "steps": [
+        { "spots": { "colors": ["rutile_dark", "rutile", "rutile_light"], "amount": 0.14, "scale": 1, "seed": 221 } }
+      ]
+    },
+    "rock_salt": {
+      "name": "Rock Salt Ore",
+      "colors": {
+        "rock_salt_dark": "#d29c6e",
+        "rock_salt": "#e6bc90",
+        "rock_salt_light": "#f6dcbc"
+      },
+      "steps": [
+        { "spots": { "colors": ["rock_salt_dark", "rock_salt", "rock_salt_light"], "amount": 0.3, "scale": 3.5, "seed": 222 } }
+      ]
+    },
+    "salt": {
+      "name": "Salt Ore",
+      "colors": {
+        "salt_shade": "#dfe6ea",
+        "salt": "#f3f6f8",
+        "salt_light": "#ffffff"
+      },
+      "steps": [
+        { "spots": { "colors": ["salt_shade", "salt", "salt_light"], "amount": 0.3, "scale": 1.5, "seed": 223 } }
+      ]
+    },
+    "lepidolite": {
+      "name": "Lepidolite Ore",
+      "colors": {
+        "lepidolite_dark": "#6e4690",
+        "lepidolite": "#9268b8",
+        "lepidolite_light": "#bd9ddc"
+      },
+      "steps": [
+        { "spots": { "colors": ["lepidolite_dark", "lepidolite", "lepidolite_light"], "amount": 0.28, "scale": 2, "seed": 224 } }
+      ]
+    },
+    "spodumene": {
+      "name": "Spodumene Ore",
+      "colors": {
+        "spodumene_dark": "#c98f9c",
+        "spodumene": "#e2b0bc",
+        "spodumene_light": "#f4dce0"
+      },
+      "steps": [
+        { "spots": { "colors": ["spodumene_dark", "spodumene", "spodumene_light"], "amount": 0.3, "scale": 2.5, "seed": 225 } }
+      ]
+    }
+  }
+}

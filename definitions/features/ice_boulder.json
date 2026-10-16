@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:ice_boulder",
+  "name": "Ice Boulder",
+  "weight": 2,
+  "shape": {
+    "boulder": {
+      "blocks": [
+        "voxeltech:packed_ice",
+        "voxeltech:ice"
+      ],
+      "radius": [2, 4]
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:ice_spike",
+  "name": "Ice Spike",
+  "weight": 4,
+  "shape": {
+    "spire": {
+      "bands": [
+        "voxeltech:packed_ice"
+      ],
+      "height": [10, 35],
+      "radius": [2, 3]
+    }
+  }
+}

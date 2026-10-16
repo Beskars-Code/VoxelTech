@@ -1,0 +1,75 @@
+{
+  "id": "voxeltech:jungle",
+  "name": "Jungle",
+  "place": "land",
+  "temperature": 0.86,
+  "humidity": 0.85,
+  "surface": "voxeltech:jungle_grass",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [3, 5],
+  "features": [
+    {
+      "spacing": 6,
+      "chance": 0.6,
+      "kinds": [
+        "voxeltech:jungle_tree"
+      ]
+    },
+    {
+      "spacing": 17,
+      "chance": 0.35,
+      "kinds": [
+        "voxeltech:giant_jungle_tree"
+      ]
+    },
+    {
+      "spacing": 5,
+      "chance": 0.5,
+      "kinds": [
+        "voxeltech:jungle_bush"
+      ]
+    },
+    {
+      "spacing": 29,
+      "chance": 0.25,
+      "kinds": [
+        "voxeltech:mossy_boulder",
+        "voxeltech:fallen_jungle_log"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:bamboo/stalk",
+        "voxeltech:bamboo/top"
+      ],
+      "chance": 0.03,
+      "height": [5, 12],
+      "clumps": 1.0
+    },
+    {
+      "plant": [
+        "voxeltech:flower/poppy"
+      ],
+      "chance": 0.01,
+      "clumps": 0.9
+    },
+    {
+      "plant": [
+        "voxeltech:fern"
+      ],
+      "chance": 0.15,
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/lush"
+      ],
+      "chance": 0.4,
+      "clumps": 0.4
+    }
+  ],
+  "map_color": "#1f7a2a",
+  "weather": {"wind": 0.45, "precipitation": 1.6}
+}

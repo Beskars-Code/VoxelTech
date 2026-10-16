@@ -1,0 +1,81 @@
+//! The JSON shape of a block file. `assemble` turns these into checked block types.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+
+use super::effects::BlockEffectsFile;
+use super::hardness::Hardness;
+use super::light::LightFile;
+use crate::model::{DetailsFile, Step};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BlockFile {
+    pub id: String,
+    pub name: String,
+    /// False for see-through blocks such as leaves, so their neighbors still draw the faces behind them.
+    #[serde(default = "opaque_by_default")]
+    pub opaque: bool,
+    /// True for liquids such as water: drawn as a surface you move through, not a solid block.
+    #[serde(default)]
+    pub liquid: bool,
+    /// True for plants such as grass and flowers: drawn as their voxel model, never hiding the blocks behind them.
+    #[serde(default)]
+    pub plant: bool,
+    /// Plants only: whether you walk through it. Plants are passable unless they say otherwise (cactus).
+    #[serde(default)]
+    pub passable: Option<bool>,
+    /// Seconds to break by hand in survival, or "unbreakable". Plants 0, other blocks 1 by default.
+    #[serde(default)]
+    pub hardness: Option<Hardness>,
+    pub model: ModelFile,
+    /// Raised details drawn on top of the full-cube model (bumps, moss, pebbles).
+    #[serde(default)]
+    pub details: Option<DetailsFile>,
+    /// Block IDs whose textures mix with this block's where the two meet on one surface.
+    #[serde(default)]
+    pub blends_with: Vec<String>,
+    /// Solid blocks only: turn the top and bottom faces' texture a random quarter turn per block.
+    #[serde(default)]
+    pub random_rotation: bool,
+    /// Light the block gives off, such as a torch's.
+    #[serde(default)]
+    pub light: Option<LightFile>,
+    /// Effects the block plays: `ambient` on and on while near, `break` once when it disappears.
+    #[serde(default)]
+    pub effects: BlockEffectsFile,
+    #[serde(default)]
+    pub variants: BTreeMap<String, VariantFile>,
+}
+
+/// The model every variant shares. `base` starts it from another block's model.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ModelFile {
+    #[serde(default)]
+    pub base: Option<String>,
+    #[serde(default)]
+    pub colors: BTreeMap<String, String>,
+    #[serde(default)]
+    pub steps: Vec<Step>,
+}
+
+/// A variant's own layer, run after the shared model.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct VariantFile {
+    pub name: String,
+    #[serde(default)]
+    pub colors: BTreeMap<String, String>,
+    #[serde(default)]
+    pub steps: Vec<Step>,
+}
+
+fn opaque_by_default() -> bool {
+    true
+}
+
+pub(crate) fn read_block_file(text: &str) -> Result<BlockFile, String> {
+    serde_json::from_str(text).map_err(|err| err.to_string())
+}

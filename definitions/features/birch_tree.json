@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:birch_tree",
+  "name": "Birch Tree",
+  "weight": 3,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/birch",
+      "leaves": "voxeltech:leaves/birch",
+      "trunk_height": [10, 15],
+      "crown": "round",
+      "crown_radius": [3, 4]
+    }
+  }
+}

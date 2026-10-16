@@ -1,0 +1,14 @@
+[package]
+name = "voxeltech-weather"
+edition.workspace = true
+version.workspace = true
+
+# The weather at any place and time, as a pure function of the world's seed,
+# position, UTC time and the server's weather rows, so every player sees the
+# same weather. The game (through the bridge) and worldview use it.
+[lib]
+name = "weather"
+
+[dependencies]
+voxeltech-content = { path = "../content" }
+worldgen = { path = "../worldgen", default-features = false }

@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:bauxite_vein",
+  "name": "Bauxite Vein",
+  "weight": 15,
+  "heights": [50, 95],
+  "thickness": 7,
+  "radius": 16,
+  "density": 0.6,
+  "primary": "voxeltech:ore/bauxite",
+  "secondary": "voxeltech:ore/ilmenite",
+  "between": "voxeltech:ore/bauxite",
+  "sporadic": "voxeltech:ore/rutile"
+}

@@ -1,0 +1,53 @@
+{
+  "id": "voxeltech:swamp",
+  "name": "Swamp",
+  "place": "land",
+  "temperature": 0.68,
+  "humidity": 0.97,
+  "surface": "voxeltech:mud",
+  "soil": "voxeltech:mud",
+  "soil_depth": [3, 6],
+  "features": [
+    {
+      "spacing": 9,
+      "chance": 0.3,
+      "kinds": [
+        "voxeltech:swamp_oak_tree",
+        "voxeltech:dead_tree"
+      ]
+    },
+    {
+      "spacing": 11,
+      "chance": 0.25,
+      "kinds": [
+        "voxeltech:oak_bush",
+        "voxeltech:fallen_oak_log"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:mushroom/brown"
+      ],
+      "chance": 0.02,
+      "clumps": 0.7
+    },
+    {
+      "plant": [
+        "voxeltech:fern"
+      ],
+      "chance": 0.05,
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/lush"
+      ],
+      "chance": 0.3,
+      "clumps": 0.4
+    }
+  ],
+  "map_color": "#4c5e34",
+  "weather": {"wind": 0.5, "precipitation": 1.3}
+}

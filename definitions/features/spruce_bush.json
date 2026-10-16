@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:spruce_bush",
+  "name": "Spruce Bush",
+  "weight": 4,
+  "shape": {
+    "bush": {
+      "leaves": "voxeltech:leaves/spruce",
+      "radius": [1, 2]
+    }
+  }
+}

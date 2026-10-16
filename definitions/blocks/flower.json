@@ -1,0 +1,327 @@
+{
+  "id": "voxeltech:flower",
+  "name": "Flower",
+  "opaque": false,
+  "plant": true,
+  "model": {
+    "colors": {
+      "stem": "#3f7a2a",
+      "leaf": "#4f8f34",
+      "leaf_light": "#64a844"
+    },
+    "steps": []
+  },
+  "variants": {
+    "poppy": {
+      "name": "Poppy",
+      "colors": {
+        "poppy_dark": "#a3161a",
+        "poppy": "#cc2427",
+        "poppy_light": "#e2403a",
+        "poppy_eye": "#1e1a1a"
+      },
+      "steps": [
+        {"box": {"from": [15, 0, 15], "to": [15, 16, 15], "color": "stem"}},
+        {"box": {"from": [12, 5, 15], "to": [14, 5, 16], "color": "leaf"}},
+        {"box": {"from": [11, 6, 15], "to": [11, 6, 16], "color": "leaf"}},
+        {"box": {"from": [16, 8, 14], "to": [18, 8, 15], "color": "leaf"}},
+        {"box": {"from": [19, 9, 14], "to": [19, 9, 15], "color": "leaf"}},
+        {"box": {"from": [12, 17, 13], "to": [18, 20, 17], "color": "poppy"}},
+        {"box": {"from": [13, 17, 12], "to": [17, 20, 18], "color": "poppy"}},
+        {"box": {"from": [13, 19, 13], "to": [17, 20, 17], "color": "empty"}},
+        {"box": {"from": [14, 18, 14], "to": [16, 18, 16], "color": "poppy_eye"}},
+        {"box": {"from": [15, 19, 15], "to": [15, 19, 15], "color": "poppy_eye"}},
+        {"box": {"from": [14, 16, 14], "to": [16, 16, 16], "color": "poppy"}},
+        {"noise": {"colors": ["stem", "leaf", "leaf_light"], "scale": 2, "seed": 401, "only": ["leaf"]}},
+        {"noise": {"colors": ["poppy_dark", "poppy", "poppy_light"], "scale": 2, "seed": 402, "only": ["poppy"]}}
+      ]
+    },
+    "dandelion": {
+      "name": "Dandelion",
+      "colors": {
+        "dandelion_dark": "#e0a90f",
+        "dandelion": "#f5c824",
+        "dandelion_light": "#ffe25a"
+      },
+      "steps": [
+        {"box": {"from": [15, 0, 15], "to": [15, 15, 15], "color": "stem"}},
+        {"box": {"from": [12, 5, 15], "to": [14, 5, 16], "color": "leaf"}},
+        {"box": {"from": [11, 6, 15], "to": [11, 6, 16], "color": "leaf"}},
+        {"box": {"from": [16, 8, 14], "to": [18, 8, 15], "color": "leaf"}},
+        {"box": {"from": [19, 9, 14], "to": [19, 9, 15], "color": "leaf"}},
+        {"box": {"from": [12, 1, 14], "to": [18, 1, 16], "color": "leaf"}},
+        {"box": {"from": [14, 1, 12], "to": [16, 1, 18], "color": "leaf"}},
+        {"box": {"from": [12, 16, 13], "to": [18, 20, 17], "color": "dandelion"}},
+        {"box": {"from": [13, 15, 13], "to": [17, 21, 17], "color": "dandelion"}},
+        {"box": {"from": [13, 16, 12], "to": [17, 20, 18], "color": "dandelion"}},
+        {"noise": {"colors": ["stem", "leaf", "leaf_light"], "scale": 2, "seed": 401, "only": ["leaf"]}},
+        {"noise": {"colors": ["dandelion_dark", "dandelion", "dandelion_light"], "scale": 1.5, "seed": 403, "only": ["dandelion"]}}
+      ]
+    },
+    "cornflower": {
+      "name": "Cornflower",
+      "colors": {
+        "corn_dark": "#24399c",
+        "corn": "#3a5bd0",
+        "corn_light": "#5c80ec"
+      },
+      "steps": [
+        {"box": {"from": [15, 0, 15], "to": [15, 17, 15], "color": "stem"}},
+        {"box": {"from": [12, 5, 15], "to": [14, 5, 16], "color": "leaf"}},
+        {"box": {"from": [11, 6, 15], "to": [11, 6, 16], "color": "leaf"}},
+        {"box": {"from": [16, 8, 14], "to": [18, 8, 15], "color": "leaf"}},
+        {"box": {"from": [19, 9, 14], "to": [19, 9, 15], "color": "leaf"}},
+        {"box": {"from": [14, 17, 14], "to": [16, 18, 16], "color": "corn_dark"}},
+        {"box": {"from": [17, 18, 15], "to": [19, 19, 15], "color": "corn"}},
+        {"box": {"from": [11, 18, 15], "to": [13, 19, 15], "color": "corn"}},
+        {"box": {"from": [15, 18, 17], "to": [15, 19, 19], "color": "corn"}},
+        {"box": {"from": [15, 18, 11], "to": [15, 19, 13], "color": "corn"}},
+        {"box": {"from": [17, 19, 17], "to": [18, 20, 18], "color": "corn"}},
+        {"box": {"from": [12, 19, 17], "to": [13, 20, 18], "color": "corn"}},
+        {"box": {"from": [17, 19, 12], "to": [18, 20, 13], "color": "corn"}},
+        {"box": {"from": [12, 19, 12], "to": [13, 20, 13], "color": "corn"}},
+        {"box": {"from": [15, 19, 15], "to": [15, 19, 15], "color": "corn_dark"}},
+        {"noise": {"colors": ["stem", "leaf", "leaf_light"], "scale": 2, "seed": 401, "only": ["leaf"]}},
+        {"noise": {"colors": ["corn_dark", "corn", "corn_light"], "scale": 1.5, "seed": 404, "only": ["corn"]}}
+      ]
+    },
+    "tulip_red": {
+      "name": "Red Tulip",
+      "colors": {
+        "tulip_red_dark": "#a3141c",
+        "tulip_red": "#d4222b",
+        "tulip_red_light": "#ec4a48"
+      },
+      "steps": [
+        {"box": {"from": [15, 0, 15], "to": [15, 16, 15], "color": "stem"}},
+        {"box": {"from": [12, 0, 15], "to": [13, 4, 15], "color": "leaf"}},
+        {"box": {"from": [11, 5, 15], "to": [12, 10, 15], "color": "leaf"}},
+        {"box": {"from": [11, 11, 15], "to": [11, 13, 15], "color": "leaf"}},
+        {"box": {"from": [15, 0, 17], "to": [15, 5, 18], "color": "leaf"}},
+        {"box": {"from": [15, 6, 18], "to": [15, 11, 19], "color": "leaf"}},
+        {"box": {"from": [15, 12, 19], "to": [15, 12, 19], "color": "leaf"}},
+        {"box": {"from": [13, 17, 13], "to": [17, 22, 17], "color": "tulip_red"}},
+        {"box": {"from": [14, 16, 14], "to": [16, 16, 16], "color": "tulip_red"}},
+        {"box": {"from": [13, 17, 13], "to": [13, 17, 13], "color": "empty"}},
+        {"box": {"from": [17, 17, 13], "to": [17, 17, 13], "color": "empty"}},
+        {"box": {"from": [13, 17, 17], "to": [13, 17, 17], "color": "empty"}},
+        {"box": {"from": [17, 17, 17], "to": [17, 17, 17], "color": "empty"}},
+        {"box": {"from": [14, 22, 14], "to": [16, 22, 16], "color": "empty"}},
+        {"box": {"from": [15, 22, 13], "to": [15, 22, 13], "color": "empty"}},
+        {"box": {"from": [15, 22, 17], "to": [15, 22, 17], "color": "empty"}},
+        {"box": {"from": [13, 22, 15], "to": [13, 22, 15], "color": "empty"}},
+        {"box": {"from": [17, 22, 15], "to": [17, 22, 15], "color": "empty"}},
+        {"noise": {"colors": ["stem", "leaf", "leaf_light"], "scale": 2, "seed": 401, "only": ["leaf"]}},
+        {"noise": {"colors": ["tulip_red_dark", "tulip_red", "tulip_red_light"], "scale": 2, "seed": 405, "only": ["tulip_red"]}}
+      ]
+    },
+    "tulip_orange": {
+      "name": "Orange Tulip",
+      "colors": {
+        "tulip_orange_dark": "#d2621a",
+        "tulip_orange": "#ef8124",
+        "tulip_orange_light": "#fba347"
+      },
+      "steps": [
+        {"box": {"from": [15, 0, 15], "to": [15, 16, 15], "color": "stem"}},
+        {"box": {"from": [12, 0, 15], "to": [13, 4, 15], "color": "leaf"}},
+        {"box": {"from": [11, 5, 15], "to": [12, 10, 15], "color": "leaf"}},
+        {"box": {"from": [11, 11, 15], "to": [11, 13, 15], "color": "leaf"}},
+        {"box": {"from": [15, 0, 17], "to": [15, 5, 18], "color": "leaf"}},
+        {"box": {"from": [15, 6, 18], "to": [15, 11, 19], "color": "leaf"}},
+        {"box": {"from": [15, 12, 19], "to": [15, 12, 19], "color": "leaf"}},
+        {"box": {"from": [13, 17, 13], "to": [17, 22, 17], "color": "tulip_orange"}},
+        {"box": {"from": [14, 16, 14], "to": [16, 16, 16], "color": "tulip_orange"}},
+        {"box": {"from": [13, 17, 13], "to": [13, 17, 13], "color": "empty"}},
+        {"box": {"from": [17, 17, 13], "to": [17, 17, 13], "color": "empty"}},
+        {"box": {"from": [13, 17, 17], "to": [13, 17, 17], "color": "empty"}},
+        {"box": {"from": [17, 17, 17], "to": [17, 17, 17], "color": "empty"}},
+        {"box": {"from": [14, 22, 14], "to": [16, 22, 16], "color": "empty"}},
+        {"box": {"from": [15, 22, 13], "to": [15, 22, 13], "color": "empty"}},
+        {"box": {"from": [15, 22, 17], "to": [15, 22, 17], "color": "empty"}},
+        {"box": {"from": [13, 22, 15], "to": [13, 22, 15], "color": "empty"}},
+        {"box": {"from": [17, 22, 15], "to": [17, 22, 15], "color": "empty"}},
+        {"noise": {"colors": ["stem", "leaf", "leaf_light"], "scale": 2, "seed": 401, "only": ["leaf"]}},
+        {"noise": {"colors": ["tulip_orange_dark", "tulip_orange", "tulip_orange_light"], "scale": 2, "seed": 405, "only": ["tulip_orange"]}}
+      ]
+    },
+    "lily": {
+      "name": "Lily of the Valley",
+      "colors": {
+        "lily": "#f6f6ee",
+        "lily_shade": "#d8dccb"
+      },
+      "steps": [
+        {"box": {"from": [13, 0, 14], "to": [14, 12, 16], "color": "leaf"}},
+        {"box": {"from": [12, 9, 14], "to": [12, 13, 16], "color": "leaf"}},
+        {"box": {"from": [17, 0, 15], "to": [17, 10, 17], "color": "leaf"}},
+        {"box": {"from": [18, 6, 15], "to": [18, 11, 17], "color": "leaf"}},
+        {"box": {"from": [16, 0, 15], "to": [16, 16, 15], "color": "stem"}},
+        {"box": {"from": [16, 17, 15], "to": [18, 17, 15], "color": "stem"}},
+        {"box": {"from": [19, 16, 15], "to": [20, 16, 15], "color": "stem"}},
+        {"box": {"from": [21, 15, 15], "to": [21, 15, 15], "color": "stem"}},
+        {"box": {"from": [16, 15, 15], "to": [16, 15, 15], "color": "stem"}},
+        {"box": {"from": [16, 13, 14], "to": [17, 14, 15], "color": "lily"}},
+        {"box": {"from": [16, 12, 14], "to": [17, 12, 15], "color": "lily_shade"}},
+        {"box": {"from": [19, 14, 15], "to": [19, 14, 15], "color": "stem"}},
+        {"box": {"from": [19, 12, 14], "to": [20, 13, 15], "color": "lily"}},
+        {"box": {"from": [19, 11, 14], "to": [20, 11, 15], "color": "lily_shade"}},
+        {"box": {"from": [21, 13, 15], "to": [21, 13, 15], "color": "stem"}},
+        {"box": {"from": [21, 11, 14], "to": [22, 12, 15], "color": "lily"}},
+        {"box": {"from": [21, 10, 14], "to": [22, 10, 15], "color": "lily_shade"}},
+        {"noise": {"colors": ["stem", "leaf", "leaf_light"], "scale": 2, "seed": 401, "only": ["leaf"]}}
+      ]
+    },
+    "alpine_aster": {
+      "name": "Alpine Aster",
+      "colors": {
+        "aster_dark": "#8c6bc2",
+        "aster": "#a888d8",
+        "aster_light": "#c2a8ea",
+        "aster_eye": "#f0c419"
+      },
+      "steps": [
+        {"box": {"from": [15, 0, 15], "to": [15, 17, 15], "color": "stem"}},
+        {"box": {"from": [12, 5, 15], "to": [14, 5, 16], "color": "leaf"}},
+        {"box": {"from": [11, 6, 15], "to": [11, 6, 16], "color": "leaf"}},
+        {"box": {"from": [16, 8, 14], "to": [18, 8, 15], "color": "leaf"}},
+        {"box": {"from": [19, 9, 14], "to": [19, 9, 15], "color": "leaf"}},
+        {"box": {"from": [10, 18, 12], "to": [20, 18, 18], "color": "aster"}},
+        {"box": {"from": [12, 18, 10], "to": [18, 18, 20], "color": "aster"}},
+        {"box": {"from": [11, 18, 11], "to": [19, 18, 19], "color": "aster"}},
+        {"box": {"from": [14, 18, 14], "to": [16, 19, 16], "color": "aster_eye"}},
+        {"box": {"from": [15, 20, 15], "to": [15, 20, 15], "color": "aster_eye"}},
+        {"box": {"from": [10, 18, 15], "to": [10, 18, 15], "color": "empty"}},
+        {"box": {"from": [20, 18, 15], "to": [20, 18, 15], "color": "empty"}},
+        {"box": {"from": [15, 18, 10], "to": [15, 18, 10], "color": "empty"}},
+        {"box": {"from": [15, 18, 20], "to": [15, 18, 20], "color": "empty"}},
+        {"noise": {"colors": ["stem", "leaf", "leaf_light"], "scale": 2, "seed": 401, "only": ["leaf"]}},
+        {"noise": {"colors": ["aster_dark", "aster", "aster_light"], "scale": 1.5, "seed": 406, "only": ["aster"]}}
+      ]
+    },
+    "frost_lily": {
+      "name": "Frost Lily",
+      "colors": {
+        "frost_stem": "#5f8a7e",
+        "frost_leaf": "#7aa69a",
+        "frost": "#d6ecf7",
+        "frost_light": "#f2fafe",
+        "frost_tip": "#a8d4ef",
+        "frost_stamen": "#6fb0e0"
+      },
+      "steps": [
+        {"box": {"from": [15, 0, 15], "to": [15, 16, 15], "color": "frost_stem"}},
+        {"box": {"from": [12, 5, 15], "to": [14, 5, 16], "color": "frost_leaf"}},
+        {"box": {"from": [11, 6, 15], "to": [11, 6, 16], "color": "frost_leaf"}},
+        {"box": {"from": [16, 8, 14], "to": [18, 8, 15], "color": "frost_leaf"}},
+        {"box": {"from": [19, 9, 14], "to": [19, 9, 15], "color": "frost_leaf"}},
+        {"box": {"from": [14, 16, 14], "to": [16, 18, 16], "color": "frost"}},
+        {"box": {"from": [17, 18, 15], "to": [19, 19, 15], "color": "frost"}},
+        {"box": {"from": [20, 20, 15], "to": [20, 20, 15], "color": "frost_tip"}},
+        {"box": {"from": [11, 18, 15], "to": [13, 19, 15], "color": "frost"}},
+        {"box": {"from": [10, 20, 15], "to": [10, 20, 15], "color": "frost_tip"}},
+        {"box": {"from": [15, 18, 17], "to": [15, 19, 19], "color": "frost"}},
+        {"box": {"from": [15, 20, 20], "to": [15, 20, 20], "color": "frost_tip"}},
+        {"box": {"from": [15, 18, 11], "to": [15, 19, 13], "color": "frost"}},
+        {"box": {"from": [15, 20, 10], "to": [15, 20, 10], "color": "frost_tip"}},
+        {"box": {"from": [17, 19, 17], "to": [18, 19, 18], "color": "frost"}},
+        {"box": {"from": [12, 19, 17], "to": [13, 19, 18], "color": "frost"}},
+        {"box": {"from": [17, 19, 12], "to": [18, 19, 13], "color": "frost"}},
+        {"box": {"from": [12, 19, 12], "to": [13, 19, 13], "color": "frost"}},
+        {"box": {"from": [15, 18, 15], "to": [15, 21, 15], "color": "frost_stamen"}},
+        {"box": {"from": [14, 19, 15], "to": [14, 20, 15], "color": "frost_stamen"}},
+        {"box": {"from": [16, 19, 15], "to": [16, 20, 15], "color": "frost_stamen"}},
+        {"noise": {"colors": ["frost", "frost_light", "frost"], "scale": 1.5, "seed": 407, "only": ["frost"]}}
+      ]
+    },
+    "copper_flower": {
+      "name": "Copper Flower",
+      "colors": {
+        "copper_stem": "#4f7a5e",
+        "mint_dark": "#4ea38a",
+        "mint": "#6cc2a6",
+        "mint_light": "#8fd8bf",
+        "violet": "#7a3fb4",
+        "violet_light": "#9b62d4"
+      },
+      "steps": [
+        {"box": {"from": [15, 0, 15], "to": [15, 18, 15], "color": "copper_stem"}},
+        {"box": {"from": [16, 3, 14], "to": [18, 3, 16], "color": "mint"}},
+        {"box": {"from": [12, 4, 14], "to": [14, 4, 16], "color": "mint"}},
+        {"box": {"from": [14, 7, 16], "to": [16, 7, 18], "color": "mint"}},
+        {"box": {"from": [14, 8, 12], "to": [16, 8, 14], "color": "mint"}},
+        {"box": {"from": [16, 11, 14], "to": [17, 11, 16], "color": "mint"}},
+        {"box": {"from": [13, 12, 14], "to": [14, 12, 16], "color": "mint"}},
+        {"box": {"from": [14, 14, 16], "to": [16, 14, 17], "color": "mint"}},
+        {"box": {"from": [14, 15, 13], "to": [16, 15, 14], "color": "mint"}},
+        {"box": {"from": [14, 17, 14], "to": [16, 22, 16], "color": "violet"}},
+        {"box": {"from": [15, 23, 15], "to": [15, 24, 15], "color": "violet"}},
+        {"box": {"from": [13, 18, 15], "to": [17, 20, 15], "color": "violet"}},
+        {"box": {"from": [15, 18, 13], "to": [15, 20, 17], "color": "violet"}},
+        {"box": {"from": [14, 17, 14], "to": [14, 17, 14], "color": "empty"}},
+        {"box": {"from": [16, 22, 16], "to": [16, 22, 16], "color": "empty"}},
+        {"noise": {"colors": ["mint_dark", "mint", "mint_light"], "scale": 1.5, "seed": 408, "only": ["mint"]}},
+        {"spots": {"colors": ["violet_light"], "amount": 0.3, "scale": 1, "seed": 409, "only": ["violet"]}}
+      ]
+    },
+    "ironweed": {
+      "name": "Ironweed",
+      "colors": {
+        "iron_stem": "#7a3a2c",
+        "iron_dark": "#5e2378",
+        "iron": "#7c2f9c",
+        "iron_light": "#9c4cbc"
+      },
+      "steps": [
+        {"box": {"from": [15, 0, 15], "to": [15, 22, 15], "color": "iron_stem"}},
+        {"box": {"from": [16, 6, 15], "to": [19, 7, 15], "color": "leaf"}},
+        {"box": {"from": [11, 10, 15], "to": [14, 11, 15], "color": "leaf"}},
+        {"box": {"from": [15, 14, 16], "to": [15, 15, 19], "color": "leaf"}},
+        {"box": {"from": [15, 17, 11], "to": [15, 18, 14], "color": "leaf"}},
+        {"box": {"from": [12, 22, 15], "to": [18, 22, 15], "color": "iron_stem"}},
+        {"box": {"from": [15, 22, 12], "to": [15, 22, 18], "color": "iron_stem"}},
+        {"box": {"from": [11, 23, 14], "to": [13, 25, 16], "color": "iron"}},
+        {"box": {"from": [17, 24, 14], "to": [19, 26, 16], "color": "iron"}},
+        {"box": {"from": [14, 23, 11], "to": [16, 25, 13], "color": "iron"}},
+        {"box": {"from": [14, 24, 17], "to": [16, 26, 19], "color": "iron"}},
+        {"box": {"from": [14, 25, 14], "to": [16, 27, 16], "color": "iron"}},
+        {"noise": {"colors": ["stem", "leaf", "leaf_light"], "scale": 2, "seed": 401, "only": ["leaf"]}},
+        {"noise": {"colors": ["iron_dark", "iron", "iron_light"], "scale": 1.2, "seed": 410, "only": ["iron"]}}
+      ]
+    },
+    "silverbell": {
+      "name": "Silverbell",
+      "colors": {
+        "silver_stem": "#2b2a26",
+        "silver_leaf": "#3e4a36",
+        "silver_shade": "#b4bcc4",
+        "silver": "#dfe4e8",
+        "silver_rim": "#f4f6f8"
+      },
+      "steps": [
+        {"box": {"from": [15, 0, 15], "to": [15, 21, 15], "color": "silver_stem"}},
+        {"box": {"from": [12, 21, 15], "to": [14, 21, 15], "color": "silver_stem"}},
+        {"box": {"from": [16, 22, 15], "to": [18, 22, 15], "color": "silver_stem"}},
+        {"box": {"from": [11, 20, 15], "to": [11, 20, 15], "color": "silver_stem"}},
+        {"box": {"from": [19, 21, 15], "to": [19, 21, 15], "color": "silver_stem"}},
+        {"box": {"from": [15, 23, 15], "to": [15, 24, 15], "color": "silver_stem"}},
+        {"box": {"from": [15, 24, 16], "to": [15, 24, 17], "color": "silver_stem"}},
+        {"box": {"from": [16, 5, 15], "to": [18, 5, 16], "color": "silver_leaf"}},
+        {"box": {"from": [12, 9, 14], "to": [14, 9, 15], "color": "silver_leaf"}},
+        {"box": {"from": [10, 17, 14], "to": [12, 19, 16], "color": "silver"}},
+        {"box": {"from": [9, 16, 14], "to": [13, 16, 16], "color": "silver_rim"}},
+        {"box": {"from": [10, 16, 13], "to": [12, 16, 17], "color": "silver_rim"}},
+        {"box": {"from": [11, 16, 15], "to": [11, 17, 15], "color": "empty"}},
+        {"box": {"from": [18, 18, 14], "to": [20, 20, 16], "color": "silver"}},
+        {"box": {"from": [17, 17, 14], "to": [21, 17, 16], "color": "silver_rim"}},
+        {"box": {"from": [18, 17, 13], "to": [20, 17, 17], "color": "silver_rim"}},
+        {"box": {"from": [19, 17, 15], "to": [19, 18, 15], "color": "empty"}},
+        {"box": {"from": [14, 21, 17], "to": [16, 23, 19], "color": "silver"}},
+        {"box": {"from": [13, 20, 17], "to": [17, 20, 19], "color": "silver_rim"}},
+        {"box": {"from": [14, 20, 16], "to": [16, 20, 20], "color": "silver_rim"}},
+        {"box": {"from": [15, 20, 18], "to": [15, 21, 18], "color": "empty"}},
+        {"noise": {"colors": ["silver_shade", "silver", "silver"], "scale": 1.5, "seed": 411, "only": ["silver"]}}
+      ]
+    }
+  }
+}

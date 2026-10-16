@@ -1,0 +1,47 @@
+{
+  "id": "voxeltech:sugar_cane",
+  "name": "Sugar Cane",
+  "opaque": false,
+  "plant": true,
+  "model": {
+    "colors": {
+      "cane_dark": "#8ebf5c",
+      "cane": "#a8d47a",
+      "cane_light": "#c0e398",
+      "cane_ring": "#76a648",
+      "cane_leaf": "#6fae46",
+      "cane_leaf_light": "#86c45a"
+    },
+    "steps": [
+      {"box": {"from": [7, 0, 9], "to": [9, 30, 11], "color": "cane"}},
+      {"box": {"from": [7, 4, 9], "to": [9, 4, 11], "color": "cane_ring"}},
+      {"box": {"from": [7, 12, 9], "to": [9, 12, 11], "color": "cane_ring"}},
+      {"box": {"from": [7, 20, 9], "to": [9, 20, 11], "color": "cane_ring"}},
+      {"box": {"from": [7, 28, 9], "to": [9, 28, 11], "color": "cane_ring"}},
+      {"box": {"from": [19, 0, 7], "to": [21, 30, 9], "color": "cane"}},
+      {"box": {"from": [19, 7, 7], "to": [21, 7, 9], "color": "cane_ring"}},
+      {"box": {"from": [19, 15, 7], "to": [21, 15, 9], "color": "cane_ring"}},
+      {"box": {"from": [19, 23, 7], "to": [21, 23, 9], "color": "cane_ring"}},
+      {"box": {"from": [12, 0, 20], "to": [14, 30, 22], "color": "cane"}},
+      {"box": {"from": [12, 9, 20], "to": [14, 9, 22], "color": "cane_ring"}},
+      {"box": {"from": [12, 17, 20], "to": [14, 17, 22], "color": "cane_ring"}},
+      {"box": {"from": [12, 25, 20], "to": [14, 25, 22], "color": "cane_ring"}},
+      {"box": {"from": [10, 13, 10], "to": [13, 13, 11], "color": "cane_leaf"}},
+      {"box": {"from": [13, 14, 11], "to": [13, 15, 11], "color": "cane_leaf"}},
+      {"box": {"from": [4, 22, 9], "to": [6, 22, 10], "color": "cane_leaf"}},
+      {"box": {"from": [6, 23, 10], "to": [6, 24, 10], "color": "cane_leaf"}},
+      {"box": {"from": [22, 9, 7], "to": [25, 9, 8], "color": "cane_leaf"}},
+      {"box": {"from": [25, 10, 8], "to": [25, 11, 8], "color": "cane_leaf"}},
+      {"box": {"from": [19, 20, 4], "to": [20, 20, 6], "color": "cane_leaf"}},
+      {"box": {"from": [20, 21, 6], "to": [20, 22, 6], "color": "cane_leaf"}},
+      {"box": {"from": [15, 6, 21], "to": [17, 6, 22], "color": "cane_leaf"}},
+      {"box": {"from": [17, 7, 22], "to": [17, 8, 22], "color": "cane_leaf"}},
+      {"box": {"from": [12, 25, 23], "to": [13, 25, 26], "color": "cane_leaf"}},
+      {"box": {"from": [13, 26, 26], "to": [13, 27, 26], "color": "cane_leaf"}},
+      {"box": {"from": [17, 28, 8], "to": [18, 28, 8], "color": "cane_leaf"}},
+      {"box": {"from": [18, 29, 8], "to": [18, 30, 8], "color": "cane_leaf"}},
+      {"noise": {"colors": ["cane_dark", "cane", "cane_light", "cane"], "scale": 2, "seed": 701, "only": ["cane"]}},
+      {"noise": {"colors": ["cane_leaf", "cane_leaf_light"], "scale": 2, "seed": 702, "only": ["cane_leaf"]}}
+    ]
+  }
+}

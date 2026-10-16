@@ -1,0 +1,38 @@
+{
+  "id": "voxeltech:podzol",
+  "name": "Podzol",
+  "random_rotation": true,
+  "model": {
+    "colors": {
+      "dirt_dark": "#5e4129",
+      "dirt": "#765335",
+      "dirt_light": "#8c6643",
+      "needle_dark": "#4e2f16",
+      "needle": "#6e451f",
+      "needle_light": "#8c5d2c",
+      "needle_fresh": "#9a7a3a"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "dirt" } },
+      { "noise": { "colors": ["dirt_dark", "dirt", "dirt_light"], "scale": 2.5, "seed": 21 } },
+      { "coat": { "face": "top", "color": "needle", "depth": [2, 5], "scale": 3, "seed": 321 } },
+      { "noise": { "colors": ["needle_dark", "needle", "needle_light"], "scale": 2, "seed": 322, "only": ["needle"] } },
+      { "spots": { "colors": ["needle_dark", "needle_fresh"], "amount": 0.18, "scale": 1, "seed": 324, "only": ["needle_dark", "needle", "needle_light"] } }
+    ]
+  },
+  "details": {
+    "colors": {
+      "needle_dark": "#4e2f16",
+      "needle": "#6e451f",
+      "needle_light": "#8c5d2c",
+      "needle_fresh": "#9a7a3a",
+      "twig": "#5a3c22"
+    },
+    "steps": [
+      { "bumps": { "height": 1, "scale": 2, "seed": 323, "faces": ["top"] } },
+      { "patches": { "colors": ["needle_dark", "needle", "needle_light", "needle_fresh"], "height": [1, 2], "amount": 0.3, "scale": 1, "seed": 325, "faces": ["top"] } },
+      { "patches": { "colors": ["twig", "needle_dark"], "height": [2, 2], "amount": 0.05, "scale": 1.5, "seed": 326, "faces": ["top"] } },
+      { "bumps": { "height": 1, "scale": 3, "seed": 34, "faces": ["north", "south", "east", "west"] } }
+    ]
+  }
+}

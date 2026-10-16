@@ -1,0 +1,37 @@
+{
+  "id": "voxeltech:ice_spikes",
+  "name": "Ice Spike Plains",
+  "place": "land",
+  "temperature": 0.0,
+  "humidity": 0.7,
+  "surface": "voxeltech:snow",
+  "soil": "voxeltech:packed_ice",
+  "soil_depth": [2, 5],
+  "features": [
+    {
+      "spacing": 13,
+      "chance": 0.35,
+      "kinds": [
+        "voxeltech:ice_spike"
+      ]
+    },
+    {
+      "spacing": 31,
+      "chance": 0.25,
+      "kinds": [
+        "voxeltech:ice_boulder"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:flower/frost_lily"
+      ],
+      "chance": 0.01,
+      "clumps": 0.9
+    }
+  ],
+  "map_color": "#bfe3f5",
+  "weather": {"wind": 1.3, "precipitation": 0.6}
+}

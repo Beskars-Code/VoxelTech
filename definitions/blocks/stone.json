@@ -1,0 +1,23 @@
+{
+  "id": "voxeltech:stone",
+  "name": "Stone",
+  "blends_with": ["voxeltech:dirt", "voxeltech:gravel", "voxeltech:granite", "voxeltech:basalt", "voxeltech:mossy_stone", "voxeltech:coarse_dirt", "voxeltech:snow", "voxeltech:sand"],
+  "model": {
+    "colors": {
+      "deep": "#5f6063",
+      "dark": "#717276",
+      "base": "#83848a",
+      "light": "#97989d"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["deep", "dark", "base", "base", "light"], "scale": 3, "seed": 11 } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 2, "scale": 5, "seed": 7 } },
+      { "bumps": { "height": 3, "scale": 3, "seed": 8 } }
+    ]
+  }
+}

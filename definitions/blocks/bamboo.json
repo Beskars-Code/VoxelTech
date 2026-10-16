@@ -1,0 +1,59 @@
+{
+  "id": "voxeltech:bamboo",
+  "name": "Bamboo",
+  "opaque": false,
+  "plant": true,
+  "model": {
+    "colors": {
+      "bamboo_dark": "#5d8a2a",
+      "bamboo": "#78a83a",
+      "bamboo_light": "#93c04f",
+      "bamboo_ring": "#4a6e22",
+      "bamboo_leaf_dark": "#3f7a22",
+      "bamboo_leaf": "#55962e",
+      "bamboo_leaf_light": "#6bae3c"
+    },
+    "steps": []
+  },
+  "variants": {
+    "stalk": {
+      "name": "Bamboo",
+      "colors": {},
+      "steps": [
+        {"box": {"from": [14, 0, 13], "to": [16, 30, 17], "color": "bamboo"}},
+        {"box": {"from": [13, 0, 14], "to": [17, 30, 16], "color": "bamboo"}},
+        {"box": {"from": [13, 6, 13], "to": [17, 6, 17], "color": "bamboo_ring"}},
+        {"box": {"from": [13, 14, 13], "to": [17, 14, 17], "color": "bamboo_ring"}},
+        {"box": {"from": [13, 22, 13], "to": [17, 22, 17], "color": "bamboo_ring"}},
+        {"box": {"from": [13, 30, 13], "to": [17, 30, 17], "color": "bamboo_ring"}},
+        {"noise": {"colors": ["bamboo_dark", "bamboo", "bamboo_light", "bamboo"], "scale": 2, "seed": 601, "only": ["bamboo"]}}
+      ]
+    },
+    "top": {
+      "name": "Bamboo Top",
+      "colors": {},
+      "steps": [
+        {"box": {"from": [14, 0, 13], "to": [16, 18, 17], "color": "bamboo"}},
+        {"box": {"from": [13, 0, 14], "to": [17, 18, 16], "color": "bamboo"}},
+        {"box": {"from": [13, 6, 13], "to": [17, 6, 17], "color": "bamboo_ring"}},
+        {"box": {"from": [13, 14, 13], "to": [17, 14, 17], "color": "bamboo_ring"}},
+        {"box": {"from": [18, 15, 15], "to": [23, 15, 16], "color": "bamboo_leaf"}},
+        {"box": {"from": [20, 17, 15], "to": [23, 17, 16], "color": "bamboo_leaf"}},
+        {"box": {"from": [23, 16, 16], "to": [26, 16, 19], "color": "bamboo_leaf"}},
+        {"box": {"from": [7, 17, 14], "to": [12, 17, 15], "color": "bamboo_leaf"}},
+        {"box": {"from": [9, 19, 14], "to": [12, 19, 15], "color": "bamboo_leaf"}},
+        {"box": {"from": [9, 18, 15], "to": [12, 18, 15], "color": "bamboo_leaf"}},
+        {"box": {"from": [14, 19, 18], "to": [15, 19, 23], "color": "bamboo_leaf"}},
+        {"box": {"from": [14, 21, 20], "to": [15, 21, 23], "color": "bamboo_leaf"}},
+        {"box": {"from": [15, 20, 23], "to": [15, 20, 26], "color": "bamboo_leaf"}},
+        {"box": {"from": [15, 21, 7], "to": [16, 21, 12], "color": "bamboo_leaf"}},
+        {"box": {"from": [15, 24, 9], "to": [16, 24, 12], "color": "bamboo_leaf"}},
+        {"box": {"from": [16, 23, 9], "to": [19, 23, 12], "color": "bamboo_leaf"}},
+        {"box": {"from": [15, 19, 15], "to": [15, 27, 15], "color": "bamboo_leaf"}},
+        {"box": {"from": [14, 22, 15], "to": [16, 25, 15], "color": "bamboo_leaf"}},
+        {"noise": {"colors": ["bamboo_dark", "bamboo", "bamboo_light", "bamboo"], "scale": 2, "seed": 602, "only": ["bamboo"]}},
+        {"noise": {"colors": ["bamboo_leaf_dark", "bamboo_leaf", "bamboo_leaf_light"], "scale": 2, "seed": 603, "only": ["bamboo_leaf"]}}
+      ]
+    }
+  }
+}

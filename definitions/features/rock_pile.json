@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:rock_pile",
+  "name": "Rock Pile",
+  "weight": 4,
+  "shape": {
+    "boulder": {
+      "blocks": [
+        "voxeltech:stone",
+        "voxeltech:gravel"
+      ],
+      "radius": [1, 2]
+    }
+  }
+}

@@ -17,3 +17,6 @@ Plugins/*/Intermediate/
 # SpacetimeDB module build output and local database data
 spacetimedb/target/
 .spacetime-data/
+
+# Native Rust crates build output
+crates/target/

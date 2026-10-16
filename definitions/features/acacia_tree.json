@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:acacia_tree",
+  "name": "Acacia Tree",
+  "weight": 4,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/acacia",
+      "leaves": "voxeltech:leaves/acacia",
+      "trunk_height": [7, 11],
+      "crown": "umbrella",
+      "crown_radius": [5, 7]
+    }
+  }
+}

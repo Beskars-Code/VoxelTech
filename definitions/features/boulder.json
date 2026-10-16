@@ -1,0 +1,15 @@
+{
+  "id": "voxeltech:boulder",
+  "name": "Boulder",
+  "weight": 5,
+  "shape": {
+    "boulder": {
+      "blocks": [
+        "voxeltech:stone",
+        "voxeltech:stone",
+        "voxeltech:mossy_stone"
+      ],
+      "radius": [2, 4]
+    }
+  }
+}

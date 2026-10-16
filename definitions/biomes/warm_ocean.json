@@ -1,0 +1,22 @@
+{
+  "id": "voxeltech:warm_ocean",
+  "name": "Warm Ocean",
+  "place": "ocean",
+  "temperature": 0.88,
+  "humidity": 0.5,
+  "surface": "voxeltech:sand",
+  "soil": "voxeltech:sand",
+  "soil_depth": [2, 4],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:lily_pad"
+      ],
+      "chance": 0.1,
+      "clumps": 0.8,
+      "on": "water"
+    }
+  ],
+  "map_color": "#2f86b0",
+  "weather": {"wind": 1.35, "precipitation": 1.6}
+}

@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:swamp_oak_tree",
+  "name": "Swamp Oak",
+  "weight": 4,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/oak",
+      "leaves": "voxeltech:leaves/oak",
+      "trunk_height": [6, 9],
+      "crown": "round",
+      "crown_radius": [4, 5]
+    }
+  }
+}

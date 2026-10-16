@@ -1,0 +1,22 @@
+{
+  "id": "voxeltech:ocean",
+  "name": "Ocean",
+  "place": "ocean",
+  "temperature": 0.5,
+  "humidity": 0.5,
+  "surface": "voxeltech:gravel",
+  "soil": "voxeltech:sand",
+  "soil_depth": [2, 4],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:lily_pad"
+      ],
+      "chance": 0.08,
+      "clumps": 0.8,
+      "on": "water"
+    }
+  ],
+  "map_color": "#2b5d9a",
+  "weather": {"wind": 1.55, "precipitation": 1.5}
+}

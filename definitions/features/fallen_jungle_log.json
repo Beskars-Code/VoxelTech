@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:fallen_jungle_log",
+  "name": "Fallen Jungle Log",
+  "weight": 3,
+  "shape": {
+    "fallen_log": {
+      "log": "voxeltech:log/jungle",
+      "length": [5, 10]
+    }
+  }
+}

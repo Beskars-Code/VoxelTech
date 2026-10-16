@@ -1,0 +1,19 @@
+{
+  "id": "voxeltech:snow",
+  "name": "Snow",
+  "icon": "voxeltech:snowflake",
+  "when": {
+    "storm": [0, 9],
+    "temperature": [0, 0.3]
+  },
+  "clouds": 0.95,
+  "darkness": 0.35,
+  "fog": 0.35,
+  "fog_color": "#d6dde6",
+  "wind": 1.2,
+  "gusts": 0.4,
+  "precipitation": {
+    "kind": "voxeltech:snow",
+    "amount": 0.8
+  }
+}

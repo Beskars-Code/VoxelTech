@@ -1,0 +1,25 @@
+{
+  "id": "voxeltech:sand",
+  "name": "Sand",
+  "random_rotation": true,
+  "blends_with": ["voxeltech:sandstone", "voxeltech:gravel", "voxeltech:red_sand", "voxeltech:grass_block"],
+  "model": {
+    "colors": {
+      "dark": "#c9b27a",
+      "base": "#dcc78f",
+      "light": "#eadaa6",
+      "grain": "#b89c62"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["dark", "base", "base", "light"], "scale": 1.5, "seed": 111 } },
+      { "spots": { "colors": ["grain"], "amount": 0.05, "scale": 1, "seed": 112 } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "bumps": { "height": 1, "scale": 5, "seed": 113, "faces": ["top"] } },
+      { "bumps": { "height": 1, "scale": 4, "seed": 114, "faces": ["north", "south", "east", "west"] } }
+    ]
+  }
+}

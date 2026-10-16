@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:jungle_planks",
+  "station": "hand",
+  "ingredients": [{ "item": "voxeltech:log/jungle", "count": 1 }],
+  "result": { "item": "voxeltech:planks/jungle", "count": 4 },
+  "seconds": 1
+}

@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:fallen_spruce_log",
+  "name": "Fallen Spruce Log",
+  "weight": 3,
+  "shape": {
+    "fallen_log": {
+      "log": "voxeltech:log/spruce",
+      "length": [5, 10]
+    }
+  }
+}

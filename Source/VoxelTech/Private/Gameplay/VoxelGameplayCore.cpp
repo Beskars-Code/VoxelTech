@@ -1,0 +1,356 @@
+#include "Gameplay/VoxelGameplayCore.h"
+
+#include "Bridge/VoxelBridgeConversions.h"
+#include "Engine/Texture2D.h"
+#include "Terrain/VoxelTerrainCore.h"
+#include "voxeltech_bridge.h"
+
+namespace
+{
+	constexpr double BlockSize = FVoxelTerrainCore::BlockSize;
+
+	FVoxelPartMesh ToPartMesh(const VtMesh& Raw)
+	{
+		FVoxelPartMesh Mesh;
+		const int32 VertexCount = static_cast<int32>(Raw.vertex_count);
+		Mesh.Vertices.Reserve(VertexCount);
+		Mesh.Normals.Reserve(VertexCount);
+		Mesh.Colors.Reserve(VertexCount);
+		for (int32 Index = 0; Index < VertexCount; ++Index)
+		{
+			Mesh.Vertices.Add(ToUnreal(Raw.positions + Index * 3, BlockSize));
+			Mesh.Normals.Add(ToUnreal(Raw.normals + Index * 3, 1.0));
+			const uint8* Rgba = Raw.colors + Index * 4;
+			Mesh.Colors.Add(FColor(Rgba[0], Rgba[1], Rgba[2], Rgba[3]));
+		}
+		// Swapping y and z mirrors the mesh, which turns the Rust side's counter-clockwise
+		// triangles clockwise: the order Unreal draws as front faces. The indices carry over.
+		Mesh.Triangles.Reserve(static_cast<int32>(Raw.index_count));
+		for (size_t Index = 0; Index < Raw.index_count; ++Index)
+		{
+			Mesh.Triangles.Add(static_cast<int32>(Raw.indices[Index]));
+		}
+		return Mesh;
+	}
+
+	/** Lets the Rust side call a TFunctionRef through a plain C function pointer. */
+	uint16 CallBlockAt(void* Context, int32_t X, int32_t Y, int32_t Z)
+	{
+		return (*static_cast<TFunctionRef<uint16(const FIntVector&)>*>(Context))(FIntVector(X, Y, Z));
+	}
+}
+
+FVector FVoxelMotion::ToUnreal(const FVector& Blocks)
+{
+	return FVector(Blocks.X, Blocks.Z, Blocks.Y) * BlockSize;
+}
+
+FVector FVoxelMotion::FromUnreal(const FVector& Location)
+{
+	return FVector(Location.X, Location.Z, Location.Y) / BlockSize;
+}
+
+TSharedPtr<FVoxelGameplayCore> FVoxelGameplayCore::Create(
+	const TArray<FDefinitionFileType>& Files, const TArray<FBlockPaletteType>& Palette, FString& OutError)
+{
+	FVoxelBridgeStrings Strings;
+	TArray<VtDefinitionFile> VtFiles;
+	for (const FDefinitionFileType& File : Files)
+	{
+		VtFiles.Add(VtDefinitionFile{Strings.Add(File.Path), Strings.Add(File.Text)});
+	}
+	TArray<VtPaletteEntry> VtPalette;
+	for (const FBlockPaletteType& Entry : Palette)
+	{
+		VtPalette.Add(VtPaletteEntry{Entry.Number, Strings.Add(Entry.Variant)});
+	}
+	char* Error = nullptr;
+	VtGameplay* Gameplay = vt_gameplay_new(VtFiles.GetData(), VtFiles.Num(), VtPalette.GetData(), VtPalette.Num(), &Error);
+	if (!Gameplay)
+	{
+		OutError = UTF8_TO_TCHAR(Error);
+		vt_free_error(Error);
+		return nullptr;
+	}
+	return MakeShareable(new FVoxelGameplayCore(Gameplay));
+}
+
+FVoxelGameplayCore::~FVoxelGameplayCore()
+{
+	vt_gameplay_free(Gameplay);
+}
+
+uint32 FVoxelGameplayCore::PlayerEntity() const
+{
+	return vt_player_entity(Gameplay);
+}
+
+FVoxelEntityInfo FVoxelGameplayCore::EntityInfo(uint32 Entity) const
+{
+	const VtEntityInfo Raw = vt_entity_info(Gameplay, Entity);
+	FVoxelEntityInfo Info;
+	Info.Width = Raw.width;
+	Info.Height = Raw.height;
+	Info.EyeHeight = Raw.eye_height;
+	Info.PartCount = static_cast<int32>(Raw.part_count);
+	Info.EquipmentSlotCount = static_cast<int32>(Raw.equipment_slot_count);
+	return Info;
+}
+
+TArray<FVoxelStatInfo> FVoxelGameplayCore::Stats(uint32 Entity) const
+{
+	TArray<FVoxelStatInfo> Stats;
+	for (uint32 Index = 0; Index < vt_entity_stat_count(Gameplay, Entity); ++Index)
+	{
+		const VtStat Raw = vt_entity_stat(Gameplay, Entity, Index);
+		FVoxelStatInfo& Stat = Stats.AddDefaulted_GetRef();
+		Stat.Id = ToFString(Raw.id);
+		Stat.Name = ToFString(Raw.name);
+		Stat.Max = Raw.max;
+		Stat.Color = FLinearColor(FColor(Raw.color[0], Raw.color[1], Raw.color[2]));
+		Stat.Icon = ToFString(Raw.icon);
+	}
+	return Stats;
+}
+
+TOptional<FVoxelIconPixels> FVoxelGameplayCore::Icon(const FString& Id) const
+{
+	FVoxelBridgeStrings Strings;
+	VtIcon Raw;
+	if (!vt_icon(Gameplay, Strings.Add(Id), &Raw))
+	{
+		return {};
+	}
+	FVoxelIconPixels Pixels;
+	Pixels.Width = static_cast<int32>(Raw.width);
+	Pixels.Height = static_cast<int32>(Raw.height);
+	Pixels.Rgba = TArray<uint8>(Raw.rgba, Pixels.Width * Pixels.Height * 4);
+	return Pixels;
+}
+
+FString FVoxelGameplayCore::WeatherIcon(const FString& WeatherType) const
+{
+	FVoxelBridgeStrings Strings;
+	return ToFString(vt_weather_type_icon(Gameplay, Strings.Add(WeatherType)));
+}
+
+FVoxelPartInfo FVoxelGameplayCore::Part(uint32 Entity, int32 PartIndex) const
+{
+	const VtPart Raw = vt_entity_part(Gameplay, Entity, PartIndex);
+	FVoxelPartInfo Part;
+	Part.Name = FName(ToFString(Raw.name));
+	Part.Pivot = ToUnreal(Raw.pivot, BlockSize);
+	Part.Animation = static_cast<EVoxelPartAnimation>(Raw.animation);
+	Part.SwingAngle = Raw.swing_angle;
+	Part.SwingPhase = Raw.swing_phase;
+	return Part;
+}
+
+FString FVoxelGameplayCore::EquipmentSlot(uint32 Entity, int32 Slot) const
+{
+	return ToFString(vt_entity_equipment_slot(Gameplay, Entity, Slot));
+}
+
+TArray<FVoxelPartMesh> FVoxelGameplayCore::MeshEntity(uint32 Entity, const TArray<FString>& WornItems) const
+{
+	FVoxelBridgeStrings Strings;
+	TArray<VtText> Worn;
+	for (const FString& Item : WornItems)
+	{
+		Worn.Add(Strings.Add(Item));
+	}
+	TArray<VtMesh> Raw;
+	Raw.SetNumZeroed(EntityInfo(Entity).PartCount);
+	vt_entity_mesh(Gameplay, Entity, Worn.GetData(), Worn.Num(), Raw.GetData());
+	TArray<FVoxelPartMesh> Meshes;
+	for (const VtMesh& Mesh : Raw)
+	{
+		Meshes.Add(ToPartMesh(Mesh));
+		vt_mesh_free(Mesh);
+	}
+	return Meshes;
+}
+
+TOptional<FVoxelItemInfo> FVoxelGameplayCore::Item(const FString& Id) const
+{
+	FVoxelBridgeStrings Strings;
+	VtItem Raw;
+	if (!vt_item(Gameplay, Strings.Add(Id), &Raw))
+	{
+		return {};
+	}
+	FVoxelItemInfo Info;
+	Info.Name = ToFString(Raw.name);
+	Info.Stack = static_cast<int32>(Raw.stack);
+	Info.WornEntity = Raw.worn_entity;
+	Info.WornSlot = Raw.worn_slot;
+	Info.bBlock = Raw.block;
+	return Info;
+}
+
+TArray<FString> FVoxelGameplayCore::ItemIds() const
+{
+	TArray<FString> Ids;
+	const uint32 Count = vt_item_count(Gameplay);
+	for (uint32 Index = 0; Index < Count; ++Index)
+	{
+		Ids.Add(ToFString(vt_item_id(Gameplay, Index)));
+	}
+	return Ids;
+}
+
+FVoxelBlockInfo FVoxelGameplayCore::Block(uint16 Number) const
+{
+	const VtBlock Raw = vt_block(Gameplay, Number);
+	FVoxelBlockInfo Info;
+	Info.bTargetable = Raw.targetable;
+	Info.Hardness = Raw.hardness;
+	return Info;
+}
+
+namespace
+{
+	/** A small sharp picture (an icon) from Size by Size RGBA8 pixels. */
+	/** Puts Pixels (RGBA8, as many as the texture holds) into a texture and sends it to the GPU. */
+	void WriteTexels(UTexture2D& Texture, const TArray<uint8>& Pixels)
+	{
+		FTexture2DMipMap& Mip = Texture.GetPlatformData()->Mips[0];
+		void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
+		FMemory::Memcpy(Data, Pixels.GetData(), Pixels.Num());
+		Mip.BulkData.Unlock();
+		Texture.UpdateResource();
+	}
+
+	/**
+	 * A small sharp picture (an icon) from Size by Size RGBA8 pixels. Each gets a
+	 * name of its own: a new object with a taken name would replace the old one.
+	 */
+	UTexture2D* MakeIconTexture(const TArray<uint8>& Pixels, int32 Size, const FString& Name)
+	{
+		const FName Unique = MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), FName(*Name.Replace(TEXT(":"), TEXT("_"))));
+		UTexture2D* Texture = UTexture2D::CreateTransient(Size, Size, PF_R8G8B8A8, Unique);
+		Texture->Filter = TF_Nearest;
+		Texture->SRGB = true;
+		WriteTexels(*Texture, Pixels);
+		return Texture;
+	}
+}
+
+TArray<FVoxelRecipe> FVoxelGameplayCore::Recipes() const
+{
+	auto ToCount = [](const VtItemCount& Count) { return FVoxelItemCount{ToFString(Count.item), static_cast<int32>(Count.count)}; };
+	TArray<FVoxelRecipe> Recipes;
+	for (uint32 Index = 0; Index < vt_recipe_count(Gameplay); ++Index)
+	{
+		VtRecipe Raw;
+		vt_recipe(Gameplay, Index, &Raw);
+		FVoxelRecipe& Recipe = Recipes.AddDefaulted_GetRef();
+		Recipe.Id = ToFString(Raw.id);
+		Recipe.Station = ToFString(Raw.station);
+		Recipe.Seconds = Raw.seconds;
+		Recipe.Result = ToCount(Raw.result);
+		for (uint32 Ingredient = 0; Ingredient < Raw.ingredient_count; ++Ingredient)
+		{
+			Recipe.Ingredients.Add(ToCount(vt_recipe_ingredient(Gameplay, Index, Ingredient)));
+		}
+		Recipe.bShaped = Raw.shaped;
+		Recipe.Width = static_cast<int32>(Raw.width);
+		Recipe.Height = static_cast<int32>(Raw.height);
+		for (uint32 Cell = 0; Cell < Raw.width * Raw.height; ++Cell)
+		{
+			Recipe.Cells.Add(ToFString(vt_recipe_cell(Gameplay, Index, Cell)));
+		}
+	}
+	return Recipes;
+}
+
+FVoxelGridMatch FVoxelGameplayCore::MatchGrid(const TArray<FVoxelItemCount>& NineCells) const
+{
+	check(NineCells.Num() == GridCells);
+	FVoxelBridgeStrings Strings;
+	VtText Items[GridCells];
+	uint32 Counts[GridCells];
+	for (int32 Cell = 0; Cell < GridCells; ++Cell)
+	{
+		Items[Cell] = Strings.Add(NineCells[Cell].Item);
+		Counts[Cell] = static_cast<uint32>(FMath::Max(0, NineCells[Cell].Count));
+	}
+	uint32 Crafts = 0;
+	const int32 Recipe = vt_match_grid(Gameplay, Items, Counts, &Crafts);
+	return FVoxelGridMatch{Recipe, static_cast<int32>(Crafts)};
+}
+
+UTexture2D* FVoxelGameplayCore::CreateItemIcon(const FString& Id, int32 Size) const
+{
+	FVoxelBridgeStrings Strings;
+	TArray<uint8> Pixels;
+	Pixels.SetNumUninitialized(Size * Size * 4);
+	if (!vt_item_icon(Gameplay, Strings.Add(Id), Size, Pixels.GetData()))
+	{
+		return nullptr;
+	}
+	return MakeIconTexture(Pixels, Size, TEXT("ItemIcon_") + Id);
+}
+
+UTexture2D* FVoxelGameplayCore::CreatePartIcon(uint32 Entity, const FString& Part, const TArray<FString>& WornItems, int32 Size) const
+{
+	FVoxelBridgeStrings Strings;
+	TArray<VtText> Worn;
+	for (const FString& Item : WornItems)
+	{
+		Worn.Add(Strings.Add(Item));
+	}
+	TArray<uint8> Pixels;
+	Pixels.SetNumUninitialized(Size * Size * 4);
+	if (!vt_entity_part_icon(Gameplay, Entity, Strings.Add(Part), Worn.GetData(), Worn.Num(), Size, Pixels.GetData()))
+	{
+		return nullptr;
+	}
+	return MakeIconTexture(Pixels, Size, FString::Printf(TEXT("PartIcon_%u_%s"), Entity, *Part));
+}
+
+UTexture2D* FVoxelGameplayCore::CreateEntityPicture(uint32 Entity, const TArray<FString>& WornItems, float Yaw, int32 Size) const
+{
+	TArray<uint8> Pixels;
+	DrawEntityPicture(Entity, WornItems, Yaw, Size, Pixels);
+	return MakeIconTexture(Pixels, Size, FString::Printf(TEXT("EntityPicture_%u"), Entity));
+}
+
+void FVoxelGameplayCore::PaintEntityPicture(UTexture2D& Into, uint32 Entity, const TArray<FString>& WornItems, float Yaw) const
+{
+	TArray<uint8> Pixels;
+	DrawEntityPicture(Entity, WornItems, Yaw, Into.GetSizeX(), Pixels);
+	WriteTexels(Into, Pixels);
+}
+
+void FVoxelGameplayCore::DrawEntityPicture(uint32 Entity, const TArray<FString>& WornItems, float Yaw, int32 Size, TArray<uint8>& OutPixels) const
+{
+	FVoxelBridgeStrings Strings;
+	TArray<VtText> Worn;
+	for (const FString& Item : WornItems)
+	{
+		Worn.Add(Strings.Add(Item));
+	}
+	OutPixels.SetNumUninitialized(Size * Size * 4);
+	vt_entity_picture(Gameplay, Entity, Worn.GetData(), Worn.Num(), Yaw, Size, OutPixels.GetData());
+}
+
+FVoxelMotion FVoxelGameplayCore::Step(uint32 Entity, const FString& WorldType, const FVoxelMotion& Motion, const FVoxelMoveInput& Input,
+	TFunctionRef<uint16(const FIntVector&)> BlockAt) const
+{
+	FVoxelBridgeStrings Strings;
+	VtMotion Raw;
+	for (int32 Axis = 0; Axis < 3; ++Axis)
+	{
+		Raw.position[Axis] = Motion.Position[Axis];
+		Raw.velocity[Axis] = Motion.Velocity[Axis];
+	}
+	Raw.on_ground = Motion.bOnGround;
+	const VtMoveInput RawInput{{Input.Direction.X, Input.Direction.Y}, Input.bJump, Input.bFly, Input.Rise};
+	const VtMotion Next = vt_entity_step(Gameplay, Entity, Strings.Add(WorldType), Raw, RawInput, &CallBlockAt, &BlockAt);
+	FVoxelMotion Result;
+	Result.Position = FVector(Next.position[0], Next.position[1], Next.position[2]);
+	Result.Velocity = FVector(Next.velocity[0], Next.velocity[1], Next.velocity[2]);
+	Result.bOnGround = Next.on_ground;
+	return Result;
+}

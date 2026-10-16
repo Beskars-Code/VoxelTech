@@ -1,0 +1,96 @@
+{
+  "id": "voxeltech:flannel_shirt",
+  "name": "Flannel shirt",
+  "entity": "voxeltech:player",
+  "slot": "shirt",
+  "colors": {
+    "cloth": "#b02a2e",
+    "red": "#b02a2e",
+    "red_white": "#cf6965",
+    "red_gray": "#7c2b2e",
+    "white": "#ebe6dc",
+    "white_gray": "#b7b3ab",
+    "gray": "#6c6b6e",
+    "placket": "#8a2226",
+    "button": "#e9e1cf",
+    "roll": "#c4605c"
+  },
+  "parts": {
+    "body": [
+      { "box": { "from": [1, 1, 1], "to": [8, 18, 14], "color": "cloth" } },
+      { "box": { "from": [1, 19, 1], "to": [7, 21, 14], "color": "cloth" } },
+      { "box": { "from": [8, 19, 1], "to": [8, 21, 5], "color": "cloth" } },
+      { "box": { "from": [8, 19, 10], "to": [8, 21, 14], "color": "cloth" } },
+      { "box": { "from": [0, 20, 3], "to": [0, 21, 12], "color": "cloth" } },
+      { "box": { "from": [9, 19, 3], "to": [9, 21, 5], "color": "cloth" } },
+      { "box": { "from": [9, 19, 10], "to": [9, 21, 12], "color": "cloth" } },
+      { "box": { "from": [9, 12, 2], "to": [9, 15, 5], "color": "cloth" } },
+      { "box": { "from": [9, 12, 10], "to": [9, 15, 13], "color": "cloth" } },
+      {
+        "pattern": {
+          "rows": [
+            ["red", "red", "red", "red_white", "red_gray", "red_gray"],
+            ["red", "red", "red", "red_white", "red_gray", "red_gray"],
+            ["red", "red", "red", "red_white", "red_gray", "red_gray"],
+            ["red_white", "red_white", "red_white", "white", "white_gray", "white_gray"],
+            ["red_gray", "red_gray", "red_gray", "white_gray", "gray", "gray"],
+            ["red_gray", "red_gray", "red_gray", "white_gray", "gray", "gray"]
+          ],
+          "size": 1,
+          "only": ["cloth"]
+        }
+      },
+      { "box": { "from": [8, 1, 7], "to": [8, 18, 8], "color": "placket" } },
+      { "box": { "from": [9, 15, 2], "to": [9, 15, 5], "color": "placket" } },
+      { "box": { "from": [9, 15, 10], "to": [9, 15, 13], "color": "placket" } },
+      { "box": { "from": [9, 6, 7], "to": [9, 6, 7], "color": "button" } },
+      { "box": { "from": [9, 10, 8], "to": [9, 10, 8], "color": "button" } },
+      { "box": { "from": [9, 14, 7], "to": [9, 14, 7], "color": "button" } },
+      { "box": { "from": [9, 17, 8], "to": [9, 17, 8], "color": "button" } }
+    ],
+    "right_arm": [
+      { "box": { "from": [1, 9, 1], "to": [8, 21, 7], "color": "cloth" } },
+      {
+        "pattern": {
+          "rows": [
+            ["red", "red", "red", "red_white", "red_gray", "red_gray"],
+            ["red", "red", "red", "red_white", "red_gray", "red_gray"],
+            ["red", "red", "red", "red_white", "red_gray", "red_gray"],
+            ["red_white", "red_white", "red_white", "white", "white_gray", "white_gray"],
+            ["red_gray", "red_gray", "red_gray", "white_gray", "gray", "gray"],
+            ["red_gray", "red_gray", "red_gray", "white_gray", "gray", "gray"]
+          ],
+          "size": 1,
+          "only": ["cloth"]
+        }
+      },
+      { "box": { "from": [1, 9, 1], "to": [8, 10, 7], "color": "roll" } },
+      { "box": { "from": [0, 9, 1], "to": [0, 10, 7], "color": "roll" } },
+      { "box": { "from": [9, 9, 1], "to": [9, 10, 7], "color": "roll" } },
+      { "box": { "from": [1, 9, 8], "to": [8, 10, 8], "color": "roll" } },
+      { "noise": { "colors": ["roll", "red_white"], "scale": 2, "seed": 61, "only": ["roll"] } }
+    ],
+    "left_arm": [
+      { "box": { "from": [1, 9, 1], "to": [8, 21, 7], "color": "cloth" } },
+      {
+        "pattern": {
+          "rows": [
+            ["red", "red", "red", "red_white", "red_gray", "red_gray"],
+            ["red", "red", "red", "red_white", "red_gray", "red_gray"],
+            ["red", "red", "red", "red_white", "red_gray", "red_gray"],
+            ["red_white", "red_white", "red_white", "white", "white_gray", "white_gray"],
+            ["red_gray", "red_gray", "red_gray", "white_gray", "gray", "gray"],
+            ["red_gray", "red_gray", "red_gray", "white_gray", "gray", "gray"]
+          ],
+          "size": 1,
+          "only": ["cloth"]
+        }
+      },
+      { "box": { "from": [1, 9, 1], "to": [8, 10, 7], "color": "roll" } },
+      { "box": { "from": [0, 9, 1], "to": [0, 10, 7], "color": "roll" } },
+      { "box": { "from": [9, 9, 1], "to": [9, 10, 7], "color": "roll" } },
+      { "box": { "from": [1, 9, 0], "to": [8, 10, 0], "color": "roll" } },
+      { "noise": { "colors": ["roll", "red_white"], "scale": 2, "seed": 62, "only": ["roll"] } }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:heart",
+  "pixels": [
+    "..KK...KK..",
+    ".KRRK.KRRK.",
+    "KRLLRKRRRRK",
+    "KRLRRRRRRRK",
+    "KRRRRRRRRDK",
+    ".KRRRRRRDK.",
+    "..KRRRRDK..",
+    "...KRRDK...",
+    "....KDK....",
+    ".....K.....",
+    "..........."
+  ],
+  "palette": { "D": "#B53A35", "K": "#5C1518", "L": "#F7A8A0", "R": "#E0524A" }
+}

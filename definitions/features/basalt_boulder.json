@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:basalt_boulder",
+  "name": "Basalt Boulder",
+  "weight": 2,
+  "shape": {
+    "boulder": {
+      "blocks": [
+        "voxeltech:basalt"
+      ],
+      "radius": [2, 4]
+    }
+  }
+}

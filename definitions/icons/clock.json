@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:clock",
+  "pixels": [
+    "...KKKKK...",
+    "..KGGGGGK..",
+    ".KGWWHWWGK.",
+    "KGWWWHWWWGK",
+    "KGWWWHWWWGK",
+    "KGWWWHHHWGK",
+    "KGWWWWWWSGK",
+    "KGWWWWWWSGK",
+    ".KGWWWSSGK.",
+    "..KGGGGGK..",
+    "...KKKKK..."
+  ],
+  "palette": { "G": "#D9A441", "H": "#3A3A44", "K": "#4A3510", "S": "#D6D0BE", "W": "#F4F1E6" }
+}

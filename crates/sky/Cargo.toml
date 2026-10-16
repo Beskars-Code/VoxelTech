@@ -1,0 +1,14 @@
+[package]
+name = "voxeltech-sky"
+edition.workspace = true
+version.workspace = true
+
+# Day and night: the time of day and where the sun and moons stand, as a pure
+# function of the world's `sky` section, the UTC time and the server's clock
+# offset, so every player sees the same sky. The game (through the bridge) and
+# the server's `/time` use it.
+[lib]
+name = "sky"
+
+[dependencies]
+voxeltech-content = { path = "../content" }

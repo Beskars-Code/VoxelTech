@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:salt_vein",
+  "name": "Salt Vein",
+  "weight": 15,
+  "heights": [70, 120],
+  "thickness": 7,
+  "radius": 16,
+  "density": 0.6,
+  "primary": "voxeltech:ore/rock_salt",
+  "secondary": "voxeltech:ore/salt",
+  "between": "voxeltech:ore/lepidolite",
+  "sporadic": "voxeltech:ore/spodumene"
+}

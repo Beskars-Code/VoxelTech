@@ -1,0 +1,10 @@
+[package]
+name = "blocktool"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+voxeltech-content = { path = "../content" }
+voxeltech-effects = { path = "../effects" }
+voxeltech-picture = { path = "../picture" }
+png.workspace = true

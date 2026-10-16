@@ -1,0 +1,29 @@
+{
+  "id": "voxeltech:lamp",
+  "name": "Lamp",
+  "light": { "level": 15, "color": "#ffd08a", "glow": ["glass", "glass_bright", "glass_core"] },
+  "model": {
+    "colors": {
+      "frame_dark": "#2f2a26",
+      "frame": "#3d3732",
+      "frame_light": "#57504a",
+      "glass": "#ffc670",
+      "glass_bright": "#ffdb94",
+      "glass_core": "#fff0c4"
+    },
+    "steps": [
+      {"box": {"from": [0, 0, 0], "to": [30, 30, 30], "color": "frame"}},
+      {"noise": {"colors": ["frame_dark", "frame", "frame_light"], "scale": 2, "seed": 911}},
+      {"box": {"from": [5, 5, 0], "to": [25, 25, 30], "color": "glass"}},
+      {"box": {"from": [0, 5, 5], "to": [30, 25, 25], "color": "glass"}},
+      {"box": {"from": [5, 0, 5], "to": [25, 30, 25], "color": "glass"}},
+      {"noise": {"colors": ["glass", "glass_bright", "glass_bright", "glass_core"], "scale": 4, "seed": 912, "only": ["glass"]}},
+      {"box": {"from": [14, 5, 0], "to": [16, 25, 30], "color": "frame_dark"}},
+      {"box": {"from": [0, 5, 14], "to": [30, 25, 16], "color": "frame_dark"}},
+      {"box": {"from": [5, 14, 0], "to": [25, 16, 30], "color": "frame_dark"}},
+      {"box": {"from": [0, 14, 5], "to": [30, 16, 25], "color": "frame_dark"}},
+      {"box": {"from": [5, 0, 14], "to": [25, 30, 16], "color": "frame_dark"}},
+      {"box": {"from": [14, 0, 5], "to": [16, 30, 25], "color": "frame_dark"}}
+    ]
+  }
+}

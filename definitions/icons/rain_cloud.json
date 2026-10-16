@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:rain_cloud",
+  "pixels": [
+    ".....KKK...",
+    "...KKGGGK..",
+    "..KGGGGGGK.",
+    ".KGGGGGGGGK",
+    "KGGGGGGGGGK",
+    ".KSSSSSSSK.",
+    "..KKKKKKK..",
+    "...B..B..B.",
+    "..B..B..B..",
+    "...........",
+    "..........."
+  ],
+  "palette": { "B": "#4A9BE0", "G": "#C2CBD5", "K": "#34404E", "S": "#97A3B1" }
+}

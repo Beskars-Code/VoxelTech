@@ -1,0 +1,30 @@
+{
+  "id": "voxeltech:mud",
+  "name": "Mud",
+  "random_rotation": true,
+  "model": {
+    "colors": {
+      "deep": "#2a1e17",
+      "dark": "#352720",
+      "base": "#40302a",
+      "light": "#4c3a32",
+      "wet": "#6a5850"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["deep", "dark", "base", "base", "light"], "scale": 3, "seed": 331 } },
+      { "spots": { "colors": ["wet"], "amount": 0.06, "scale": 1.5, "seed": 332 } }
+    ]
+  },
+  "details": {
+    "colors": {
+      "clod_deep": "#2a1e17",
+      "clod": "#352720",
+      "sheen": "#5a4840"
+    },
+    "steps": [
+      { "bumps": { "height": 1, "scale": 6, "seed": 333 } },
+      { "patches": { "colors": ["clod_deep", "clod", "sheen"], "height": [1, 2], "amount": 0.06, "scale": 2, "seed": 334, "faces": ["top"] } }
+    ]
+  }
+}

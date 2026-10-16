@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:storm_cloud",
+  "pixels": [
+    "....KKK....",
+    "..KKDDDKK..",
+    ".KDDDDDDDK.",
+    "KDDDDDDDDDK",
+    ".KEEEEEEEK.",
+    "..KKKYYKK..",
+    "...KYYK....",
+    "..KYYYYK...",
+    "...KYYK....",
+    "...KYK.....",
+    "....K......"
+  ],
+  "palette": { "D": "#6B7684", "E": "#4C5562", "K": "#1F252D", "Y": "#F2D04B" }
+}

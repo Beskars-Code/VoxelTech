@@ -1,0 +1,13 @@
+[package]
+name = "voxeltech-effects"
+edition.workspace = true
+version.workspace = true
+
+# Visual effects: runs the effects in `definitions/effects/` as particles (small
+# voxel shapes that move, spin, fade and glow). Only the game (through the bridge)
+# and blocktool's previews run it; the server never does.
+[lib]
+name = "effects"
+
+[dependencies]
+voxeltech-content = { path = "../content" }

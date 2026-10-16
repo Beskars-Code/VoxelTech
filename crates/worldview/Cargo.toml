@@ -1,0 +1,13 @@
+[package]
+name = "worldview"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+voxeltech-content = { path = "../content" }
+voxeltech-mesher = { path = "../mesher" }
+voxeltech-weather = { path = "../weather" }
+worldgen = { path = "../worldgen" }
+png.workspace = true
+rayon = "1"
+serde_json.workspace = true

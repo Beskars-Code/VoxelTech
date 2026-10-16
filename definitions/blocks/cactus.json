@@ -1,0 +1,47 @@
+{
+  "id": "voxeltech:cactus",
+  "name": "Cactus",
+  "opaque": false,
+  "plant": true,
+  "passable": false,
+  "model": {
+    "colors": {
+      "cactus_dark": "#2c6a2e",
+      "cactus": "#3a7f38",
+      "cactus_light": "#4a923f",
+      "cactus_rib": "#5aa54c",
+      "cactus_top": "#62ad52",
+      "cactus_spine": "#efe6c4"
+    },
+    "steps": [
+      {"box": {"from": [4, 0, 3], "to": [26, 30, 27], "color": "cactus"}},
+      {"box": {"from": [3, 0, 4], "to": [27, 30, 26], "color": "cactus"}},
+      {"box": {"from": [4, 30, 4], "to": [26, 30, 26], "color": "empty"}},
+      {"box": {"from": [5, 30, 5], "to": [25, 30, 25], "color": "cactus_top"}},
+      {"box": {"from": [7, 0, 3], "to": [7, 30, 3], "color": "empty"}},
+      {"box": {"from": [7, 0, 27], "to": [7, 30, 27], "color": "empty"}},
+      {"box": {"from": [3, 0, 7], "to": [3, 30, 7], "color": "empty"}},
+      {"box": {"from": [27, 0, 7], "to": [27, 30, 7], "color": "empty"}},
+      {"box": {"from": [11, 0, 3], "to": [11, 30, 3], "color": "empty"}},
+      {"box": {"from": [11, 0, 27], "to": [11, 30, 27], "color": "empty"}},
+      {"box": {"from": [3, 0, 11], "to": [3, 30, 11], "color": "empty"}},
+      {"box": {"from": [27, 0, 11], "to": [27, 30, 11], "color": "empty"}},
+      {"box": {"from": [15, 0, 3], "to": [15, 30, 3], "color": "empty"}},
+      {"box": {"from": [15, 0, 27], "to": [15, 30, 27], "color": "empty"}},
+      {"box": {"from": [3, 0, 15], "to": [3, 30, 15], "color": "empty"}},
+      {"box": {"from": [27, 0, 15], "to": [27, 30, 15], "color": "empty"}},
+      {"box": {"from": [19, 0, 3], "to": [19, 30, 3], "color": "empty"}},
+      {"box": {"from": [19, 0, 27], "to": [19, 30, 27], "color": "empty"}},
+      {"box": {"from": [3, 0, 19], "to": [3, 30, 19], "color": "empty"}},
+      {"box": {"from": [27, 0, 19], "to": [27, 30, 19], "color": "empty"}},
+      {"box": {"from": [23, 0, 3], "to": [23, 30, 3], "color": "empty"}},
+      {"box": {"from": [23, 0, 27], "to": [23, 30, 27], "color": "empty"}},
+      {"box": {"from": [3, 0, 23], "to": [3, 30, 23], "color": "empty"}},
+      {"box": {"from": [27, 0, 23], "to": [27, 30, 23], "color": "empty"}},
+      {"pattern": {"rows": [["cactus_rib", "cactus", "cactus", "cactus"]], "size": 1, "only": ["cactus"]}},
+      {"noise": {"colors": ["cactus_dark", "cactus", "cactus_light"], "scale": 3, "seed": 801, "only": ["cactus"]}},
+      {"noise": {"colors": ["cactus_top", "cactus_light", "cactus_rib"], "scale": 2, "seed": 802, "only": ["cactus_top"]}},
+      {"spots": {"colors": ["cactus_spine"], "amount": 0.02, "scale": 1, "seed": 803}}
+    ]
+  }
+}

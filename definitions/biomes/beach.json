@@ -1,0 +1,22 @@
+{
+  "id": "voxeltech:beach",
+  "name": "Beach",
+  "place": "shore",
+  "temperature": 0.6,
+  "humidity": 0.5,
+  "surface": "voxeltech:sand",
+  "soil": "voxeltech:sand",
+  "soil_depth": [3, 5],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:sugar_cane"
+      ],
+      "chance": 0.03,
+      "height": [2, 4],
+      "clumps": 0.8
+    }
+  ],
+  "map_color": "#f0e2a8",
+  "weather": {"wind": 1.5, "precipitation": 1}
+}

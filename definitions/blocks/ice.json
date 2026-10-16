@@ -1,0 +1,17 @@
+{
+  "id": "voxeltech:ice",
+  "name": "Ice",
+  "model": {
+    "colors": {
+      "dark": "#8db8e4",
+      "base": "#a6caee",
+      "light": "#bed9f4",
+      "crack": "#e4f0fb"
+    },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "base" } },
+      { "noise": { "colors": ["dark", "base", "base", "light"], "scale": 5, "seed": 381 } },
+      { "spots": { "colors": ["crack"], "amount": 0.04, "scale": 1, "seed": 382 } }
+    ]
+  }
+}

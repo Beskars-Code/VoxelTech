@@ -1,0 +1,54 @@
+{
+  "id": "voxeltech:tundra",
+  "name": "Snowy Tundra",
+  "place": "land",
+  "temperature": 0.05,
+  "humidity": 0.35,
+  "surface": "voxeltech:snow",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [2, 4],
+  "features": [
+    {
+      "spacing": 17,
+      "chance": 0.06,
+      "kinds": [
+        "voxeltech:spruce_tree",
+        "voxeltech:dead_spruce_tree"
+      ]
+    },
+    {
+      "spacing": 37,
+      "chance": 0.25,
+      "kinds": [
+        "voxeltech:boulder",
+        "voxeltech:granite_boulder",
+        "voxeltech:basalt_boulder"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:flower/silverbell"
+      ],
+      "chance": 0.1,
+      "clumps": 0.4,
+      "vein": "voxeltech:galena_vein"
+    },
+    {
+      "plant": [
+        "voxeltech:flower/frost_lily"
+      ],
+      "chance": 0.015,
+      "clumps": 0.9
+    },
+    {
+      "plant": [
+        "voxeltech:dead_bush"
+      ],
+      "chance": 0.01
+    }
+  ],
+  "map_color": "#e8eef4",
+  "weather": {"wind": 1.35, "precipitation": 0.55}
+}

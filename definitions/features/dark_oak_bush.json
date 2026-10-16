@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:dark_oak_bush",
+  "name": "Dark Oak Bush",
+  "weight": 4,
+  "shape": {
+    "bush": {
+      "leaves": "voxeltech:leaves/dark_oak",
+      "radius": [1, 2]
+    }
+  }
+}

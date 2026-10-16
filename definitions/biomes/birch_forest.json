@@ -1,0 +1,85 @@
+{
+  "id": "voxeltech:birch_forest",
+  "name": "Birch Forest",
+  "place": "land",
+  "temperature": 0.5,
+  "humidity": 0.6,
+  "surface": "voxeltech:grass_block",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [3, 5],
+  "features": [
+    {
+      "spacing": 7,
+      "chance": 0.45,
+      "kinds": [
+        "voxeltech:birch_tree"
+      ]
+    },
+    {
+      "spacing": 13,
+      "chance": 0.2,
+      "kinds": [
+        "voxeltech:oak_bush",
+        "voxeltech:fallen_birch_log"
+      ]
+    },
+    {
+      "spacing": 41,
+      "chance": 0.25,
+      "kinds": [
+        "voxeltech:boulder",
+        "voxeltech:rock_pile",
+        "voxeltech:granite_boulder"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:flower/copper_flower"
+      ],
+      "chance": 0.1,
+      "clumps": 0.4,
+      "vein": "voxeltech:copper_vein"
+    },
+    {
+      "plant": [
+        "voxeltech:tall_grass/lower",
+        "voxeltech:tall_grass/upper"
+      ],
+      "chance": 0.05,
+      "height": [2, 2],
+      "clumps": 0.6
+    },
+    {
+      "plant": [
+        "voxeltech:flower/tulip_red"
+      ],
+      "chance": 0.02,
+      "clumps": 0.9
+    },
+    {
+      "plant": [
+        "voxeltech:flower/tulip_orange"
+      ],
+      "chance": 0.02,
+      "clumps": 0.9
+    },
+    {
+      "plant": [
+        "voxeltech:flower/lily"
+      ],
+      "chance": 0.02,
+      "clumps": 0.9
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/short"
+      ],
+      "chance": 0.3,
+      "clumps": 0.5
+    }
+  ],
+  "map_color": "#6fae5a",
+  "weather": {"wind": 0.7, "precipitation": 1}
+}

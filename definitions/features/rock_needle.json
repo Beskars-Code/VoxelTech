@@ -1,0 +1,16 @@
+{
+  "id": "voxeltech:rock_needle",
+  "name": "Rock Needle",
+  "weight": 2,
+  "shape": {
+    "spire": {
+      "bands": [
+        "voxeltech:stone",
+        "voxeltech:granite"
+      ],
+      "band_height": 3,
+      "height": [8, 20],
+      "radius": [2, 3]
+    }
+  }
+}

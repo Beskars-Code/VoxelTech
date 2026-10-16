@@ -1,0 +1,14 @@
+{
+  "id": "voxeltech:dead_tree",
+  "name": "Dead Tree",
+  "weight": 1,
+  "shape": {
+    "tree": {
+      "log": "voxeltech:log/oak",
+      "leaves": "voxeltech:leaves/oak",
+      "trunk_height": [5, 9],
+      "crown": "none",
+      "crown_radius": [1, 2]
+    }
+  }
+}

@@ -1,0 +1,100 @@
+use std::borrow::Borrow;
+use std::fmt;
+
+use crate::content_id::valid_namespaced;
+use super::effects::BlockEffects;
+use super::hardness::Hardness;
+use super::light::BlockLight;
+use crate::model::{DetailsDefinition, ModelDefinition};
+
+/// A namespaced block ID such as `voxeltech:log`. Both parts use only
+/// lowercase letters, digits and underscores.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BlockId(String);
+
+impl BlockId {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        if valid_namespaced(text) {
+            return Ok(Self(text.to_string()));
+        }
+        Err(format!("'{text}' is not a valid block ID: use 'namespace:name' with lowercase letters, digits and underscores"))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Borrow<str> for BlockId {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for BlockId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// The ID of one placeable variant: `voxeltech:log/birch`, or just the block
+/// ID (`voxeltech:stone`) for a block without variants.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct VariantId(String);
+
+impl VariantId {
+    pub(crate) fn whole_block(block: &BlockId) -> Self {
+        Self(block.0.clone())
+    }
+
+    pub(crate) fn of(block: &BlockId, variant: &str) -> Self {
+        Self(format!("{block}/{variant}"))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for VariantId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// One kind of block, such as stone or log. Gameplay that asks for the block
+/// accepts every variant. Air is not a block type: it is the empty space between blocks.
+pub struct BlockType {
+    pub id: BlockId,
+    pub name: String,
+    /// Whether the block hides the faces of blocks behind it. Leaves do not.
+    pub opaque: bool,
+    /// Liquids are drawn as a surface you move through, without collision.
+    pub liquid: bool,
+    /// Plants are drawn as their own voxel model instead of terrain faces, and never hide the blocks behind them.
+    pub plant: bool,
+    /// Whether creatures move through it: liquids and most plants.
+    pub passable: bool,
+    /// How long it takes to break by hand in survival.
+    pub hardness: Hardness,
+    /// Raised details drawn on top of every variant's full-cube model.
+    pub details: Option<DetailsDefinition>,
+    /// Blocks whose textures mix with this one's where they meet on one surface.
+    pub blends_with: Vec<BlockId>,
+    /// Whether the top and bottom faces' texture turns a random quarter turn per block (by its
+    /// position), so noisy ground never shows the same block twice. Side faces keep their way up.
+    pub random_rotation: bool,
+    /// Light the block gives off, such as a torch's.
+    pub light: Option<BlockLight>,
+    /// Effects it plays, such as a torch's flame or debris when it breaks.
+    pub effects: BlockEffects,
+    /// What the world actually places and saves. Never empty.
+    pub variants: Vec<Variant>,
+}
+
+/// One placeable form of a block type, such as a birch log.
+pub struct Variant {
+    pub id: VariantId,
+    pub name: String,
+    pub model: ModelDefinition,
+}
