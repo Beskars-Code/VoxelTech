@@ -30,10 +30,12 @@ namespace
 		return FMath::FloorToInt32(static_cast<double>(Block) / Side);
 	}
 
-	FText VariantLine(const FVoxelGameplayCore& Core, uint16 Number, EFacingType Facing)
+	FText VariantLine(const FVoxelGameplayCore& Core, uint16 Number, const FVoxelBlockState& State)
 	{
-		const FString FacingName = StaticEnum<EFacingType>()->GetNameStringByValue(static_cast<int64>(Facing));
-		return Line(FString::Printf(TEXT("%s #%d, facing %s"), *Core.Variant(Number), static_cast<int32>(Number), *FacingName));
+		const FString FacingName = StaticEnum<EFacingType>()->GetNameStringByValue(static_cast<int64>(State.Facing));
+		// Only a later cell of a block taking several (a tall torch's upper half) names its part.
+		const FString PartWords = State.Part == 0 ? FString() : FString::Printf(TEXT(", part %d"), static_cast<int32>(State.Part));
+		return Line(FString::Printf(TEXT("%s #%d, facing %s%s"), *Core.Variant(Number), static_cast<int32>(Number), *FacingName, *PartWords));
 	}
 
 	FText PlaceLine(const FVoxelLookBlock& Target)
@@ -84,7 +86,7 @@ FVoxelLookInfo FVoxelLookDebug::Describe(UWorld& World, const FVoxelLookBlock& T
 	}
 	const FVoxelBlockState State = Terrain->ReadBlockState(Target.Block);
 	Info.Lines = {
-		VariantLine(*Core, Target.Number, State.Facing),
+		VariantLine(*Core, Target.Number, State),
 		PlaceLine(Target),
 		SectionLine(Target.Block),
 		// The light where the aim enters the block: the face's cell, or the block itself when the eye is inside it.

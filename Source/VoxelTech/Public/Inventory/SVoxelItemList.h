@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UI/Widgets/SVoxelItemEntry.h"
+#include "UI/Widgets/Items/SVoxelItemEntry.h"
 #include "Widgets/SCompoundWidget.h"
 
 class SBox;

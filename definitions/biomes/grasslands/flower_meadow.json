@@ -1,0 +1,99 @@
+{
+  "id": "voxeltech:flower_meadow",
+  "name": "Flower Meadow",
+  "place": "land",
+  "temperature": 0.55,
+  "humidity": 0.45,
+  "variety": 0.85,
+  "surface": "voxeltech:grass_block",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 23,
+      "chance": 0.12,
+      "kinds": [
+        "voxeltech:oak_tree",
+        "voxeltech:birch_tree"
+      ]
+    },
+    {
+      "spacing": 17,
+      "chance": 0.1,
+      "kinds": [
+        "voxeltech:oak_bush"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:flower/poppy"
+      ],
+      "chance": 0.04,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:flower/dandelion"
+      ],
+      "chance": 0.04,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:flower/cornflower"
+      ],
+      "chance": 0.04,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:flower/goldenrod"
+      ],
+      "chance": 0.04,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:flower/hydrangea"
+      ],
+      "chance": 0.02,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:flower/lavender"
+      ],
+      "chance": 0.03,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:tall_grass"
+      ],
+      "chance": 0.06,
+      "height": [
+        2,
+        2
+      ],
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/short"
+      ],
+      "chance": 0.3,
+      "clumps": 0.5
+    }
+  ],
+  "relief": {"hills": 1.1, "cliffs": 4, "roughness": 1.2},
+  "map_color": "#9ad05a",
+  "weather": {
+    "wind": 1.0,
+    "precipitation": 0.95
+  }
+}

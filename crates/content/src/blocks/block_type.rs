@@ -4,6 +4,7 @@ use std::fmt;
 use crate::content_id::valid_namespaced;
 use super::effects::BlockEffects;
 use super::facing::Facing;
+use super::footprint::Footprint;
 use super::glow::Glow;
 use super::hardness::Hardness;
 use super::icon::IconAnimation;
@@ -79,6 +80,8 @@ pub struct BlockType {
     pub plant: bool,
     /// Whether creatures move through it: liquids and most plants.
     pub passable: bool,
+    /// The cells it takes: one, or more for a big plant (a tall torch takes two stacked).
+    pub footprint: Footprint,
     /// How long it takes to break by hand in survival.
     pub hardness: Hardness,
     /// Blocks whose textures mix with this one's where they meet on one surface.
@@ -113,13 +116,11 @@ impl BlockType {
         self.placement.is_some()
     }
 
-    /// How far its light and effects move from where its model has them when it faces `facing`, in blocks
-    /// (x east, y up, z south, before turning to the facing): its wall shift on a wall, nothing otherwise.
+    /// How far its light and effects move from where they are in a one-block model when it faces `facing`, in
+    /// blocks (x east, y up, z south, before turning to the facing): its wall shift on a wall, its standing shift
+    /// otherwise (up to a tall torch's flame), nothing without placing rules.
     pub fn shift(&self, facing: Facing) -> [f32; 3] {
-        match &self.placement {
-            Some(placement) if facing.is_side() => placement.wall_shift(),
-            _ => [0.0; 3],
-        }
+        self.placement.as_ref().map_or([0.0; 3], |placement| placement.shift(facing))
     }
 }
 

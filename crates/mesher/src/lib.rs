@@ -4,9 +4,9 @@
 //! fakes the relief from the tile atlas. Meshing is pure and read-only, so any
 //! number of sections can be meshed at once on worker threads.
 
-mod atlas;
+mod atlases;
 mod block_shape;
-mod details_atlas;
+
 mod direction;
 mod flat;
 mod greedy;
@@ -14,21 +14,20 @@ mod liquid;
 mod mesh_data;
 mod part;
 mod section;
-mod voxel_atlas;
 
 use std::collections::HashMap;
 
 use content::{BlockLight, BlockType, Content, Facing, VOXELS_PER_SIDE, Variant, VoxelModel};
 
-pub use atlas::{RELIEF_VOXELS, TILE_TEXELS, TileAtlas};
+pub use atlases::{RELIEF_VOXELS, TILE_TEXELS, TileAtlas};
 use block_shape::{BlockShape, pack};
-pub use details_atlas::{DETAIL_ALPHA_PER_VOXEL, DETAIL_TILE_TEXELS, DetailsAtlas};
+pub use atlases::{DETAIL_ALPHA_PER_VOXEL, DETAIL_TILE_TEXELS, DetailsAtlas};
 pub use greedy::merge_faces;
 pub use mesh_data::MeshData;
-pub use part::mesh_part;
+pub use part::{mesh_creature_part, mesh_part};
 pub use section::PADDED_SIDE;
 use section::Section;
-pub use voxel_atlas::VoxelAtlas;
+pub use atlases::VoxelAtlas;
 
 /// A section's meshes. `solid` (opaque blocks) gives collision; `cutout`
 /// holds see-through blocks (leaves) for a material that cuts out their gaps;
@@ -117,7 +116,8 @@ impl Mesher {
     }
 
     /// A plant's voxel mesh (grass, flowers), centered on its block's bottom face:
-    /// x and z from -0.5 to 0.5, y from 0 to 1, in blocks. `None` for other blocks.
+    /// x and z from -0.5 to 0.5, y from 0 to 1, in blocks, and on past them over every other
+    /// cell of a block taking several (a tall torch up to 2). `None` for other blocks.
     pub fn plant_mesh(&self, number: u16) -> Option<MeshData> {
         let shape = self.shape(number)?;
         Some(model_mesh(shape, &shape.plant.as_ref()?.model))
@@ -152,6 +152,17 @@ impl Mesher {
         let corners = [low.map(|voxel| voxel as f32 / side), high.map(|voxel| (voxel + 1) as f32 / side)];
         let [a, b] = corners.map(|corner| drawn_turn(facing, turns).place(corner, [0.0; 3]));
         (std::array::from_fn(|axis| a[axis].min(b[axis])), std::array::from_fn(|axis| a[axis].max(b[axis])))
+    }
+
+    /// Where part `part` of the block of a palette entry facing `facing` is from its first part, in blocks (x east, y
+    /// up, z south); `None` for a part it does not have, and for air.
+    pub fn part_offset(&self, number: u16, facing: Facing, part: u16) -> Option<[i64; 3]> {
+        self.shape(number)?.footprint.offset(part, facing)
+    }
+
+    /// How many cells the block of a palette entry takes: 1 for most, and for air.
+    pub fn parts(&self, number: u16) -> u16 {
+        self.shape(number).map_or(1, |shape| shape.footprint.parts())
     }
 
     /// The light a palette entry gives off, or `None` for one that gives none (and for air).

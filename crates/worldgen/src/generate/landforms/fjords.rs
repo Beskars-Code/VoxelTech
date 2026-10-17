@@ -1,7 +1,9 @@
 //! Fjords: the land along the coast rises into high walls, and winding
 //! channels (the canyons' kind) cut through them below sea level, so the sea
-//! runs far inland between cliffs. Stand on a coast region (`place: coast`).
-//! The river map sees only the raised land, not the channels.
+//! runs far inland between cliffs, and on out under the sea. Stand on a coast
+//! region (`place: coast`). The river map sees neither the walls nor the
+//! channels: it would lay rivers across the walls at their height, standing as
+//! water over the channels below. A river cuts its own gorge through the walls instead.
 
 use content::FjordShape;
 
@@ -27,15 +29,13 @@ impl Fjords {
 
 impl LandformKind for Fjords {
     fn shape(&self, seed: u64, stream: u64, at: (f64, f64), ground: f64, strength: f64, region: &Region) -> f64 {
-        if ground <= 0.0 {
+        if region.coarse() {
             return ground;
         }
         let lifted = ground + self.lift * strength * smoothstep(0.0, RISE, ground);
-        if region.coarse() {
-            return lifted;
-        }
-        // The channel's floor lies `depth` below sea level, eased in with the region's strength.
+        // The channel's floor lies `depth` below sea level, eased in with the region's strength;
+        // it never raises a sea floor deeper than that.
         let cut = channel_cut(seed, stream, at, self.spacing, self.half_width) * strength;
-        lifted + (-self.depth - lifted) * cut
+        (lifted + (-self.depth - lifted) * cut).min(lifted)
     }
 }

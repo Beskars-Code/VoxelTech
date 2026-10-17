@@ -37,10 +37,11 @@ fn parse_options(args: Vec<String>) -> Result<Options, String> {
 
 fn extend_world(conn: &DbConnection, options: &Options) -> Result<(), String> {
     let world = server::published_world(conn)?;
-    server::watch_columns(conn, &world, world.spawn_chunk(), options.radius)?;
+    let spawn = world.spawn_chunk()?;
+    server::watch_columns(conn, &world, spawn, options.radius)?;
     columns::journal::resume(conn, &world, options.dry_run)?;
-    let (missing, skipped) = missing_columns(&world, options.radius);
-    println!("world {} (seed {}), stored spawn x={}, z={}, radius {} chunks", world.world_id, world.seed, world.spawn.0, world.spawn.1, options.radius);
+    let (missing, skipped) = missing_columns(&world, spawn, options.radius);
+    println!("world {} (seed {}), stored spawn in chunk {spawn:?}, radius {} chunks", world.world_id, world.seed, options.radius);
     println!("extension plan: {} missing columns, {skipped} known columns preserved", missing.len());
     if options.dry_run {
         println!("dry run: no generation or world writes");
@@ -67,8 +68,8 @@ fn generate_missing(conn: &DbConnection, world: &server::PublishedWorld, missing
     Ok(())
 }
 
-fn missing_columns(world: &server::PublishedWorld, radius: i32) -> (Vec<(i32, i32)>, usize) {
-    let area = columns::area(world, world.spawn_chunk(), radius);
+fn missing_columns(world: &server::PublishedWorld, spawn: (i32, i32), radius: i32) -> (Vec<(i32, i32)>, usize) {
+    let area = columns::area(world, spawn, radius);
     let total = area.len();
     let missing: Vec<_> = area.into_iter().filter(|&position| !world.has_column(position)).collect();
     let skipped = total - missing.len();

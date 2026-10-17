@@ -3,7 +3,7 @@
   "name": "Terra",
   "home": true,
   "size": 300000,
-  "height": 510,
+  "height": 645,
   "sea_level": 180,
   "physics": {
     "gravity": 32,
@@ -14,7 +14,7 @@
       "continent_size": 9000,
       "ocean_border": 12000,
       "ocean_depth": 120,
-      "mountain_height": 290,
+      "mountain_height": 400,
       "hill_height": 20,
       "hill_spacing": 100,
       "ridge_spacing": 700,

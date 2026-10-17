@@ -8,6 +8,10 @@ use crate::sample::Sample;
 
 /// Height percentiles reported for land, in blocks above sea level.
 const PERCENTILES: [usize; 5] = [10, 50, 90, 99, 100];
+/// Heights above sea level whose share of the land is reported: how much of it is mountains.
+const HIGH: [i32; 3] = [150, 200, 250];
+/// A slope this steep (height change per block) or steeper counts as steep ground.
+const STEEP: f64 = 0.5;
 
 pub fn view_stats(plan: &WorldPlan, sample: &Sample) -> Value {
     let sea_level = plan.sea_level();
@@ -21,6 +25,13 @@ pub fn view_stats(plan: &WorldPlan, sample: &Sample) -> Value {
             json!({ "percent": percent, "height": height })
         })
         .collect();
+    let high: Vec<Value> = HIGH
+        .iter()
+        .map(|&height| json!({ "height": height, "percent": share(land.len() - land.partition_point(|&h| h <= height), land.len()) }))
+        .collect();
+    let dry: Vec<_> = sample.columns.iter().filter(|column| column.top > sea_level && column.water.is_none()).collect();
+    let steep = dry.iter().filter(|column| column.slope >= STEEP).count();
+    let cliffs = dry.iter().filter(|column| column.cliff).count();
     let mut biome_counts = vec![0usize; plan.biomes().len()];
     for column in &sample.columns {
         biome_counts[column.biome] += 1;
@@ -38,6 +49,9 @@ pub fn view_stats(plan: &WorldPlan, sample: &Sample) -> Value {
         "seaPercent": share(sea, total),
         "inlandWaterPercent": share(inland_water, total),
         "landHeights": heights,
+        "highLand": high,
+        "steepPercent": share(steep, dry.len()),
+        "cliffPercent": share(cliffs, dry.len()),
         "biomes": biomes,
     })
 }
@@ -50,6 +64,12 @@ pub fn summary(stats: &Value) -> String {
         .flatten()
         .map(|entry| format!("p{}={}", entry["percent"], entry["height"]))
         .collect();
+    let high: Vec<String> = stats["highLand"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|entry| format!("over {} {}%", entry["height"], entry["percent"]))
+        .collect();
     let biomes: Vec<String> = stats["biomes"]
         .as_array()
         .into_iter()
@@ -58,11 +78,14 @@ pub fn summary(stats: &Value) -> String {
         .map(|entry| format!("{} {}%", entry["name"].as_str().unwrap_or("?"), entry["percent"]))
         .collect();
     format!(
-        "land {}%, sea {}%, rivers and lakes {}%, land height above sea {}; {}",
+        "land {}%, sea {}%, rivers and lakes {}%, land height above sea {} (land {}); dry land steep {}%, cliffs {}%; {}",
         stats["landPercent"],
         stats["seaPercent"],
         stats["inlandWaterPercent"],
         heights.join(" "),
+        high.join(", "),
+        stats["steepPercent"],
+        stats["cliffPercent"],
         biomes.join(", ")
     )
 }

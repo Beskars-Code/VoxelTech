@@ -29,20 +29,24 @@
 #include "ModuleBindings/Reducers/SendChat.g.h"
 #include "ModuleBindings/Reducers/SetSpawn.g.h"
 #include "ModuleBindings/Reducers/SetWorldSeed.g.h"
+#include "ModuleBindings/Reducers/SpawnCreature.g.h"
 #include "ModuleBindings/Reducers/SplitStack.g.h"
-#include "ModuleBindings/Reducers/SubmitSection.g.h"
+#include "ModuleBindings/Reducers/SubmitSections.g.h"
 #include "ModuleBindings/Reducers/SyncContent.g.h"
 #include "ModuleBindings/Types/BlockPaletteType.g.h"
 #include "ModuleBindings/Types/BookmarkKindType.g.h"
 #include "ModuleBindings/Types/BookmarkType.g.h"
 #include "ModuleBindings/Types/ChatMessageType.g.h"
 #include "ModuleBindings/Types/ChatReplyType.g.h"
+#include "ModuleBindings/Types/ColumnSectionType.g.h"
 #include "ModuleBindings/Types/ContainerType.g.h"
 #include "ModuleBindings/Types/CraftJobType.g.h"
+#include "ModuleBindings/Types/CreatureType.g.h"
 #include "ModuleBindings/Types/DefinitionFileType.g.h"
 #include "ModuleBindings/Types/FacingType.g.h"
 #include "ModuleBindings/Types/ForcedWeatherType.g.h"
 #include "ModuleBindings/Types/ItemStackType.g.h"
+#include "ModuleBindings/Types/NewMapType.g.h"
 #include "ModuleBindings/Types/OperatorType.g.h"
 #include "ModuleBindings/Types/PlayerAbilitiesType.g.h"
 #include "ModuleBindings/Types/PlayerLocationType.g.h"
@@ -70,6 +74,7 @@ class USubscriptionHandle;
 class UBlockPaletteTable;
 class UChatMessageTable;
 class UContainerTable;
+class UCreatureTable;
 class UDefinitionFileTable;
 class UForcedWeatherTable;
 class UItemStackTable;
@@ -77,6 +82,7 @@ class UMyBookmarkTable;
 class UMyChatReplyTable;
 class UMyCraftJobTable;
 class UMyStatTable;
+class UNewMapTable;
 class UOperatorTable;
 class UPlayerTable;
 class UPlayerAbilitiesTable;
@@ -173,8 +179,9 @@ enum class EReducerTag : uint8
     SendChat,
     SetSpawn,
     SetWorldSeed,
+    SpawnCreature,
     SplitStack,
-    SubmitSection,
+    SubmitSections,
     SyncContent
 };
 
@@ -187,7 +194,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FAddBookmarkArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSetWorldSeedArgs, FSplitStackArgs, FSubmitSectionArgs, FSyncContentArgs> Data;
+    TVariant<FAddBookmarkArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSetWorldSeedArgs, FSpawnCreatureArgs, FSplitStackArgs, FSubmitSectionsArgs, FSyncContentArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -467,6 +474,22 @@ public:
         return Data.Get<FSetWorldSeedArgs>();
     }
 
+    static FReducer SpawnCreature(const FSpawnCreatureArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::SpawnCreature;
+        Out.Data.Set<FSpawnCreatureArgs>(Value);
+        Out.ReducerName = TEXT("spawn_creature");
+        return Out;
+    }
+
+    FORCEINLINE bool IsSpawnCreature() const { return Tag == EReducerTag::SpawnCreature; }
+    FORCEINLINE FSpawnCreatureArgs GetAsSpawnCreature() const
+    {
+        ensureMsgf(IsSpawnCreature(), TEXT("Reducer does not hold SpawnCreature!"));
+        return Data.Get<FSpawnCreatureArgs>();
+    }
+
     static FReducer SplitStack(const FSplitStackArgs& Value)
     {
         FReducer Out;
@@ -483,20 +506,20 @@ public:
         return Data.Get<FSplitStackArgs>();
     }
 
-    static FReducer SubmitSection(const FSubmitSectionArgs& Value)
+    static FReducer SubmitSections(const FSubmitSectionsArgs& Value)
     {
         FReducer Out;
-        Out.Tag = EReducerTag::SubmitSection;
-        Out.Data.Set<FSubmitSectionArgs>(Value);
-        Out.ReducerName = TEXT("submit_section");
+        Out.Tag = EReducerTag::SubmitSections;
+        Out.Data.Set<FSubmitSectionsArgs>(Value);
+        Out.ReducerName = TEXT("submit_sections");
         return Out;
     }
 
-    FORCEINLINE bool IsSubmitSection() const { return Tag == EReducerTag::SubmitSection; }
-    FORCEINLINE FSubmitSectionArgs GetAsSubmitSection() const
+    FORCEINLINE bool IsSubmitSections() const { return Tag == EReducerTag::SubmitSections; }
+    FORCEINLINE FSubmitSectionsArgs GetAsSubmitSections() const
     {
-        ensureMsgf(IsSubmitSection(), TEXT("Reducer does not hold SubmitSection!"));
-        return Data.Get<FSubmitSectionArgs>();
+        ensureMsgf(IsSubmitSections(), TEXT("Reducer does not hold SubmitSections!"));
+        return Data.Get<FSubmitSectionsArgs>();
     }
 
     static FReducer SyncContent(const FSyncContentArgs& Value)
@@ -554,10 +577,12 @@ public:
             return GetAsSetSpawn() == Other.GetAsSetSpawn();
         case EReducerTag::SetWorldSeed:
             return GetAsSetWorldSeed() == Other.GetAsSetWorldSeed();
+        case EReducerTag::SpawnCreature:
+            return GetAsSpawnCreature() == Other.GetAsSpawnCreature();
         case EReducerTag::SplitStack:
             return GetAsSplitStack() == Other.GetAsSplitStack();
-        case EReducerTag::SubmitSection:
-            return GetAsSubmitSection() == Other.GetAsSubmitSection();
+        case EReducerTag::SubmitSections:
+            return GetAsSubmitSections() == Other.GetAsSubmitSections();
         case EReducerTag::SyncContent:
             return GetAsSyncContent() == Other.GetAsSyncContent();
         default: return false;
@@ -795,6 +820,19 @@ private:
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer SpawnCreature(const FSpawnCreatureArgs& Value) {
+        return FReducer::SpawnCreature(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsSpawnCreature(const FReducer& Reducer) { return Reducer.IsSpawnCreature(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FSpawnCreatureArgs GetAsSpawnCreature(const FReducer& Reducer) {
+        return Reducer.GetAsSpawnCreature();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
     static FReducer SplitStack(const FSplitStackArgs& Value) {
         return FReducer::SplitStack(Value);
     }
@@ -808,16 +846,16 @@ private:
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
-    static FReducer SubmitSection(const FSubmitSectionArgs& Value) {
-        return FReducer::SubmitSection(Value);
+    static FReducer SubmitSections(const FSubmitSectionsArgs& Value) {
+        return FReducer::SubmitSections(Value);
     }
 
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
-    static bool IsSubmitSection(const FReducer& Reducer) { return Reducer.IsSubmitSection(); }
+    static bool IsSubmitSections(const FReducer& Reducer) { return Reducer.IsSubmitSections(); }
 
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
-    static FSubmitSectionArgs GetAsSubmitSection(const FReducer& Reducer) {
-        return Reducer.GetAsSubmitSection();
+    static FSubmitSectionsArgs GetAsSubmitSections(const FReducer& Reducer) {
+        return Reducer.GetAsSubmitSections();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -1256,6 +1294,9 @@ public:
     UContainerTable* Container;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
+    UCreatureTable* Creature;
+
+    UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     UDefinitionFileTable* DefinitionFile;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
@@ -1275,6 +1316,9 @@ public:
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     UMyStatTable* MyStat;
+
+    UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
+    UNewMapTable* NewMap;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     UOperatorTable* Operator;
@@ -1544,18 +1588,19 @@ public:
     bool InvokeSendChat(const FReducerEventContext& Context, const USendChatReducer* Args);
     bool InvokeSendChatWithArgs(const FReducerEventContext& Context, const FSendChatArgs& Args);
 
-    DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(
         FSetSpawnHandler,
         const FReducerEventContext&, Context,
         uint32, WorldId,
+        uint64, Seed,
         int64, X,
         int64, Z
     );
-    // NOTE: Not exposed to Blueprint because uint32 types are not Blueprint-compatible
+    // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
     FSetSpawnHandler OnSetSpawn;
 
-    // NOTE: Not exposed to Blueprint because uint32 types are not Blueprint-compatible
-    void SetSpawn(const uint32 WorldId, const int64 X, const int64 Z);
+    // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
+    void SetSpawn(const uint32 WorldId, const uint64 Seed, const int64 X, const int64 Z);
 
     bool InvokeSetSpawn(const FReducerEventContext& Context, const USetSpawnReducer* Args);
     bool InvokeSetSpawnWithArgs(const FReducerEventContext& Context, const FSetSpawnArgs& Args);
@@ -1575,6 +1620,23 @@ public:
     bool InvokeSetWorldSeed(const FReducerEventContext& Context, const USetWorldSeedReducer* Args);
     bool InvokeSetWorldSeedWithArgs(const FReducerEventContext& Context, const FSetWorldSeedArgs& Args);
 
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(
+        FSpawnCreatureHandler,
+        const FReducerEventContext&, Context,
+        int64, X,
+        int64, Y,
+        int64, Z,
+        uint32, HotbarSlot
+    );
+    // NOTE: Not exposed to Blueprint because uint32 types are not Blueprint-compatible
+    FSpawnCreatureHandler OnSpawnCreature;
+
+    // NOTE: Not exposed to Blueprint because uint32 types are not Blueprint-compatible
+    void SpawnCreature(const int64 X, const int64 Y, const int64 Z, const uint32 HotbarSlot);
+
+    bool InvokeSpawnCreature(const FReducerEventContext& Context, const USpawnCreatureReducer* Args);
+    bool InvokeSpawnCreatureWithArgs(const FReducerEventContext& Context, const FSpawnCreatureArgs& Args);
+
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(
         FSplitStackHandler,
         const FReducerEventContext&, Context,
@@ -1591,22 +1653,22 @@ public:
     bool InvokeSplitStackWithArgs(const FReducerEventContext& Context, const FSplitStackArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_SixParams(
-        FSubmitSectionHandler,
+        FSubmitSectionsHandler,
         const FReducerEventContext&, Context,
         uint32, WorldId,
+        uint64, Seed,
         int32, ChunkX,
         int32, ChunkZ,
-        uint8, Level,
-        const TArray<uint16>&, Blocks
+        const TArray<FColumnSectionType>&, Sections
     );
-    // NOTE: Not exposed to Blueprint because uint32, TArray<uint16> types are not Blueprint-compatible
-    FSubmitSectionHandler OnSubmitSection;
+    // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
+    FSubmitSectionsHandler OnSubmitSections;
 
-    // NOTE: Not exposed to Blueprint because uint32, TArray<uint16> types are not Blueprint-compatible
-    void SubmitSection(const uint32 WorldId, const int32 ChunkX, const int32 ChunkZ, const uint8 Level, const TArray<uint16>& Blocks);
+    // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
+    void SubmitSections(const uint32 WorldId, const uint64 Seed, const int32 ChunkX, const int32 ChunkZ, const TArray<FColumnSectionType>& Sections);
 
-    bool InvokeSubmitSection(const FReducerEventContext& Context, const USubmitSectionReducer* Args);
-    bool InvokeSubmitSectionWithArgs(const FReducerEventContext& Context, const FSubmitSectionArgs& Args);
+    bool InvokeSubmitSections(const FReducerEventContext& Context, const USubmitSectionsReducer* Args);
+    bool InvokeSubmitSectionsWithArgs(const FReducerEventContext& Context, const FSubmitSectionsArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
         FSyncContentHandler,
@@ -1660,6 +1722,8 @@ struct VOXELTECH_API FChatMessageCols;
 struct VOXELTECH_API FChatMessageIxCols;
 struct VOXELTECH_API FContainerCols;
 struct VOXELTECH_API FContainerIxCols;
+struct VOXELTECH_API FCreatureCols;
+struct VOXELTECH_API FCreatureIxCols;
 struct VOXELTECH_API FDefinitionFileCols;
 struct VOXELTECH_API FDefinitionFileIxCols;
 struct VOXELTECH_API FForcedWeatherCols;
@@ -1674,6 +1738,8 @@ struct VOXELTECH_API FCraftJobCols;
 struct VOXELTECH_API FCraftJobIxCols;
 struct VOXELTECH_API FPlayerStatCols;
 struct VOXELTECH_API FPlayerStatIxCols;
+struct VOXELTECH_API FNewMapCols;
+struct VOXELTECH_API FNewMapIxCols;
 struct VOXELTECH_API FOperatorCols;
 struct VOXELTECH_API FOperatorIxCols;
 struct VOXELTECH_API FPlayerCols;
@@ -1769,6 +1835,37 @@ namespace SpacetimeDB::query_builder
 {
     template<>
     struct CanBeLookupTable<Table<FContainerType, FContainerCols, FContainerIxCols>> : std::true_type {};
+}
+
+struct VOXELTECH_API FCreatureCols
+{
+    explicit FCreatureCols(const char* TableName)
+        : Id(TableName, "id"), WorldId(TableName, "world_id"), Entity(TableName, "entity"), X(TableName, "x"), Y(TableName, "y"), Z(TableName, "z"), Yaw(TableName, "yaw"), Seed(TableName, "seed"), Look(TableName, "look") {}
+
+    ::SpacetimeDB::query_builder::Col<FCreatureType, uint64> Id;
+    ::SpacetimeDB::query_builder::Col<FCreatureType, uint32> WorldId;
+    ::SpacetimeDB::query_builder::Col<FCreatureType, FString> Entity;
+    ::SpacetimeDB::query_builder::Col<FCreatureType, double> X;
+    ::SpacetimeDB::query_builder::Col<FCreatureType, double> Y;
+    ::SpacetimeDB::query_builder::Col<FCreatureType, double> Z;
+    ::SpacetimeDB::query_builder::Col<FCreatureType, float> Yaw;
+    ::SpacetimeDB::query_builder::Col<FCreatureType, uint32> Seed;
+    ::SpacetimeDB::query_builder::Col<FCreatureType, TArray<FString>> Look;
+};
+
+struct VOXELTECH_API FCreatureIxCols
+{
+    explicit FCreatureIxCols(const char* TableName)
+        : Id(TableName, "id"), WorldId(TableName, "world_id") {}
+
+    ::SpacetimeDB::query_builder::IxCol<FCreatureType, uint64> Id;
+    ::SpacetimeDB::query_builder::IxCol<FCreatureType, uint32> WorldId;
+};
+
+namespace SpacetimeDB::query_builder
+{
+    template<>
+    struct CanBeLookupTable<Table<FCreatureType, FCreatureCols, FCreatureIxCols>> : std::true_type {};
 }
 
 struct VOXELTECH_API FDefinitionFileCols
@@ -1945,6 +2042,29 @@ namespace SpacetimeDB::query_builder
     struct CanBeLookupTable<Table<FPlayerStatType, FPlayerStatCols, FPlayerStatIxCols>> : std::true_type {};
 }
 
+struct VOXELTECH_API FNewMapCols
+{
+    explicit FNewMapCols(const char* TableName)
+        : WorldId(TableName, "world_id"), Clearing(TableName, "clearing") {}
+
+    ::SpacetimeDB::query_builder::Col<FNewMapType, uint32> WorldId;
+    ::SpacetimeDB::query_builder::Col<FNewMapType, bool> Clearing;
+};
+
+struct VOXELTECH_API FNewMapIxCols
+{
+    explicit FNewMapIxCols(const char* TableName)
+        : WorldId(TableName, "world_id") {}
+
+    ::SpacetimeDB::query_builder::IxCol<FNewMapType, uint32> WorldId;
+};
+
+namespace SpacetimeDB::query_builder
+{
+    template<>
+    struct CanBeLookupTable<Table<FNewMapType, FNewMapCols, FNewMapIxCols>> : std::true_type {};
+}
+
 struct VOXELTECH_API FOperatorCols
 {
     explicit FOperatorCols(const char* TableName)
@@ -2070,7 +2190,7 @@ namespace SpacetimeDB::query_builder
 struct VOXELTECH_API FSectionCols
 {
     explicit FSectionCols(const char* TableName)
-        : Id(TableName, "id"), WorldId(TableName, "world_id"), ChunkX(TableName, "chunk_x"), ChunkZ(TableName, "chunk_z"), Level(TableName, "level"), Blocks(TableName, "blocks"), Edited(TableName, "edited"), Facings(TableName, "facings") {}
+        : Id(TableName, "id"), WorldId(TableName, "world_id"), ChunkX(TableName, "chunk_x"), ChunkZ(TableName, "chunk_z"), Level(TableName, "level"), Blocks(TableName, "blocks"), Edited(TableName, "edited"), Facings(TableName, "facings"), Parts(TableName, "parts") {}
 
     ::SpacetimeDB::query_builder::Col<FSectionType, uint64> Id;
     ::SpacetimeDB::query_builder::Col<FSectionType, uint32> WorldId;
@@ -2080,6 +2200,7 @@ struct VOXELTECH_API FSectionCols
     ::SpacetimeDB::query_builder::Col<FSectionType, TArray<uint16>> Blocks;
     ::SpacetimeDB::query_builder::Col<FSectionType, bool> Edited;
     ::SpacetimeDB::query_builder::Col<FSectionType, TArray<FCellFacingType>> Facings;
+    ::SpacetimeDB::query_builder::Col<FSectionType, TArray<FCellPartType>> Parts;
 };
 
 struct VOXELTECH_API FSectionIxCols
@@ -2196,6 +2317,7 @@ struct VOXELTECH_API FFrom
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FBlockPaletteType, FBlockPaletteCols, FBlockPaletteIxCols> BlockPalette() const { return ::SpacetimeDB::query_builder::Table<FBlockPaletteType, FBlockPaletteCols, FBlockPaletteIxCols>("block_palette", FBlockPaletteCols("block_palette"), FBlockPaletteIxCols("block_palette")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FChatMessageType, FChatMessageCols, FChatMessageIxCols> ChatMessage() const { return ::SpacetimeDB::query_builder::Table<FChatMessageType, FChatMessageCols, FChatMessageIxCols>("chat_message", FChatMessageCols("chat_message"), FChatMessageIxCols("chat_message")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FContainerType, FContainerCols, FContainerIxCols> Container() const { return ::SpacetimeDB::query_builder::Table<FContainerType, FContainerCols, FContainerIxCols>("container", FContainerCols("container"), FContainerIxCols("container")); }
+    [[nodiscard]] ::SpacetimeDB::query_builder::Table<FCreatureType, FCreatureCols, FCreatureIxCols> Creature() const { return ::SpacetimeDB::query_builder::Table<FCreatureType, FCreatureCols, FCreatureIxCols>("creature", FCreatureCols("creature"), FCreatureIxCols("creature")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FDefinitionFileType, FDefinitionFileCols, FDefinitionFileIxCols> DefinitionFile() const { return ::SpacetimeDB::query_builder::Table<FDefinitionFileType, FDefinitionFileCols, FDefinitionFileIxCols>("definition_file", FDefinitionFileCols("definition_file"), FDefinitionFileIxCols("definition_file")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FForcedWeatherType, FForcedWeatherCols, FForcedWeatherIxCols> ForcedWeather() const { return ::SpacetimeDB::query_builder::Table<FForcedWeatherType, FForcedWeatherCols, FForcedWeatherIxCols>("forced_weather", FForcedWeatherCols("forced_weather"), FForcedWeatherIxCols("forced_weather")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FItemStackType, FItemStackCols, FItemStackIxCols> ItemStack() const { return ::SpacetimeDB::query_builder::Table<FItemStackType, FItemStackCols, FItemStackIxCols>("item_stack", FItemStackCols("item_stack"), FItemStackIxCols("item_stack")); }
@@ -2203,6 +2325,7 @@ struct VOXELTECH_API FFrom
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FChatReplyType, FChatReplyCols, FChatReplyIxCols> MyChatReply() const { return ::SpacetimeDB::query_builder::Table<FChatReplyType, FChatReplyCols, FChatReplyIxCols>("my_chat_reply", FChatReplyCols("my_chat_reply"), FChatReplyIxCols("my_chat_reply")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FCraftJobType, FCraftJobCols, FCraftJobIxCols> MyCraftJob() const { return ::SpacetimeDB::query_builder::Table<FCraftJobType, FCraftJobCols, FCraftJobIxCols>("my_craft_job", FCraftJobCols("my_craft_job"), FCraftJobIxCols("my_craft_job")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FPlayerStatType, FPlayerStatCols, FPlayerStatIxCols> MyStat() const { return ::SpacetimeDB::query_builder::Table<FPlayerStatType, FPlayerStatCols, FPlayerStatIxCols>("my_stat", FPlayerStatCols("my_stat"), FPlayerStatIxCols("my_stat")); }
+    [[nodiscard]] ::SpacetimeDB::query_builder::Table<FNewMapType, FNewMapCols, FNewMapIxCols> NewMap() const { return ::SpacetimeDB::query_builder::Table<FNewMapType, FNewMapCols, FNewMapIxCols>("new_map", FNewMapCols("new_map"), FNewMapIxCols("new_map")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FOperatorType, FOperatorCols, FOperatorIxCols> Operator() const { return ::SpacetimeDB::query_builder::Table<FOperatorType, FOperatorCols, FOperatorIxCols>("operator", FOperatorCols("operator"), FOperatorIxCols("operator")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FPlayerType, FPlayerCols, FPlayerIxCols> Player() const { return ::SpacetimeDB::query_builder::Table<FPlayerType, FPlayerCols, FPlayerIxCols>("player", FPlayerCols("player"), FPlayerIxCols("player")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FPlayerAbilitiesType, FPlayerAbilitiesCols, FPlayerAbilitiesIxCols> PlayerAbilities() const { return ::SpacetimeDB::query_builder::Table<FPlayerAbilitiesType, FPlayerAbilitiesCols, FPlayerAbilitiesIxCols>("player_abilities", FPlayerAbilitiesCols("player_abilities"), FPlayerAbilitiesIxCols("player_abilities")); }
@@ -2225,6 +2348,7 @@ struct VOXELTECH_API FQueryBuilder
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.BlockPalette().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.ChatMessage().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Container().into_sql().c_str())));
+        Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Creature().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.DefinitionFile().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.ForcedWeather().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.ItemStack().into_sql().c_str())));
@@ -2232,6 +2356,7 @@ struct VOXELTECH_API FQueryBuilder
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.MyChatReply().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.MyCraftJob().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.MyStat().into_sql().c_str())));
+        Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.NewMap().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Operator().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Player().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.PlayerAbilities().into_sql().c_str())));
@@ -2296,6 +2421,18 @@ struct VOXELTECH_API FChatMessageQuery
 
 USTRUCT(BlueprintType)
 struct VOXELTECH_API FContainerQuery
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString Sql;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString ResultSourceName;
+};
+
+USTRUCT(BlueprintType)
+struct VOXELTECH_API FCreatureQuery
 {
     GENERATED_BODY()
 
@@ -2380,6 +2517,18 @@ struct VOXELTECH_API FMyCraftJobQuery
 
 USTRUCT(BlueprintType)
 struct VOXELTECH_API FMyStatQuery
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString Sql;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString ResultSourceName;
+};
+
+USTRUCT(BlueprintType)
+struct VOXELTECH_API FNewMapQuery
 {
     GENERATED_BODY()
 
@@ -2790,6 +2939,80 @@ public:
         return Query;
     }
 
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Creature", meta=(DisplayName="From Creature"))
+    static FCreatureQuery FromCreature()
+    {
+        FCreatureQuery Query;
+        Query.Sql = FString(UTF8_TO_TCHAR(FQueryBuilder().From.Creature().into_sql().c_str()));
+        Query.ResultSourceName = TEXT("creature");
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Creature", meta=(DisplayName="To Query", BlueprintAutocast))
+    static FBlueprintQuery Conv_CreatureQueryToBlueprintQuery(const FCreatureQuery& Query)
+    {
+        FBlueprintQuery GenericQuery;
+        GenericQuery.Sql = Query.Sql;
+        GenericQuery.ResultSourceName = Query.ResultSourceName;
+        return GenericQuery;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Creature|Columns", meta=(DisplayName="Creature Entity"))
+    static FBlueprintStringColumn CreatureEntity(const FCreatureQuery& Query)
+    {
+        FBlueprintStringColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("creature") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("entity");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Creature|Columns", meta=(DisplayName="Creature X"))
+    static FBlueprintDoubleColumn CreatureX(const FCreatureQuery& Query)
+    {
+        FBlueprintDoubleColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("creature") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("x");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Creature|Columns", meta=(DisplayName="Creature Y"))
+    static FBlueprintDoubleColumn CreatureY(const FCreatureQuery& Query)
+    {
+        FBlueprintDoubleColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("creature") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("y");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Creature|Columns", meta=(DisplayName="Creature Z"))
+    static FBlueprintDoubleColumn CreatureZ(const FCreatureQuery& Query)
+    {
+        FBlueprintDoubleColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("creature") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("z");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Creature|Columns", meta=(DisplayName="Creature Yaw"))
+    static FBlueprintFloatColumn CreatureYaw(const FCreatureQuery& Query)
+    {
+        FBlueprintFloatColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("creature") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("yaw");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Creature", meta=(DisplayName="Creature Where"))
+    static FCreatureQuery CreatureWhere(FCreatureQuery Query, const FBlueprintPredicate& Predicate)
+    {
+        if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
+        {
+            return Query;
+        }
+        Query.Sql = AppendPredicate(Query.Sql, Predicate.Sql);
+        return Query;
+    }
+
     UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|DefinitionFile", meta=(DisplayName="From DefinitionFile"))
     static FDefinitionFileQuery FromDefinitionFile()
     {
@@ -3128,6 +3351,44 @@ public:
 
     UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|MyStat", meta=(DisplayName="MyStat Where"))
     static FMyStatQuery MyStatWhere(FMyStatQuery Query, const FBlueprintPredicate& Predicate)
+    {
+        if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
+        {
+            return Query;
+        }
+        Query.Sql = AppendPredicate(Query.Sql, Predicate.Sql);
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|NewMap", meta=(DisplayName="From NewMap"))
+    static FNewMapQuery FromNewMap()
+    {
+        FNewMapQuery Query;
+        Query.Sql = FString(UTF8_TO_TCHAR(FQueryBuilder().From.NewMap().into_sql().c_str()));
+        Query.ResultSourceName = TEXT("new_map");
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|NewMap", meta=(DisplayName="To Query", BlueprintAutocast))
+    static FBlueprintQuery Conv_NewMapQueryToBlueprintQuery(const FNewMapQuery& Query)
+    {
+        FBlueprintQuery GenericQuery;
+        GenericQuery.Sql = Query.Sql;
+        GenericQuery.ResultSourceName = Query.ResultSourceName;
+        return GenericQuery;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|NewMap|Columns", meta=(DisplayName="NewMap Clearing"))
+    static FBlueprintBoolColumn NewMapClearing(const FNewMapQuery& Query)
+    {
+        FBlueprintBoolColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("new_map") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("clearing");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|NewMap", meta=(DisplayName="NewMap Where"))
+    static FNewMapQuery NewMapWhere(FNewMapQuery Query, const FBlueprintPredicate& Predicate)
     {
         if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
         {
@@ -4026,6 +4287,8 @@ public:
 
     USubscriptionBuilder* AddContainerQuery(const FContainerQuery& Query);
 
+    USubscriptionBuilder* AddCreatureQuery(const FCreatureQuery& Query);
+
     USubscriptionBuilder* AddDefinitionFileQuery(const FDefinitionFileQuery& Query);
 
     USubscriptionBuilder* AddForcedWeatherQuery(const FForcedWeatherQuery& Query);
@@ -4039,6 +4302,8 @@ public:
     USubscriptionBuilder* AddMyCraftJobQuery(const FMyCraftJobQuery& Query);
 
     USubscriptionBuilder* AddMyStatQuery(const FMyStatQuery& Query);
+
+    USubscriptionBuilder* AddNewMapQuery(const FNewMapQuery& Query);
 
     USubscriptionBuilder* AddOperatorQuery(const FOperatorQuery& Query);
 

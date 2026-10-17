@@ -1,0 +1,18 @@
+{
+  "id": "voxeltech:dog_collar_red",
+  "name": "Red collar",
+  "entity": "voxeltech:dog",
+  "slot": "collar",
+  "colors": {
+    "collar": "#b3262c",
+    "collar_dark": "#8c1c22",
+    "tag": "#e2b84a"
+  },
+  "parts": {
+    "body": [
+      {"box": {"from": [25, 5, 0], "to": [26, 11, 10], "color": "collar"}},
+      {"box": {"from": [25, 5, 0], "to": [25, 5, 10], "color": "collar_dark"}},
+      {"box": {"from": [27, 4, 5], "to": [27, 5, 5], "color": "tag"}}
+    ]
+  }
+}

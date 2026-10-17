@@ -94,6 +94,7 @@ void UVoxelHorizonSubsystem::Start()
 	const uint64 Seed = World->Seed;
 	if (!CreateMaterials()) { bActive = false; return; }
 	FollowEditedSections(Net);
+	Net->Db->World->OnUpdate.AddDynamic(this, &UVoxelHorizonSubsystem::WorldUpdated);
 	BuildGenerator(Seed);
 }
 
@@ -115,6 +116,7 @@ void UVoxelHorizonSubsystem::BuildGenerator(uint64 Seed)
 	TArray<FBlockPaletteType> Palette = Net->Db->BlockPalette->Iter();
 	auto Surface = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->GetCore();
 	TWeakObjectPtr<UVoxelHorizonSubsystem> Weak(this);
+	WorldSeed = Seed;
 	StartTime = FPlatformTime::Seconds();
 	UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon: preparing generator for world %u, seed %llu on a worker"), WorldId, Seed);
 	Async(EAsyncExecution::ThreadPool, [Weak, Files = MoveTemp(Files), Palette = MoveTemp(Palette), Surface, Seed, Enqueued = StartTime]()
@@ -125,17 +127,22 @@ void UVoxelHorizonSubsystem::BuildGenerator(uint64 Seed)
 		const double WorkerFinished = FPlatformTime::Seconds();
 		UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon generator worker: queue %.3f seconds, create %.3f seconds"),
 			WorkerBegan - Enqueued, WorkerFinished - WorkerBegan);
-		AsyncTask(ENamedThreads::GameThread, [Weak, Built = MoveTemp(Built), Error, WorkerFinished]()
+		AsyncTask(ENamedThreads::GameThread, [Weak, Built = MoveTemp(Built), Error, WorkerFinished, Seed]()
 		{
 			UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon generator completion: game-thread wait %.3f seconds"),
 				FPlatformTime::Seconds() - WorkerFinished);
-			if (Weak.IsValid() && Weak->bActive) { Weak->FinishStart(Built, Error); }
+			if (Weak.IsValid() && Weak->bActive) { Weak->FinishStart(Built, Error, Seed); }
 		});
 	});
 }
 
-void UVoxelHorizonSubsystem::FinishStart(TSharedPtr<FVoxelHorizonCore, ESPMode::ThreadSafe> Built, const FString& Error)
+void UVoxelHorizonSubsystem::FinishStart(TSharedPtr<FVoxelHorizonCore, ESPMode::ThreadSafe> Built, const FString& Error, uint64 Seed)
 {
+	if (Seed != WorldSeed)
+	{
+		if (Built) { Built->DiscardCache(); }
+		return;
+	}
 	if (!Built) { UE_LOG(LogVoxelTerrain, Error, TEXT("Horizon: %s"), *Error); bActive = false; return; }
 	Core = MoveTemp(Built);
 	UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon: generator ready in %.2f seconds; radius %.0f m, mesh budget %d MiB"),
@@ -148,7 +155,7 @@ bool UVoxelHorizonSubsystem::CreateMaterials()
 	UMaterialInterface* Water = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_VoxelHorizonWater.M_VoxelHorizonWater"));
 	if (!Solid || !Water)
 	{
-		UE_LOG(LogVoxelTerrain, Error, TEXT("Horizon materials missing. Run Tools/setup_horizon_assets.py with the editor closed."));
+		UE_LOG(LogVoxelTerrain, Error, TEXT("Horizon materials missing. Run Tools/assets/setup_horizon_assets.py with the editor closed."));
 		return false;
 	}
 	Parameters = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Horizon/MPC_Horizon.MPC_Horizon"));
@@ -206,10 +213,15 @@ bool UVoxelHorizonSubsystem::RenderEnabled()
 	}
 	if (!bRendering) { return false; }
 	bRendering = false;
-	DetailedHandoffs.Reset();
 	HideMeshes();
-	GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->SetDetailView(View, 1.0e20);
+	ReleaseDetailView();
 	return false;
+}
+
+void UVoxelHorizonSubsystem::ReleaseDetailView()
+{
+	DetailedHandoffs.Reset();
+	GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->SetDetailView(View, 1.0e20);
 }
 
 void UVoxelHorizonSubsystem::HideMeshes()
@@ -1235,6 +1247,22 @@ void UVoxelHorizonSubsystem::Deleted(const FEventContext& Context, const FSectio
 	Invalidate(Chunk);
 }
 
+void UVoxelHorizonSubsystem::WorldUpdated(const FEventContext& Context, const FWorldType& OldRow, const FWorldType& NewRow)
+{
+	if (NewRow.Id != WorldId || NewRow.Seed == WorldSeed) { return; }
+	if (Core) { Core->DiscardCache(); }
+	Core.Reset();
+	for (auto& Pair : Nodes)
+	{
+		Retire(Pair.Value);
+		++Pair.Value.Revision;
+		Pair.Value.RequiredBytes.Reset();
+	}
+	bAnnouncedReady = false;
+	ReleaseDetailView();
+	BuildGenerator(NewRow.Seed);
+}
+
 void UVoxelHorizonSubsystem::Deinitialize()
 {
 	bActive = false;
@@ -1259,6 +1287,7 @@ void UVoxelHorizonSubsystem::Unbind()
 			Db->Db->Section->OnInsert.RemoveAll(this);
 			Db->Db->Section->OnUpdate.RemoveAll(this);
 			Db->Db->Section->OnDelete.RemoveAll(this);
+			Db->Db->World->OnUpdate.RemoveAll(this);
 		}
 	}
 }

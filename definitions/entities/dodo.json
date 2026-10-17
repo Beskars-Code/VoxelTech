@@ -1,0 +1,22 @@
+{
+  "id": "voxeltech:dodo",
+  "name": "Dodo",
+  "body": { "width": 0.7, "height": 1.0, "eye_height": 0.87 },
+  "movement": { "walk": { "speed": 1.8, "jump_speed": 6 } },
+  "appearance": {
+    "slots": ["skin"],
+    "default": { "skin": "voxeltech:dodo_classic" }
+  },
+  "equipment": { "slots": [] },
+  "parts": [
+    {"name": "body", "size": [23, 19, 19], "at": [-12, 5, -9], "pivot": [0, 12, 0]},
+    {"name": "head", "size": [19, 17, 13], "at": [3, 15, -6], "pivot": [7, 20, 0], "parent": "body"},
+    {"name": "right_wing", "size": [10, 8, 5], "at": [-7, 11, 6], "pivot": [0, 18, 8.5], "parent": "body"},
+    {"name": "left_wing", "size": [10, 8, 5], "at": [-7, 11, -10], "pivot": [0, 18, -8.5], "parent": "body"},
+    {"name": "tail", "size": [9, 14, 11], "at": [-17, 13, -5], "pivot": [-10, 18, 0], "parent": "body"},
+    {"name": "right_leg", "size": [10, 12, 8], "at": [-4, 0, 1], "pivot": [-0.5, 11, 4.5]},
+    {"name": "left_leg", "size": [10, 12, 8], "at": [-4, 0, -8], "pivot": [-0.5, 11, -4.5]}
+  ],
+  "animation": "voxeltech:bird",
+  "stride": 0.67
+}

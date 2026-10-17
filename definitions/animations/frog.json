@@ -1,0 +1,121 @@
+{
+  "id": "voxeltech:frog",
+  "stride": 1.25,
+  "let": [
+    "ahead = sqrt(1 - side * side)",
+    "grounded = (1 - air) * (1 - fly)",
+    "moving = smooth(walk * 2.5)",
+    "hopping = moving * grounded",
+    "standing = (1 - moving) * grounded",
+    "eating = eat * standing",
+    "hop_voxels = 38.75",
+    "planted_share = 0.35",
+    "u = frac(stride)",
+    "s = clamp(u / planted_share, 0, 1)",
+    "f = clamp((u - planted_share) / (1 - planted_share), 0, 1)",
+    "arc = 4 * f * (1 - f)",
+    "push = 6.75 * f * (1 - f) * (1 - f)",
+    "gather = 6.75 * f * f * (1 - f)",
+    "squat = sin(pi * s)",
+    "lock = hop_voxels * planted_share * (0.5 - s + smooth(f))",
+    "breath = wave(time / 2.1 + seed)",
+    "croaking = smooth((wave(time / 9 + seed * 3) + 0.1) * 2.5)",
+    "puff = smooth(max(0, wave(time / 0.8 + seed * 2)))",
+    "blink = max(0, wave(time / 4.3 + seed * 5) * 10 - 9)",
+    "turn = clamp(wave(time / 7.1 + seed * 4) * 2, -1, 1)",
+    "tilt = wave(time / 5.3 + seed)",
+    "lick = frac(time / 1.3 + seed)",
+    "flick = max(0, 1 - abs(lick - 0.2) * 9)",
+    "gulp = max(0, 1 - abs(lick - 0.55) * 6)",
+    "fall = clamp(rise / 6, -1, 1)",
+    "tuck = clamp(0.4 - fall, 0, 1)",
+    "boing = land * wave(land * 2.5)"
+  ],
+  "layers": [
+    {
+      "name": "look",
+      "weight": "1 - eating",
+      "parts": {
+        "head": { "pitch": "0.4 * look_pitch", "yaw": "0.4 * look_yaw" }
+      }
+    },
+    {
+      "name": "idle",
+      "weight": "standing * (1 - eat)",
+      "parts": {
+        "body": { "pitch": "0.6 * breath", "offset": [0, "0.2 * breath", 0] },
+        "head": { "yaw": "14 * turn", "roll": "3 * tilt", "pitch": "2 * puff * croaking" },
+        "throat": { "offset": ["0.3 * puff * croaking", "-0.25 - 0.25 * breath - 1.5 * puff * croaking", 0] },
+        "right_eye": { "offset": [0, "-1.8 * blink", 0] },
+        "left_eye": { "offset": [0, "-1.8 * blink", 0] }
+      }
+    },
+    {
+      "name": "eat",
+      "weight": "eating",
+      "parts": {
+        "body": { "pitch": "3 + 2 * flick", "offset": [0, "0.15 * breath", 0] },
+        "head": { "pitch": "4 - 6 * flick", "offset": ["1.2 * flick", 0, 0] },
+        "tongue": { "pitch": "-6 * flick", "offset": ["11 * flick", "-0.3 * flick", 0] },
+        "throat": { "offset": [0, "-0.3 - 1.2 * gulp", 0] },
+        "right_eye": { "offset": [0, "-1.8 * gulp", 0] },
+        "left_eye": { "offset": [0, "-1.8 * gulp", 0] },
+        "front_right_leg": { "pitch": "-6 * flick" },
+        "front_left_leg": { "pitch": "-6 * flick" }
+      }
+    },
+    {
+      "name": "hop",
+      "weight": "hopping",
+      "parts": {
+        "body": { "pitch": "(14 * push - 10 * gather) * ahead", "offset": ["lock * ahead", "8 * arc - 1.5 * squat", "lock * side"] },
+        "head": { "pitch": "-8 * push + 6 * gather" },
+        "throat": { "offset": [0, "0.4 * push", 0] },
+        "right_eye": { "offset": [0, "-0.8 * squat", 0] },
+        "left_eye": { "offset": [0, "-0.8 * squat", 0] },
+        "front_right_leg": { "pitch": "(-40 * push + 45 * gather) * ahead", "roll": "(40 * push - 45 * gather) * side", "offset": [0, "1.5 * squat", 0] },
+        "front_left_leg": { "pitch": "(-40 * push + 45 * gather) * ahead", "roll": "(40 * push - 45 * gather) * side", "offset": [0, "1.5 * squat", 0] },
+        "back_right_leg": { "pitch": "(-115 * push + 15 * gather) * ahead", "roll": "(60 * push - 15 * gather) * side", "offset": [0, "1.5 * squat", 0] },
+        "back_left_leg": { "pitch": "(-115 * push + 15 * gather) * ahead", "roll": "(60 * push - 15 * gather) * side", "offset": [0, "1.5 * squat", 0] },
+        "back_right_foot": { "pitch": "(-45 * push + 10 * gather) * ahead" },
+        "back_left_foot": { "pitch": "(-45 * push + 10 * gather) * ahead" }
+      }
+    },
+    {
+      "name": "air",
+      "weight": "air * (1 - fly)",
+      "parts": {
+        "body": { "pitch": "16 * fall" },
+        "head": { "pitch": "-8 * fall" },
+        "throat": { "offset": [0, 0.4, 0] },
+        "front_right_leg": { "pitch": "15 + 35 * tuck", "roll": -10 },
+        "front_left_leg": { "pitch": "15 + 35 * tuck", "roll": 10 },
+        "back_right_leg": { "pitch": "-120 + 50 * tuck", "roll": 8 },
+        "back_left_leg": { "pitch": "-120 + 50 * tuck", "roll": -8 },
+        "back_right_foot": { "pitch": "-35 + 25 * tuck" },
+        "back_left_foot": { "pitch": "-35 + 25 * tuck" }
+      }
+    },
+    {
+      "name": "land",
+      "weight": "land",
+      "parts": {
+        "body": { "pitch": -4, "offset": [0, -2, 0] },
+        "head": { "pitch": -4 },
+        "right_eye": { "offset": [0, -1.5, 0] },
+        "left_eye": { "offset": [0, -1.5, 0] },
+        "front_right_leg": { "roll": -14, "offset": [0, 2, 0] },
+        "front_left_leg": { "roll": 14, "offset": [0, 2, 0] },
+        "back_right_leg": { "offset": [0, 2, 0] },
+        "back_left_leg": { "offset": [0, 2, 0] }
+      }
+    },
+    {
+      "name": "spring",
+      "parts": {
+        "right_eye": { "offset": [0, "-0.8 * abs(boing)", 0] },
+        "left_eye": { "offset": [0, "-0.8 * abs(boing)", 0] }
+      }
+    }
+  ]
+}

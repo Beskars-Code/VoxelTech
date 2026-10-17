@@ -16,6 +16,9 @@ struct VOXELTECH_API FSetSpawnArgs
     // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
     uint32 WorldId = 0;
 
+    // NOTE: uint64 field not exposed to Blueprint due to non-blueprintable elements
+    uint64 Seed = 0;
+
     UPROPERTY(BlueprintReadWrite, Category="SpacetimeDB")
     int64 X = 0;
 
@@ -24,14 +27,14 @@ struct VOXELTECH_API FSetSpawnArgs
 
     FSetSpawnArgs() = default;
 
-    FSetSpawnArgs(const uint32& InWorldId, const int64& InX, const int64& InZ)
-        : WorldId(InWorldId), X(InX), Z(InZ)
+    FSetSpawnArgs(const uint32& InWorldId, const uint64& InSeed, const int64& InX, const int64& InZ)
+        : WorldId(InWorldId), Seed(InSeed), X(InX), Z(InZ)
     {}
 
 
     FORCEINLINE bool operator==(const FSetSpawnArgs& Other) const
     {
-        return WorldId == Other.WorldId && X == Other.X && Z == Other.Z;
+        return WorldId == Other.WorldId && Seed == Other.Seed && X == Other.X && Z == Other.Z;
     }
     FORCEINLINE bool operator!=(const FSetSpawnArgs& Other) const
     {
@@ -41,7 +44,7 @@ struct VOXELTECH_API FSetSpawnArgs
 
 namespace UE::SpacetimeDB
 {
-    UE_SPACETIMEDB_STRUCT(FSetSpawnArgs, WorldId, X, Z);
+    UE_SPACETIMEDB_STRUCT(FSetSpawnArgs, WorldId, Seed, X, Z);
 }
 
 // Reducer class for internal dispatching
@@ -53,6 +56,8 @@ class VOXELTECH_API USetSpawnReducer : public UReducerBase
 public:
     // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
     uint32 WorldId = 0;
+    // NOTE: uint64 field not exposed to Blueprint due to non-blueprintable elements
+    uint64 Seed = 0;
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     int64 X = 0;
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")

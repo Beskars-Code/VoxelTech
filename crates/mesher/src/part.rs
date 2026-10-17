@@ -2,7 +2,7 @@
 //! empty space, merged into rectangles of one color (in the vertex colors).
 //! A person is a few thousand triangles, so no atlas or relief is needed.
 
-use content::{VOXELS_PER_SIDE, VoxelModel};
+use content::{Glow, VOXELS_PER_SIDE, VoxelModel};
 
 use crate::block_shape::{Packed, pack};
 use crate::direction::{DIRECTIONS, Direction};
@@ -10,6 +10,19 @@ use crate::greedy::merge_faces;
 use crate::mesh_data::{MeshData, WHOLE_FACE};
 
 const VOXEL: f32 = 1.0 / VOXELS_PER_SIDE as f32;
+
+/// A creature's part: `mesh_part`, with vertex alpha 255 minus how brightly
+/// each voxel glows (its color's `glow` strength), so 255 where nothing glows.
+pub fn mesh_creature_part(model: &VoxelModel, origin: [f32; 3], glow: &[Glow]) -> MeshData {
+    let mut mesh = mesh_part(model, origin);
+    if !glow.is_empty() {
+        for color in &mut mesh.colors {
+            let shines = glow.iter().filter(|glow| glow.color == [color[0], color[1], color[2]]);
+            color[3] = 255 - shines.map(|glow| (glow.strength * 255.0).round() as u8).max().unwrap_or(0);
+        }
+    }
+    mesh
+}
 
 /// Meshes a baked part. `origin` is where the part's corner voxel starts, in
 /// blocks, so the mesh can be placed relative to the part's joint.

@@ -1,8 +1,9 @@
-//! Ground cover: plants on single blocks (grass, flowers, bamboo). Each column
+//! Ground cover: plants on top of the ground (grass, flowers, bamboo). Each column
 //! decides its own plant from its seed and its biome, so cover never reaches
-//! into another chunk (Rule 4). A stack (tall grass, bamboo) grows straight up.
+//! into another chunk (Rule 4). A stack (bamboo) grows straight up; a plant
+//! taking several cells (tall grass) is a stack of its own parts.
 
-use content::{CoverPlace, GroundCover};
+use content::{Content, CoverPlace, GroundCover};
 
 use super::noise::fractal_2d;
 use super::palette::Palette;
@@ -21,11 +22,21 @@ pub struct CoverKind {
     on: CoverPlace,
     /// Only above this vein (its ID).
     vein: Option<String>,
+    /// Whether the stack is one block taking all its cells (tall grass), each cell holding its next part.
+    whole: bool,
+}
+
+/// A plant stack, bottom up.
+pub struct Stack {
+    pub blocks: Vec<u16>,
+    /// Whether it is one block taking all its cells (tall grass): the cell `n` up holds its part `n`.
+    pub whole: bool,
 }
 
 impl CoverKind {
-    pub fn new(cover: &GroundCover, palette: &Palette) -> Result<Self, String> {
+    pub fn new(cover: &GroundCover, content: &Content, palette: &Palette) -> Result<Self, String> {
         Ok(Self {
+            whole: cover.plant.iter().any(|plant| content.block_of(plant).is_some_and(|block| !block.footprint.is_single())),
             plant: cover.plant.iter().map(|plant| palette.number(plant)).collect::<Result<_, _>>()?,
             chance: f64::from(cover.chance),
             height: cover.height,
@@ -59,9 +70,9 @@ impl CoverKind {
 /// The plant stack growing at `(x, z)`, bottom up: the first of the biome's
 /// plants for this kind of spot whose roll passes. `vein_under` tells whether
 /// a vein (by ID) lies under the column.
-pub fn grow(seed: u64, (x, z): (i64, i64), kinds: &[CoverKind], on: CoverPlace, vein_under: impl Fn(&str) -> bool) -> Option<Vec<u16>> {
+pub fn grow(seed: u64, (x, z): (i64, i64), kinds: &[CoverKind], on: CoverPlace, vein_under: impl Fn(&str) -> bool) -> Option<Stack> {
     let (index, kind) =
         kinds.iter().enumerate().filter(|(_, kind)| kind.on == on).find(|&(index, kind)| kind.grows(seed, (x, z), index as i64, &vein_under))?;
     let height = between(roll(seed, COVER, x, z, 100 + index as i64), kind.height) as usize;
-    Some(kind.stack(height))
+    Some(Stack { blocks: kind.stack(height), whole: kind.whole })
 }

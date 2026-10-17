@@ -104,6 +104,16 @@ struct VOXELTECH_API FVoxelTheme
 	/** Water on the minimap darkens with depth, down to MinimapDeepWater of its color at MinimapWaterDepthBlocks deep. */
 	static constexpr float MinimapDeepWater = 0.5f;
 	static constexpr int32 MinimapWaterDepthBlocks = 10;
+	/** A button of the start menu and the game menu. */
+	static constexpr float MenuButtonPixels = 90.f;
+	/** A settings row: the setting's name, then its control (a choice or a slider). */
+	static constexpr float SettingNamePixels = 80.f;
+	static constexpr float SettingControlPixels = 110.f;
+	/** A slider's bar, its handle, and the room for its value beside it ("100%"). */
+	static constexpr float SliderBarPixels = 1.f;
+	static constexpr float SliderHandleWidthPixels = 2.f;
+	static constexpr float SliderHandleHeightPixels = 6.f;
+	static constexpr float SliderValuePixels = 22.f;
 
 	static FLinearColor PanelFill();
 	static FLinearColor PanelLight();
@@ -163,4 +173,7 @@ struct VOXELTECH_API FVoxelTheme
 
 	/** A text box on glass: a dark field sunk into the panel, white text. */
 	static const FEditableTextBoxStyle& InputStyle();
+
+	/** A slider on glass: a faint bar and a white handle. */
+	static const FSliderStyle& SliderStyle();
 };

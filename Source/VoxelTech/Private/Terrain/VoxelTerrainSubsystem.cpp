@@ -40,7 +40,7 @@ namespace
 		return X * X + Y * Y;
 	}
 
-	/** Created by Tools/setup_editor_assets.py. */
+	/** Created by Tools/assets/setup_editor_assets.py. */
 	const TCHAR* TerrainMaterialPath = TEXT("/Game/Terrain/M_VoxelTerrain.M_VoxelTerrain");
 	const TCHAR* LiquidMaterialPath = TEXT("/Game/Terrain/M_VoxelWater.M_VoxelWater");
 	const TCHAR* PlantMaterialPath = TEXT("/Game/Terrain/M_VoxelPlant.M_VoxelPlant");
@@ -73,7 +73,7 @@ namespace
 		{
 			return Found;
 		}
-		UE_LOG(LogVoxelTerrain, Error, TEXT("Missing %s. Run Tools/setup_editor_assets.py (see HOWTOSTART.md)."), Path);
+		UE_LOG(LogVoxelTerrain, Error, TEXT("Missing %s. Run Tools/assets/setup_editor_assets.py (see HOWTOSTART.md)."), Path);
 		return UMaterial::GetDefaultMaterial(MD_Surface);
 	}
 
@@ -392,6 +392,7 @@ void UVoxelTerrainSubsystem::StoreSection(const FSectionType& Row)
 		const FSectionKey Key(Row.ChunkX, Row.Level, Row.ChunkZ);
 		Sections.Add(Key, Row.Blocks);
 		StoreFacings(Key, Row);
+		StoreParts(Key, Row);
 		if (Row.Edited) { EditedSections.Add(Key); }
 		else { EditedSections.Remove(Key); }
 		StoredLevelsByColumn.FindOrAdd(FIntPoint(Row.ChunkX, Row.ChunkZ)).Add(Row.Level);
@@ -429,6 +430,7 @@ void UVoxelTerrainSubsystem::HandleSectionDelete(const FEventContext& Context, c
 	const FSectionKey Key(DeletedRow.ChunkX, DeletedRow.Level, DeletedRow.ChunkZ);
 	Sections.Remove(Key);
 	SectionFacings.Remove(Key);
+	SectionParts.Remove(Key);
 	EditedSections.Remove(Key);
 	const FIntPoint Column(Key.X, Key.Z);
 	if (auto* Levels = StoredLevelsByColumn.Find(Column))
@@ -517,9 +519,10 @@ bool UVoxelTerrainSubsystem::DispatchMesh(const FSectionKey& Key)
 	InFlightMeshes.Add(Key);
 	const uint32 Version = MeshVersions.FindRef(Key);
 	TWeakObjectPtr<UVoxelTerrainSubsystem> WeakThis(this);
-	UE::Tasks::Launch(UE_SOURCE_LOCATION, [WeakThis, CoreRef = Core, Key, Version, Blocks = PaddedBlocks(Key), Facings = SectionFacings.FindRef(Key)]()
+	UE::Tasks::Launch(UE_SOURCE_LOCATION, [WeakThis, CoreRef = Core, Key, Version, Blocks = PaddedBlocks(Key), Facings = SectionFacings.FindRef(Key),
+		Parts = SectionParts.FindRef(Key)]()
 	{
-		FVoxelCachedSectionMeshes Mesh = CoreRef->MeshSection(Blocks, Facings);
+		FVoxelCachedSectionMeshes Mesh = CoreRef->MeshSection(Blocks, Facings, Parts);
 		AsyncTask(ENamedThreads::GameThread, [WeakThis, Key, Version, Mesh = MoveTemp(Mesh)]() mutable
 		{
 			if (UVoxelTerrainSubsystem* This = WeakThis.Get())
@@ -667,7 +670,7 @@ void UVoxelTerrainSubsystem::RebuildChunk(const FIntPoint& Chunk)
 		return;
 	}
 	AVoxelChunkActor* Actor = FindOrSpawnActor(Chunk);
-	Actor->ShowMesh(Merged, {Material, CutoutMaterial, DetailsMaterial, LiquidMaterial});
+	Actor->ShowMesh(Merged, {Material, CutoutMaterial, DetailsMaterial, LiquidMaterial}, CollisionColumns.Contains(Chunk));
 	Actor->ShowPlants(Merged.Plants, PlantMeshes, WallMeshes);
 	Actor->ShowLights(Merged.Lights, Core->GetLights(), LightBrightness);
 	UpdateRayTracing(*Actor);
@@ -896,6 +899,21 @@ void UVoxelTerrainSubsystem::StoreFacings(const FSectionKey& Key, const FSection
 	}
 }
 
+void UVoxelTerrainSubsystem::StoreParts(const FSectionKey& Key, const FSectionType& Row)
+{
+	if (Row.Parts.IsEmpty())
+	{
+		SectionParts.Remove(Key);
+		return;
+	}
+	TArray<uint16>& Parts = SectionParts.Add(Key);
+	Parts.Init(0, Side * Side * Side);
+	for (const FCellPartType& Entry : Row.Parts)
+	{
+		if (Parts.IsValidIndex(Entry.Cell)) { Parts[Entry.Cell] = Entry.Part; }
+	}
+}
+
 TArray<uint16> UVoxelTerrainSubsystem::PaddedBlocks(const FSectionKey& Key) const
 {
 	TArray<uint16> Blocks;
@@ -965,20 +983,37 @@ EFacingType UVoxelTerrainSubsystem::FacingAt(const FIntVector& Block) const
 	return Facings ? (*Facings)[BlockIndex(FloorMod(Block.X, Side), FloorMod(Block.Y, Side), FloorMod(Block.Z, Side), Side)] : EFacingType::Up;
 }
 
+uint16 UVoxelTerrainSubsystem::PartAt(const FIntVector& Block) const
+{
+	const TArray<uint16>* Parts = SectionParts.Find(FSectionKey(FloorDiv(Block.X, Side), FloorDiv(Block.Y, Side), FloorDiv(Block.Z, Side)));
+	return Parts ? (*Parts)[BlockIndex(FloorMod(Block.X, Side), FloorMod(Block.Y, Side), FloorMod(Block.Z, Side), Side)] : 0;
+}
+
+FIntVector UVoxelTerrainSubsystem::OriginOf(const FIntVector& Block) const
+{
+	const uint16 Part = PartAt(Block);
+	return Part == 0 || !Core ? Block : Block - Core->PartOffset(BlockAt(Block), FacingAt(Block), Part);
+}
+
 bool UVoxelTerrainSubsystem::IsAimedAt(const FIntVector& Block, const FVector& Start, const FVector& Direction) const
 {
+	if (!Core) { return false; }
+	// Every cell of a block holds its number and facing; its model is drawn from the cell it was placed in.
 	const uint16 Number = BlockAt(Block);
 	const EFacingType Facing = FacingAt(Block);
-	const FVector Corner(Block.X, Block.Y, Block.Z);
-	return Core && Core->AimHits(Number, Facing, FVoxelFacing::PlantTurns(Number, Block, Facing), Start - Corner, Direction);
+	const FIntVector Origin = OriginOf(Block);
+	const int32 Turns = FVoxelFacing::PlantTurns(Number, Origin, Facing, Core->Parts(Number) == 1);
+	return Core->AimHits(Number, Facing, Turns, Start - FVector(Origin), Direction);
 }
 
 FBox UVoxelTerrainSubsystem::AimBox(const FIntVector& Block) const
 {
+	if (!Core) { return FBox(FVector::ZeroVector, FVector::OneVector).ShiftBy(FVector(Block)); }
 	const uint16 Number = BlockAt(Block);
 	const EFacingType Facing = FacingAt(Block);
-	const FBox InBlock = Core ? Core->AimBox(Number, Facing, FVoxelFacing::PlantTurns(Number, Block, Facing)) : FBox(FVector::ZeroVector, FVector::OneVector);
-	return InBlock.ShiftBy(FVector(Block.X, Block.Y, Block.Z));
+	const FIntVector Origin = OriginOf(Block);
+	const int32 Turns = FVoxelFacing::PlantTurns(Number, Origin, Facing, Core->Parts(Number) == 1);
+	return Core->AimBox(Number, Facing, Turns).ShiftBy(FVector(Origin));
 }
 
 FVoxelBlockState UVoxelTerrainSubsystem::ReadBlockState(const FIntVector& Block) const
@@ -990,6 +1025,7 @@ FVoxelBlockState UVoxelTerrainSubsystem::ReadBlockState(const FIntVector& Block)
 	{
 		State.Facing = (*Facings)[BlockIndex(FloorMod(Block.X, Side), FloorMod(Block.Y, Side), FloorMod(Block.Z, Side), Side)];
 	}
+	State.Part = PartAt(Block);
 	return State;
 }
 
@@ -1014,10 +1050,15 @@ bool UVoxelTerrainSubsystem::IsOpenSky(const FIntVector& Cell) const
 	// As in Minecraft, the sky's light passes leaves and other see-through blocks: only an opaque block up to the column's top covers the cell.
 	for (int32 Y = Cell.Y; Y < Column->SolidHeight; ++Y)
 	{
-		const uint16 Number = BlockAt(FIntVector(Cell.X, Y, Cell.Z));
-		if (IsSolid(Number) && !Core->IsSeeThrough(Number)) { return false; }
+		if (IsOpaqueAt(FIntVector(Cell.X, Y, Cell.Z))) { return false; }
 	}
 	return true;
+}
+
+bool UVoxelTerrainSubsystem::IsOpaqueAt(const FIntVector& Block) const
+{
+	const uint16 Number = BlockAt(Block);
+	return IsSolid(Number) && !Core->IsSeeThrough(Number);
 }
 
 int32 UVoxelTerrainSubsystem::BlockLightFrom(const FSectionKey& Key, const FIntVector& Cell) const

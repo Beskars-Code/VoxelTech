@@ -16,7 +16,7 @@
 #include "Player/SVoxelStatBars.h"
 #include "Player/VoxelAbilitiesSubsystem.h"
 #include "UI/VoxelTheme.h"
-#include "UI/Widgets/SVoxelItemSlot.h"
+#include "UI/Widgets/Items/SVoxelItemSlot.h"
 #include "UI/Widgets/SVoxelPanel.h"
 #include "UI/Widgets/SVoxelPlayerPreview.h"
 #include "Widgets/Layout/SBox.h"

@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+voxeltech-animation = { path = "../animation" }
 voxeltech-content = { path = "../content" }
 voxeltech-effects = { path = "../effects" }
 voxeltech-mesher = { path = "../mesher" }

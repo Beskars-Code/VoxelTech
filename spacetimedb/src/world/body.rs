@@ -22,3 +22,10 @@ pub fn body_fits(ctx: &ReducerContext, world_id: u32, feet: [f64; 3]) -> bool {
         .flat_map(|x| (low[1]..high[1]).flat_map(move |y| (low[2]..high[2]).map(move |z| [x, y, z])))
         .any(|at| is_solid(ctx, world_id, at))
 }
+
+/// The height of the feet of a player standing on the highest solid block of the column
+/// (x, z), in a world `height` blocks tall; 0 where none is stored.
+pub(super) fn standing_height(ctx: &ReducerContext, world_id: u32, [x, z]: [i64; 2], height: u32) -> f64 {
+    let top = (0..i64::from(height)).rev().find(|&y| is_solid(ctx, world_id, [x, y, z]));
+    top.map_or(0.0, |y| (y + 1) as f64)
+}

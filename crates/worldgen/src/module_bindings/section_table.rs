@@ -3,6 +3,7 @@
 
 #![allow(unused, clippy::all)]
 use super::cell_facing_type::CellFacing;
+use super::cell_part_type::CellPart;
 use super::section_type::Section;
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 

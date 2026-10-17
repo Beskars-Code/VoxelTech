@@ -7,7 +7,7 @@ mod animation;
 mod finish;
 mod framing;
 
-use content::{BlockType, Content, Look, Rgb, Variant, Wearable};
+use content::{BlockType, Content, Look, ModelDefinition, Rgb, Variant, Wearable};
 
 use self::animation::FrameLook;
 use crate::view::{Hit, Vec3, View};
@@ -27,10 +27,11 @@ const LEFT: f32 = 0.8;
 const RIGHT: f32 = 0.6;
 const BOTTOM: f32 = 0.5;
 
-/// What an item's icon shows: a worn item's wearable on its own, or the block a block's item places.
+/// What an item's icon shows: a worn item's wearable on its own, the block a block's item places, or an item's own model.
 enum Subject<'a> {
     Worn(&'a Wearable),
     Block(&'a BlockType, &'a Variant),
+    Model(&'a ModelDefinition),
 }
 
 /// How many frames item `item`'s icon loops through: 0 when it has nothing to
@@ -58,6 +59,7 @@ pub fn item_icon(content: &Content, item: &str, size: usize, frame: u32, frames:
             let look = animation::frame_look(block.icon_animation.as_ref(), frame as f32 / frames.max(1) as f32);
             Some(draw(&variant.model.bake(), BLOCK_VIEW, &glowing, &look, size))
         }
+        Subject::Model(model) => Some(draw(&model.bake(), BLOCK_VIEW, &[], &FrameLook::STILL, size)),
     }
 }
 
@@ -65,7 +67,11 @@ fn subject<'a>(content: &'a Content, item: &str) -> Option<Subject<'a>> {
     if let Some(wearable) = content.worn_wearable(item) {
         return Some(Subject::Worn(wearable));
     }
-    let variant_id = content.item(item)?.places.as_ref()?;
+    let item = content.item(item)?;
+    if let Some(model) = &item.model {
+        return Some(Subject::Model(model));
+    }
+    let variant_id = item.places.as_ref()?;
     let block = content.block_of(variant_id.as_str())?;
     let variant = block.variants.iter().find(|variant| variant.id == *variant_id)?;
     Some(Subject::Block(block, variant))

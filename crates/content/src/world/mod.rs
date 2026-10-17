@@ -13,7 +13,7 @@ mod vein;
 mod world_type;
 
 pub(crate) use biome::parse_biome;
-pub use biome::{Biome, BiomePlace, CoverPlace, FeatureLayer, GroundCover, Strata, SurfacePatch};
+pub use biome::{Biome, BiomePlace, CoverPlace, FeatureLayer, GroundCover, Relief, Strata, SurfacePatch};
 pub(crate) use feature::parse_feature;
 pub use feature::{BoulderShape, BushShape, Crown, FallenLogShape, Feature, PoolShape, Shape, SpireShape, TreeShape};
 pub(crate) use landform::parse_landform;

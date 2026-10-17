@@ -4,6 +4,7 @@
 #include "Camera/CameraActor.h"
 #include "Chat/VoxelChatScreen.h"
 #include "Chat/VoxelChatSubsystem.h"
+#include "Dev/VoxelDevStage.h"
 #include "Entity/VoxelMotionComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/Engine.h"
@@ -19,6 +20,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Player/VoxelCharacter.h"
+#include "Player/VoxelLocationSubsystem.h"
 #include "Terrain/VoxelTerrainCore.h"
 #include "Terrain/VoxelTerrainSubsystem.h"
 #include "UI/VoxelTheme.h"
@@ -61,26 +63,28 @@ namespace
 	}
 
 	/** A shot waits this long after its time, camera and chat change, so lighting, the sky light and clouds catch up. */
-	constexpr float ShotSettleSeconds = 3.f;
+	constexpr float DefaultShotSettleSeconds = 3.f;
 	/** After the camera cut that sets a shot's exposure, the antialiasing history builds back up this long. */
 	constexpr float ShotSharpenSeconds = 1.f;
-	/** Fixed cameras (-VoxelPlaytestCamera and shots) see this wide, in degrees. */
-	constexpr float FixedCameraFieldOfView = 90.f;
+	/** The GPU profile reaches the log two frames after the screenshot's: quit once this many frames have passed. */
+	constexpr uint64 ProfileFrames = 10;
+	/**
+	 * How long a shot waits for its /tp: the move, the ground there and the player landing. Long, because the database
+	 * holds every move while it writes a snapshot (134 s seen).
+	 */
+	constexpr double ShotLandSeconds = 180.0;
+	/** Quit anyway if the screenshot is still not saved by then (no frame drawn). */
+	constexpr double ScreenshotTimeoutSeconds = 5.0;
 
-	/** Whether a shot's time is hh:mm or clock. */
-	bool IsShotTime(const FString& Time)
+	/**
+	 * -VoxelPlaytestShotSettle=N overrides the wait before a shot's camera cut. Shorter waits show visibly coarser far
+	 * terrain after a camera move: it refines around the new view for about 3 seconds.
+	 */
+	float ShotSettleSeconds()
 	{
-		FString Hours, Minutes;
-		return Time == TEXT("clock") || (Time.Split(TEXT(":"), &Hours, &Minutes) && Hours.IsNumeric() && Minutes.IsNumeric());
-	}
-
-	/** Holds the sky at Time (hh:mm) on this machine; clock (anything without a colon) follows the world's clock (/time). */
-	void HoldSkyAt(const FString& Time)
-	{
-		FString Hours, Minutes;
-		const float Hour = Time.Split(TEXT(":"), &Hours, &Minutes) ? FCString::Atof(*Hours) + FCString::Atof(*Minutes) / 60.f : -1.f;
-		IConsoleManager::Get().FindConsoleVariable(TEXT("voxel.Sky.Hour"))->Set(Hour, ECVF_SetByCode);
-		UE_LOG(LogVoxelPlaytest, Log, TEXT("Sky time: %s"), Hour < 0.f ? TEXT("the world's clock") : *Time);
+		float Seconds = DefaultShotSettleSeconds;
+		FParse::Value(FCommandLine::Get(), TEXT("VoxelPlaytestShotSettle="), Seconds);
+		return Seconds;
 	}
 
 	/**
@@ -91,24 +95,14 @@ namespace
 	{
 		FString Time = TEXT("12:00");
 		FParse::Value(FCommandLine::Get(), TEXT("VoxelPlaytestTime="), Time);
-		HoldSkyAt(Time);
+		VoxelDevStage::HoldSkyAt(Time);
 	}
+}
 
-	/** X,Height,Z,Yaw,Pitch in blocks and degrees, to Unreal's X (east), Y (south), Z (up) in centimeters and a rotation. */
-	bool ParseSpot(const FString& Spot, FVector& Location, FRotator& Rotation)
-	{
-		TArray<FString> Parts;
-		Spot.ParseIntoArray(Parts, TEXT(","));
-		if (Parts.Num() != 5) { return false; }
-		for (const FString& Part : Parts)
-		{
-			if (!Part.IsNumeric()) { return false; }
-		}
-		const double Size = 100.0;
-		Location = FVector(FCString::Atod(*Parts[0]) * Size, FCString::Atod(*Parts[2]) * Size, FCString::Atod(*Parts[1]) * Size);
-		Rotation = FRotator(FCString::Atod(*Parts[4]), FCString::Atod(*Parts[3]), 0.0);
-		return true;
-	}
+bool UVoxelPlaytestSubsystem::IsPlaytestRun()
+{
+	FString Path;
+	return FParse::Value(FCommandLine::Get(), TEXT("VoxelPlaytest="), Path);
 }
 
 bool UVoxelPlaytestSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -405,14 +399,14 @@ bool UVoxelPlaytestSubsystem::StageFixedCamera(APlayerController& Player)
 	}
 	FVector Location;
 	FRotator Rotation;
-	if (!ParseSpot(Spot, Location, Rotation))
+	if (!VoxelDevStage::ParseSpot(Spot, Location, Rotation))
 	{
 		UE_LOG(LogVoxelPlaytest, Warning, TEXT("-VoxelPlaytestCamera wants X,Height,Z,Yaw,Pitch, got '%s'"), *Spot);
 		return false;
 	}
 	ACameraActor* Camera = CreateCaptureCamera(Location, Rotation);
 	if (!Camera) { return false; }
-	Camera->GetCameraComponent()->SetFieldOfView(FixedCameraFieldOfView);
+	Camera->GetCameraComponent()->SetFieldOfView(VoxelDevStage::FixedCameraFieldOfView);
 	Player.SetViewTarget(Camera);
 	UE_LOG(LogVoxelPlaytest, Log, TEXT("Fixed camera at %s"), *Spot);
 	return true;
@@ -500,7 +494,17 @@ void UVoxelPlaytestSubsystem::Finish()
 	GEngine->Exec(GetWorld(), TEXT("ProfileGPU"));
 	FScreenshotRequest::RequestScreenshot(ScreenshotPath, bShowScreens, false);
 	UE_LOG(LogVoxelPlaytest, Log, TEXT("Screenshot requested: %s"), *ScreenshotPath);
-	GetWorld()->GetTimerManager().SetTimer(Timer, []() { FPlatformMisc::RequestExit(false); }, 2.f, false);
+	const uint64 QuitFrame = GFrameCounter + ProfileFrames;
+	const double QuitBy = GetWorld()->GetTimeSeconds() + ScreenshotTimeoutSeconds;
+	GetWorld()->GetTimerManager().SetTimer(Timer, [this, QuitFrame, QuitBy]()
+	{
+		// Unreal writes the screenshot's file before it stops reporting it requested.
+		const bool bSaved = !FScreenshotRequest::IsScreenshotRequested();
+		if ((!bSaved || GFrameCounter < QuitFrame) && GetWorld()->GetTimeSeconds() < QuitBy) { return; }
+		if (!bSaved) { UE_LOG(LogVoxelPlaytest, Warning, TEXT("Screenshot not saved after %.0f s, quitting anyway"), ScreenshotTimeoutSeconds); }
+		GetWorld()->GetTimerManager().ClearTimer(Timer);
+		FPlatformMisc::RequestExit(false);
+	}, 0.05f, true);
 }
 
 bool UVoxelPlaytestSubsystem::FireBeforeScreenshot()
@@ -724,7 +728,7 @@ bool UVoxelPlaytestSubsystem::ReadShot(const FString& Spec, FShot& Shot)
 	Spec.ParseIntoArrayWS(Words);
 	FVector Location;
 	FRotator Rotation;
-	if (Words.Num() < 3 || !IsShotTime(Words[1]) || (Words[2] != TEXT("-") && !ParseSpot(Words[2], Location, Rotation))) { return false; }
+	if (Words.Num() < 3 || !VoxelDevStage::IsSkyTime(Words[1]) || (Words[2] != TEXT("-") && !VoxelDevStage::ParseSpot(Words[2], Location, Rotation))) { return false; }
 	Shot.Name = Words[0];
 	Shot.Time = Words[1];
 	Shot.Camera = Words[2];
@@ -745,14 +749,14 @@ void UVoxelPlaytestSubsystem::TakeShot()
 	}
 	if (Shots.Next >= Shots.List.Num())
 	{
-		UE_LOG(LogVoxelPlaytest, Log, TEXT("Shots done: %d saved"), Shots.List.Num());
+		UE_LOG(LogVoxelPlaytest, Log, TEXT("Shots done"));
 		EndShots();
-		// A moment for the last file to be written.
-		GetWorld()->GetTimerManager().SetTimer(Timer, []() { FPlatformMisc::RequestExit(false); }, 1.f, false);
+		// Unreal writes a screenshot's file before it reports the request processed, so the last one is on disk.
+		FPlatformMisc::RequestExit(false);
 		return;
 	}
 	const FShot& Shot = Shots.List[Shots.Next];
-	HoldSkyAt(Shot.Time);
+	VoxelDevStage::HoldSkyAt(Shot.Time);
 	if (!LookFrom(Shot.Camera))
 	{
 		UE_LOG(LogVoxelPlaytest, Error, TEXT("Shot %s: no player or camera to look from"), *Shot.Name);
@@ -760,12 +764,44 @@ void UVoxelPlaytestSubsystem::TakeShot()
 		FPlatformMisc::RequestExit(false);
 		return;
 	}
+	// A /tp counts once the server's move has come back: until then the player still stands where they were.
+	const bool bMoves = Shot.Chat.ContainsByPredicate([](const FString& Line) { return Line.StartsWith(TEXT("/tp ")); });
+	Shots.MovesBefore = bMoves ? TOptional<uint32>(GetWorld()->GetSubsystem<UVoxelLocationSubsystem>()->GetMoves()) : TOptional<uint32>();
 	for (const FString& Line : Shot.Chat)
 	{
 		UE_LOG(LogVoxelPlaytest, Log, TEXT("Shot %s: sending chat: %s"), *Shot.Name, *Line);
 		GetWorld()->GetSubsystem<UVoxelChatSubsystem>()->Send(Line);
 	}
-	GetWorld()->GetTimerManager().SetTimer(Timer, this, &UVoxelPlaytestSubsystem::CutToShot, ShotSettleSeconds, false);
+	Shots.Started = GetWorld()->GetTimeSeconds();
+	AwaitShot();
+}
+
+void UVoxelPlaytestSubsystem::AwaitShot()
+{
+	const FShot& Shot = Shots.List[Shots.Next];
+	const double Waited = GetWorld()->GetTimeSeconds() - Shots.Started;
+	// Chat needs the server's answer first (a game mode, the time).
+	const double Least = Shot.Chat.IsEmpty() ? ShotSettleSeconds() : FMath::Max(ShotSettleSeconds(), StepSeconds);
+	const bool bLanded = HasShotLanded();
+	if (Waited < Least || (!bLanded && Waited < ShotLandSeconds))
+	{
+		GetWorld()->GetTimerManager().SetTimer(Timer, this, &UVoxelPlaytestSubsystem::AwaitShot, 0.05f, false);
+		return;
+	}
+	if (!bLanded)
+	{
+		// A picture of the old place under this shot's name would mislead: save none.
+		UE_LOG(LogVoxelPlaytest, Error, TEXT("Shot %s: no player arrival after %.0f s (the move never came, or no land there: is worldgen --follow running?), skipped"), *Shot.Name, ShotLandSeconds);
+		++Shots.Next;
+		GetWorld()->GetTimerManager().SetTimerForNextTick(this, &UVoxelPlaytestSubsystem::TakeShot);
+		return;
+	}
+	CutToShot();
+}
+
+bool UVoxelPlaytestSubsystem::HasShotLanded() const
+{
+	return !Shots.MovesBefore || VoxelDevStage::HasLandedSince(*GetWorld(), *Shots.MovesBefore);
 }
 
 bool UVoxelPlaytestSubsystem::LookFrom(const FString& Camera)
@@ -777,18 +813,11 @@ bool UVoxelPlaytestSubsystem::LookFrom(const FString& Camera)
 		Player->SetViewTarget(Player->GetPawn());
 		return true;
 	}
-	if (!Shots.Camera.IsValid())
-	{
-		Shots.Camera = CreateCaptureCamera(FVector::ZeroVector, FRotator::ZeroRotator);
-		if (!Shots.Camera.IsValid()) { return false; }
-		Shots.Camera->GetCameraComponent()->SetFieldOfView(FixedCameraFieldOfView);
-	}
 	// Read when the shots were read, so it parses.
 	FVector Location;
 	FRotator Rotation;
-	ParseSpot(Camera, Location, Rotation);
-	Shots.Camera->SetActorLocationAndRotation(Location, Rotation);
-	Player->SetViewTarget(Shots.Camera.Get());
+	VoxelDevStage::ParseSpot(Camera, Location, Rotation);
+	if (!VoxelDevStage::ViewFrom(*Player, Shots.Camera, Location, Rotation)) { return false; }
 	UE_LOG(LogVoxelPlaytest, Log, TEXT("Shot camera at %s"), *Camera);
 	return true;
 }

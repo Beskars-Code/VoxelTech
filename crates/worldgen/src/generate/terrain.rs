@@ -8,6 +8,7 @@ use content::{Content, Realistic, Terrain, WorldType};
 use super::landforms::{Detail, LandformAt, LandformPlan};
 use super::noise::{eroded_ridges, fractal_2d, gullies, smoothstep};
 use super::palette::Palette;
+use super::relief::ReliefPlan;
 use super::random::{FLOOR, between, roll};
 
 /// Separate noise streams for each layer of the shape.
@@ -20,16 +21,13 @@ const RIDGES: u64 = 200;
 const HILLS: u64 = 220;
 const CHAINS: u64 = 240;
 const GULLIES: u64 = 260;
-const BOLD_HILLS: u64 = 280;
-const HILL_AREAS: u64 = 290;
 
-/// The rolling hills (`hill_height`, `hill_spacing` in the world's terrain) come in
-/// areas about this wide, in blocks, from flat to fully hilly...
-const HILL_AREA_SIZE: f64 = 1800.0;
-/// ...and the flattest areas keep this share of the hills' height.
-const FLATTEST: f64 = 0.15;
-/// Hills grow in between these heights above sea level, so beaches stay flat.
-const HILL_SHORE: [f64; 2] = [1.0, 12.0];
+/// Share of `mountain_height` the ground reaches unchanged before it eases toward it.
+const KNEE: f64 = 0.6;
+
+/// How deep the widest gullies cut, as a share of `mountain_height` (finer ones half as deep each):
+/// deeper turns mountainsides into rows of stone pyramids.
+const GULLY_DEPTH: f64 = 0.05;
 
 /// How far apart, in blocks, the slope of the mountains is sampled for gullies.
 const SLOPE_STEP: f64 = 6.0;
@@ -37,13 +35,16 @@ const SLOPE_STEP: f64 = 6.0;
 /// Height above sea level (negative below) by continentalness, from the deep
 /// ocean to inland highlands. Mountains come on top. Heights are shares of the
 /// ocean depth below 0 and blocks above 0.
-const SHELF: [(f64, f64); 9] = [
+const SHELF: [(f64, f64); 11] = [
     (-1.0, -1.0),
     (-0.45, -0.8),
     (-0.18, -0.3),
-    (-0.04, -0.04),
+    (-0.05, -0.08),
+    // Narrow shallows and a narrow beach, then the land rises.
+    (-0.008, -0.02),
     (0.0, 0.01),
-    (0.08, 8.0),
+    (0.01, 2.0),
+    (0.08, 10.0),
     (0.25, 34.0),
     (0.5, 70.0),
     (1.0, 110.0),
@@ -52,6 +53,7 @@ const SHELF: [(f64, f64); 9] = [
 pub struct TerrainPlan {
     shape: Realistic,
     landforms: LandformPlan,
+    relief: ReliefPlan,
     half_size: f64,
     pub stone: u16,
     pub water: u16,
@@ -67,7 +69,7 @@ pub struct Shape {
     pub continentalness: f64,
     /// The landform that shows most here, if any.
     pub landform: Option<LandformAt>,
-    /// How much of `elevation` the rolling hills add, in blocks, so rivers and lakes can flatten them.
+    /// How much of `elevation` the biomes' relief (hills, cliffs, crags) adds (after the peaks' cap), in blocks, so rivers and lakes can flatten them.
     pub hills: f64,
 }
 
@@ -77,7 +79,8 @@ impl TerrainPlan {
         let Terrain::Realistic(shape) = &world_type.terrain;
         let world_size = world_type.size;
         Ok(Self {
-            landforms: LandformPlan::new(&world_type.landforms, &world_type.climate, content)?,
+            landforms: LandformPlan::new(&world_type.landforms, &world_type.climate, f64::from(shape.hill_height), content)?,
+            relief: ReliefPlan::new(&world_type.biomes, &world_type.climate, shape, content)?,
             stone: palette.number(&shape.stone)?,
             water: palette.number(&shape.water)?,
             floor: palette.number(&shape.floor)?,
@@ -111,31 +114,20 @@ impl TerrainPlan {
         let elevation = lowland + smoothstep(0.0, 0.15, continentalness) * self.land_relief(seed, x, z);
         let continentalness_at = |x: f64, z: f64| self.continentalness(seed, x, z);
         let (shaped, landform) = self.landforms.apply(seed, (x, z), elevation, (continentalness, &continentalness_at), detail);
-        // The river map's coarse cells see no hills, so rivers keep their courses; landforms keep their own shapes.
+        // The river map's coarse cells see no hills (the biomes' relief), so rivers keep their courses; landforms keep their own shapes.
+        let room = 1.0 - landform.map_or(0.0, |landform| landform.strength);
         let hills = match detail {
-            Detail::Full => self.bold_hills(seed, x, z, elevation) * (1.0 - landform.map_or(0.0, |landform| landform.strength)),
-            Detail::Coarse => 0.0,
+            Detail::Full if room > 0.0 => self.relief.at(seed, x, z, elevation) * room,
+            _ => 0.0,
         };
-        let elevation = shaped + hills;
         let peak = f64::from(self.shape.mountain_height);
-        // Ease the highest peaks toward the cap instead of flattening them.
-        let elevation = if elevation > 0.0 { peak * (elevation / peak).tanh() } else { elevation };
+        // Ease the highest peaks toward the cap instead of flattening them: heights
+        // stay as they are up to `KNEE` of it, then bend over into the rest.
+        let knee = KNEE * peak;
+        let cap = |elevation: f64| if elevation > knee { knee + (peak - knee) * ((elevation - knee) / (peak - knee)).tanh() } else { elevation };
+        let elevation = cap(shaped + hills);
+        let hills = if hills > 0.0 { elevation - cap(shaped) } else { 0.0 };
         Shape { elevation, continentalness, landform, hills }
-    }
-
-    /// Rolling hills on the land, `hill_height` high and about `hill_spacing` apart, in
-    /// areas from flat to fully hilly, growing in above the shore. `ground` is the
-    /// height before them, in blocks above sea level.
-    fn bold_hills(&self, seed: u64, x: f64, z: f64, ground: f64) -> f64 {
-        let height = f64::from(self.shape.hill_height);
-        if height <= 0.0 || ground <= HILL_SHORE[0] {
-            return 0.0;
-        }
-        let spacing = f64::from(self.shape.hill_spacing);
-        let areas = fractal_2d(seed, HILL_AREAS, x / HILL_AREA_SIZE, z / HILL_AREA_SIZE, 2);
-        let area = FLATTEST + (1.0 - FLATTEST) * smoothstep(-0.25, 0.35, areas);
-        let bumps = smoothstep(-0.35, 0.55, fractal_2d(seed, BOLD_HILLS, x / spacing, z / spacing, 2));
-        height * area * bumps * smoothstep(HILL_SHORE[0], HILL_SHORE[1], ground)
     }
 
     /// Layers of bedrock-like floor at the bottom of a column.
@@ -186,11 +178,11 @@ impl TerrainPlan {
     fn mountains(&self, seed: u64, x: f64, z: f64) -> f64 {
         let spacing = f64::from(self.shape.ridge_spacing);
         let peak = f64::from(self.shape.mountain_height);
-        let ranges = smoothstep(-0.35, 0.15, fractal_2d(seed, RANGES, x / (spacing * 12.0), z / (spacing * 12.0), 3));
-        let chains = eroded_ridges(seed, CHAINS, x / (spacing * 6.0), z / (spacing * 6.0), 4);
+        let ranges = smoothstep(-0.45, 0.05, fractal_2d(seed, RANGES, x / (spacing * 7.0), z / (spacing * 7.0), 3));
+        let chains = eroded_ridges(seed, CHAINS, x / (spacing * 3.5), z / (spacing * 3.5), 4);
         let ridges = eroded_ridges(seed, RIDGES, x / spacing, z / spacing, 8);
-        let detail = 0.2 + 0.8 * ridges;
-        peak * 3.6 * ranges * chains.powf(1.5) * detail * detail
+        let detail = 0.3 + 0.7 * ridges;
+        peak * 2.8 * ranges * chains * detail * detail
     }
 
     /// Channels running straight down the mountainsides at three scales, deepest
@@ -202,7 +194,7 @@ impl TerrainPlan {
         }
         let peak = f64::from(self.shape.mountain_height);
         let (along_x, along_z) = (slope_x / steepness, slope_z / steepness);
-        let (mut scale, mut depth, mut carved) = (f64::from(self.shape.ridge_spacing) * 0.2, peak * 0.12, 0.0);
+        let (mut scale, mut depth, mut carved) = (f64::from(self.shape.ridge_spacing) * 0.2, peak * GULLY_DEPTH, 0.0);
         for octave in 0..3 {
             carved += depth * gullies(seed, GULLIES + octave, x / scale, z / scale, along_x, along_z);
             scale *= 0.5;

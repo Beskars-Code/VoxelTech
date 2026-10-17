@@ -3,6 +3,8 @@
 #include "Bridge/VoxelBridgeConversions.h"
 #include "Engine/Texture2D.h"
 #include "Terrain/VoxelTerrainCore.h"
+#include "TextureResource.h"
+#include "UObject/Package.h"
 #include "voxeltech_bridge.h"
 
 namespace
@@ -85,6 +87,13 @@ FVoxelGameplayCore::~FVoxelGameplayCore()
 	vt_gameplay_free(Gameplay);
 }
 
+TOptional<uint32> FVoxelGameplayCore::EntityIndex(const FString& Id) const
+{
+	FVoxelBridgeStrings Strings;
+	const int32 Index = vt_entity_index(Gameplay, Strings.Add(Id));
+	return Index >= 0 ? TOptional<uint32>(static_cast<uint32>(Index)) : TOptional<uint32>();
+}
+
 uint32 FVoxelGameplayCore::PlayerEntity() const
 {
 	return vt_player_entity(Gameplay);
@@ -158,10 +167,36 @@ FVoxelPartInfo FVoxelGameplayCore::Part(uint32 Entity, int32 PartIndex) const
 	FVoxelPartInfo Part;
 	Part.Name = FName(ToFString(Raw.name));
 	Part.Pivot = ToUnreal(Raw.pivot, BlockSize);
-	Part.Animation = static_cast<EVoxelPartAnimation>(Raw.animation);
-	Part.SwingAngle = Raw.swing_angle;
-	Part.SwingPhase = Raw.swing_phase;
 	return Part;
+}
+
+FVoxelAnimator::FVoxelAnimator(uint32 Seed) : Animator(vt_animator_new(Seed))
+{
+}
+
+FVoxelAnimator::~FVoxelAnimator()
+{
+	vt_animator_free(Animator);
+}
+
+float FVoxelGameplayCore::Animate(
+	FVoxelAnimator& Animator, uint32 Entity, float Seconds, const FVoxelCreatureState& State, TArray<FTransform>& OutParts) const
+{
+	TArray<VtPlacement> Raw;
+	Raw.SetNumUninitialized(EntityInfo(Entity).PartCount);
+	const VtObserved Observed{
+		{static_cast<float>(State.Velocity.X), static_cast<float>(State.Velocity.Y), static_cast<float>(State.Velocity.Z)},
+		State.bOnGround, State.bFlying, State.bSwinging, State.LookYaw, State.LookPitch, State.Actions};
+	const float BodyYaw = vt_animator_step(Animator.Animator, Gameplay, Entity, Seconds, &Observed, Raw.GetData());
+	OutParts.Reset(Raw.Num());
+	for (const VtPlacement& Placement : Raw)
+	{
+		// The mesh's own Unreal axes are the creature's x, z and y (see ToUnreal), so they map to its placed x, z and y axes.
+		const FMatrix Matrix(ToUnreal(Placement.axes[0], 1.0), ToUnreal(Placement.axes[2], 1.0), ToUnreal(Placement.axes[1], 1.0),
+			ToUnreal(Placement.at, BlockSize));
+		OutParts.Add(FTransform(Matrix));
+	}
+	return BodyYaw;
 }
 
 FString FVoxelGameplayCore::EquipmentSlot(uint32 Entity, int32 Slot) const
@@ -169,7 +204,7 @@ FString FVoxelGameplayCore::EquipmentSlot(uint32 Entity, int32 Slot) const
 	return ToFString(vt_entity_equipment_slot(Gameplay, Entity, Slot));
 }
 
-TArray<FVoxelPartMesh> FVoxelGameplayCore::MeshEntity(uint32 Entity, const TArray<FString>& WornItems) const
+TArray<FVoxelPartMesh> FVoxelGameplayCore::MeshEntity(uint32 Entity, const TArray<FString>& WornItems, uint32 Seed) const
 {
 	FVoxelBridgeStrings Strings;
 	TArray<VtText> Worn;
@@ -179,7 +214,7 @@ TArray<FVoxelPartMesh> FVoxelGameplayCore::MeshEntity(uint32 Entity, const TArra
 	}
 	TArray<VtMesh> Raw;
 	Raw.SetNumZeroed(EntityInfo(Entity).PartCount);
-	vt_entity_mesh(Gameplay, Entity, Worn.GetData(), Worn.Num(), Raw.GetData());
+	vt_entity_mesh(Gameplay, Entity, Worn.GetData(), Worn.Num(), Seed, Raw.GetData());
 	TArray<FVoxelPartMesh> Meshes;
 	for (const VtMesh& Mesh : Raw)
 	{
@@ -203,6 +238,7 @@ TOptional<FVoxelItemInfo> FVoxelGameplayCore::Item(const FString& Id) const
 	Info.WornEntity = Raw.worn_entity;
 	Info.WornSlot = Raw.worn_slot;
 	Info.bBlock = Raw.block;
+	Info.SpawnsEntity = Raw.spawns;
 	return Info;
 }
 
@@ -367,7 +403,7 @@ FVoxelMotion FVoxelGameplayCore::Step(uint32 Entity, const FString& WorldType, c
 		Raw.velocity[Axis] = Motion.Velocity[Axis];
 	}
 	Raw.on_ground = Motion.bOnGround;
-	const VtMoveInput RawInput{{Input.Direction.X, Input.Direction.Y}, Input.bJump, Input.bFly, Input.Rise};
+	const VtMoveInput RawInput{{Input.Direction.X, Input.Direction.Y}, Input.bJump, Input.bSprint, Input.bFly, Input.Rise};
 	const VtMotion Next = vt_entity_step(Gameplay, Entity, Strings.Add(WorldType), Raw, RawInput, &CallBlockAt, &BlockAt);
 	FVoxelMotion Result;
 	Result.Position = FVector(Next.position[0], Next.position[1], Next.position[2]);

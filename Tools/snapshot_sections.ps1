@@ -14,7 +14,7 @@ if (-not $SnapshotPath) {
 $ErrorActionPreference = 'Stop'
 
 function Read-SectionHashes {
-    $sql = 'SELECT id, world_id, chunk_x, chunk_z, level, blocks, edited, facings FROM section'
+    $sql = 'SELECT id, world_id, chunk_x, chunk_z, level, blocks, edited, facings, parts FROM section'
     if ($EditedOnly) { $sql += ' WHERE edited = true' }
     $json = & spacetime sql --server local --format json voxeltech $sql
     if ($LASTEXITCODE -ne 0) { throw 'Could not read server sections.' }

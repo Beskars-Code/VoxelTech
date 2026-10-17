@@ -31,7 +31,7 @@ namespace
 
 	/**
 	 * How bright a flame is now, from 1 - Flicker to 1: a few sines at a phase from its block column, so
-	 * neighbors never flicker together. M_VoxelGlowModel (FLICKER_HLSL in Tools/setup_editor_assets.py)
+	 * neighbors never flicker together. M_VoxelGlowModel (FLICKER_HLSL in Tools/assets/setup_editor_assets.py)
 	 * uses the same formula, so a torch's flame and its light dim together.
 	 */
 	float FlameBrightness(const FVector& Location, double Seconds, float Flicker)
@@ -132,7 +132,7 @@ bool UVoxelEffectsSubsystem::SpawnActor()
 	UMaterialInterface* SeeThrough = LoadObject<UMaterialInterface>(nullptr, SeeThroughMaterialPath);
 	if (!Solid || !SeeThrough)
 	{
-		UE_LOG(LogVoxelEffects, Error, TEXT("Effects: /Game/Effects materials are missing; run Tools/setup_editor_assets.py with the editor closed."));
+		UE_LOG(LogVoxelEffects, Error, TEXT("Effects: /Game/Effects materials are missing; run Tools/assets/setup_editor_assets.py with the editor closed."));
 		return false;
 	}
 	TArray<FVoxelEffectShape> Shapes = Core->Shapes();

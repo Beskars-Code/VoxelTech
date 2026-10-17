@@ -1,0 +1,8 @@
+{
+  "id": "voxeltech:tall_torch",
+  "station": "hand",
+  "pattern": ["C", "S", "S"],
+  "key": { "C": "voxeltech:ore/coal", "S": "voxeltech:stick" },
+  "result": { "item": "voxeltech:tall_torch", "count": 1 },
+  "seconds": 1
+}

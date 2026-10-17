@@ -1,0 +1,37 @@
+{
+  "id": "voxeltech:salt_flats",
+  "name": "Salt Flats",
+  "place": "land",
+  "temperature": 0.93,
+  "humidity": 0.04,
+  "variety": 0.15,
+  "surface": "voxeltech:salt_crust",
+  "soil": "voxeltech:sand",
+  "soil_depth": [
+    2,
+    4
+  ],
+  "features": [
+    {
+      "spacing": 41,
+      "chance": 0.05,
+      "kinds": [
+        "voxeltech:dead_tree"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:dead_bush"
+      ],
+      "chance": 0.002
+    }
+  ],
+  "relief": {"hills": 0.05, "roughness": 0.3},
+  "map_color": "#f0f0ea",
+  "weather": {
+    "wind": 1.6,
+    "precipitation": 0.05
+  }
+}

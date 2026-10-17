@@ -4,6 +4,8 @@
 
 mod abilities;
 mod blocks;
+mod creatures;
+mod map;
 mod operators;
 mod teleport;
 mod time;
@@ -38,12 +40,15 @@ const COMMANDS: &[Command] = &[
     abilities::INVISIBLE,
     teleport::TP,
     blocks::SETBLOCK,
+    creatures::CREATURES,
     operators::OP,
     operators::DEOP,
     weather::WEATHER,
     weather::WIND,
     weather::PRECIPITATION,
     time::TIME,
+    map::SEED,
+    map::NEWWORLD,
 ];
 
 /// Runs a command line without its `/`, such as `gamemode creative`.

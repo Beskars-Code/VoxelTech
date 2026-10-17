@@ -1,0 +1,92 @@
+{
+  "id": "voxeltech:forest",
+  "name": "Forest",
+  "place": "land",
+  "temperature": 0.6,
+  "humidity": 0.65,
+  "surface": "voxeltech:grass_block",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [3, 5],
+  "features": [
+    {
+      "spacing": 7,
+      "chance": 0.5,
+      "kinds": [
+        "voxeltech:oak_tree",
+        "voxeltech:birch_tree"
+      ]
+    },
+    {
+      "spacing": 11,
+      "chance": 0.25,
+      "kinds": [
+        "voxeltech:oak_bush",
+        "voxeltech:fallen_oak_log"
+      ]
+    },
+    {
+      "spacing": 31,
+      "chance": 0.3,
+      "kinds": [
+        "voxeltech:mossy_boulder",
+        "voxeltech:boulder"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:flower/ironweed"
+      ],
+      "chance": 0.1,
+      "clumps": 0.4,
+      "vein": "voxeltech:iron_vein"
+    },
+    {
+      "plant": [
+        "voxeltech:flower/silverbell"
+      ],
+      "chance": 0.1,
+      "clumps": 0.4,
+      "vein": "voxeltech:galena_vein"
+    },
+    {
+      "plant": [
+        "voxeltech:fern"
+      ],
+      "chance": 0.06,
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:flower/lily"
+      ],
+      "chance": 0.02,
+      "clumps": 0.9
+    },
+    {
+      "plant": [
+        "voxeltech:mushroom/brown"
+      ],
+      "chance": 0.01,
+      "clumps": 0.7
+    },
+    {
+      "plant": [
+        "voxeltech:berry_bush"
+      ],
+      "chance": 0.01,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/short"
+      ],
+      "chance": 0.25,
+      "clumps": 0.5
+    }
+  ],
+  "relief": {"hills": 1.3, "cliffs": 6, "crags": 4, "roughness": 1.5},
+  "map_color": "#3f8a3a",
+  "weather": {"wind": 0.6, "precipitation": 1.05}
+}

@@ -54,6 +54,18 @@ impl VoxelModel {
         value.checked_sub(1).map(|color| self.colors[color as usize])
     }
 
+    /// The `count` rows (along y) starting at row `from`, as a model of their own: a bent part's piece.
+    pub(crate) fn rows(&self, from: usize, count: usize) -> Self {
+        let [x, _, z] = self.size;
+        let mut piece = Self { size: [x, count, z], colors: self.colors.clone(), voxels: vec![0; x * count * z], tiling: self.tiling };
+        for (row, depth) in (0..count).flat_map(|row| (0..z).map(move |depth| (row, depth))) {
+            let source = self.index([0, from + row, depth]);
+            let target = piece.index([0, row, depth]);
+            piece.voxels[target..target + x].copy_from_slice(&self.voxels[source..source + x]);
+        }
+        piece
+    }
+
     pub(crate) fn is_solid(&self, voxel: Voxel) -> bool {
         self.value(voxel) != 0
     }

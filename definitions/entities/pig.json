@@ -1,0 +1,23 @@
+{
+  "id": "voxeltech:pig",
+  "name": "Pig",
+  "body": { "width": 0.9, "height": 0.9, "eye_height": 0.75 },
+  "movement": { "walk": { "speed": 2.5, "jump_speed": 8 } },
+  "appearance": {
+    "slots": ["skin"],
+    "default": { "skin": "voxeltech:pig_pink" }
+  },
+  "equipment": { "slots": [] },
+  "parts": [
+    { "name": "body", "size": [33, 18, 21], "at": [-16, 11, -10], "pivot": [0, 13, 0] },
+    { "name": "head", "size": [24, 17, 17], "at": [11, 14, -8], "pivot": [13, 26, 0], "parent": "body" },
+    { "name": "right_ear", "size": [6, 4, 7], "at": [17, 29, 2], "pivot": [19.5, 30, 3], "parent": "head" },
+    { "name": "left_ear", "size": [6, 4, 7], "at": [17, 29, -8], "pivot": [19.5, 30, -3], "parent": "head" },
+    { "name": "tail", "size": [4, 9, 4], "at": [-19, 16, -2], "pivot": [-16, 24.5, -0.5], "parent": "body", "bend": { "name": "tail_tip", "below": 4 } },
+    { "name": "front_right_leg", "size": [9, 13, 9], "at": [6, 0, 1], "pivot": [10, 11, 5] },
+    { "name": "front_left_leg", "size": [9, 13, 9], "at": [6, 0, -9], "pivot": [10, 11, -5] },
+    { "name": "back_right_leg", "size": [9, 13, 9], "at": [-14, 0, 1], "pivot": [-10, 11, 5] },
+    { "name": "back_left_leg", "size": [9, 13, 9], "at": [-14, 0, -9], "pivot": [-10, 11, -5] }
+  ],
+  "animation": "voxeltech:quadruped"
+}

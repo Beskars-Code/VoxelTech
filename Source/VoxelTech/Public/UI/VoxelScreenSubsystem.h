@@ -23,8 +23,11 @@ public:
 	void Open(const TSharedRef<FVoxelScreen>& Screen, const FKey& CloseKey);
 	void Close();
 	bool IsOpen() const { return Current.IsValid(); }
-	/** Whether the open screen shows the hotbar itself, so the HUD hides its own. */
+	/** Whether the HUD hides: the player hid it (F1), or the open screen shows the hotbar itself. */
 	bool IsHudCovered() const;
+	/** Hides the HUD, or shows it again (F1), to look at the world or take a clean screenshot. Screens still open over it. */
+	void ToggleHud() { bHudHidden = !bHudHidden; }
+	bool IsHudHidden() const { return bHudHidden; }
 
 	virtual void Deinitialize() override;
 
@@ -34,4 +37,5 @@ private:
 
 	TSharedPtr<FVoxelScreen> Current;
 	TSharedPtr<SWidget> Host;
+	bool bHudHidden = false;
 };

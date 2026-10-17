@@ -29,6 +29,8 @@ public:
 	virtual bool IsFramed() const override { return false; }
 	/** Its belt and queue take the place of the HUD's hotbar and craft strip. */
 	virtual bool CoversHud() const override { return true; }
+	/** Tab, and Minecraft's E. */
+	virtual TArray<FKey> GetCloseKeys() const override { return {EKeys::Tab, EKeys::E}; }
 	virtual TSharedRef<SWidget> BuildContent() override;
 	virtual bool HandleKey(const FKey& Key) override;
 	virtual void OnOpened(APlayerController& Player) override;

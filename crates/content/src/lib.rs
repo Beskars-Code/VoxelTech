@@ -3,6 +3,7 @@
 //! demand. The server module, the world generator and blocktool all read
 //! content through this crate, so they always agree.
 
+mod animations;
 mod blocks;
 mod content_error;
 mod content_id;
@@ -13,19 +14,22 @@ mod items;
 mod model;
 mod noise;
 mod recipes;
+mod stable_hash;
 mod weather;
 mod world;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-pub use blocks::{BlockEffects, BlockId, BlockLight, BlockType, Facing, Glow, Hardness, IconAnimation, Variant, VariantId};
+pub use animations::{ACTIONS, Animation, Inputs, PartMotion};
+pub use blocks::{BlockEffects, BlockId, BlockLight, BlockType, Facing, Footprint, Glow, Hardness, IconAnimation, Variant, VariantId};
 pub use content_error::ContentError;
 pub use content_id::ContentId;
 pub use effects::{Effect, Emitter, EmitterColors, Spawn, Trigger};
-pub use entities::{Animation, Appearance, Body, EntityType, Equipment, Look, Movement, Part, Stat, Swing, Walk, Wearable};
+pub use entities::{Appearance, Body, EntityType, Equipment, FILL_SCALE, Fill, Look, Movement, Painted, Part, Stat, Walk, Wearable};
 pub use icons::{Icon, LARGEST_ICON};
 pub use items::{BLOCK_STACK, ItemType, LARGEST_STACK};
+pub use stable_hash::stable_hash;
 pub use model::{DETAIL_PATTERN_BLOCKS, DETAIL_VOXELS, Details, DetailsDefinition, ModelDefinition, Rgb, VOXELS_PER_SIDE, VoxelModel};
 pub use recipes::{GRID_CELLS, GRID_SIDE, GridItems, GridPattern, ItemCount, MOST_CRAFTS, Recipe, RecipeShape, Station, crafts_allowed};
 pub use weather::{
@@ -33,13 +37,13 @@ pub use weather::{
     WeatherFall, WeatherType, WindSettings, WorldWeather,
 };
 pub use world::{
-    Biome, BiomePlace, BoulderShape, BushShape, CanyonShape, Caves, Climate, CoverPlace, Crown, FallenLogShape, Feature, FeatureLayer, GroundCover,
+    Biome, BiomePlace, Relief, BoulderShape, BushShape, CanyonShape, Caves, Climate, CoverPlace, Crown, FallenLogShape, Feature, FeatureLayer, GroundCover,
     ATOLL_REEF, AtollShape, DuneShape, FjordShape, Landform, LandformClimate, LandformShape, RegionPlace, SeaCliffShape, SinkholeShape, Moon, Outcrops, Physics, PoolShape, Ravines, Realistic, Region, SECTION_BLOCKS, Shape, SpireFieldShape,
     SpireShape, Strata, SurfacePatch, TerraceShape, Terrain, TreeShape, Vein, VeinPlacement, VolcanoShape, WorldSky, WorldType,
 };
 
 /// The definition folders, in load order: each kind can refer to the kinds before it.
-const FOLDERS: [&str; 15] = [
+const FOLDERS: [&str; 16] = [
     "icons",
     "effects",
     "blocks",
@@ -51,6 +55,7 @@ const FOLDERS: [&str; 15] = [
     "weather",
     "weather_effects",
     "worlds",
+    "animations",
     "entities",
     "wearables",
     "items",
@@ -70,6 +75,7 @@ pub struct Content {
     weather_types: BTreeMap<ContentId, WeatherType>,
     weather_effects: BTreeMap<ContentId, WeatherEffect>,
     world_types: BTreeMap<ContentId, WorldType>,
+    animations: BTreeMap<ContentId, animations::AnimationDefinition>,
     entities: BTreeMap<ContentId, EntityType>,
     wearables: BTreeMap<ContentId, Wearable>,
     items: BTreeMap<String, ItemType>,
@@ -177,6 +183,15 @@ impl Content {
         self.world_types().find(|world| world.home).expect("checked at load")
     }
 
+    /// How many animation files there are; each creature carries its own copy of the one it names.
+    pub fn animation_count(&self) -> usize {
+        self.animations.len()
+    }
+
+    pub(crate) fn animation(&self, id: &str) -> Option<&animations::AnimationDefinition> {
+        self.animations.get(id)
+    }
+
     /// Entity types (creatures, the player) in ID order.
     pub fn entities(&self) -> impl Iterator<Item = &EntityType> {
         self.entities.values()
@@ -206,7 +221,18 @@ impl Content {
 
     /// Every part of the entity, in part order, wearing a look that passed `check_look`.
     pub fn bake_look(&self, entity: &EntityType, look: &Look) -> Vec<VoxelModel> {
-        entities::bake_look(entity, look, self)
+        entities::paint_look(entity, look, self, None).parts
+    }
+
+    /// The creature numbered `seed` wearing a look that passed `check_look`: its
+    /// parts with its own varying colors (as written for `None`), and which glow.
+    pub fn paint_creature(&self, entity: &EntityType, look: &Look, seed: Option<u32>) -> Painted {
+        entities::paint_look(entity, look, self, seed)
+    }
+
+    /// Whether a look's colors differ from one creature to the next.
+    pub fn look_varies(&self, entity: &EntityType, look: &Look) -> bool {
+        entities::worn(entity, look, self).any(|wearable| wearable.varies())
     }
 
     /// The default appearance plus the wearables of the starting items: how a
@@ -269,7 +295,7 @@ pub fn load_content(dir: &Path) -> Result<Content, ContentError> {
     parse_content(files)
 }
 
-/// Every `*.json` file in the definition folders under `dir`, in load order.
+/// Every `*.json` file under the definition folders in `dir`, in load order.
 pub fn definition_files(dir: &Path) -> Result<Vec<PathBuf>, ContentError> {
     let mut files = Vec::new();
     for folder in FOLDERS {
@@ -277,23 +303,32 @@ pub fn definition_files(dir: &Path) -> Result<Vec<PathBuf>, ContentError> {
         if !folder_dir.exists() {
             continue;
         }
-        let entries = std::fs::read_dir(&folder_dir).map_err(|err| ContentError::new(folder_dir.display(), err))?;
         let mut paths = Vec::new();
-        for entry in entries {
-            let path = entry.map_err(|err| ContentError::new(folder_dir.display(), err))?.path();
-            if path.extension().is_some_and(|ext| ext == "json") {
-                paths.push(path);
-            }
-        }
-        paths.sort();
+        collect_definition_files(&folder_dir, &mut paths)?;
+        paths.sort_by(|left, right| left.file_name().cmp(&right.file_name()).then_with(|| left.cmp(right)));
         files.extend(paths);
     }
     Ok(files)
 }
 
+fn collect_definition_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), ContentError> {
+    let entries = std::fs::read_dir(dir).map_err(|err| ContentError::new(dir.display(), err))?;
+    for entry in entries {
+        let entry = entry.map_err(|err| ContentError::new(dir.display(), err))?;
+        let path = entry.path();
+        let kind = entry.file_type().map_err(|err| ContentError::new(path.display(), err))?;
+        if kind.is_dir() {
+            collect_definition_files(&path, files)?;
+        } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "json") {
+            files.push(path);
+        }
+    }
+    Ok(())
+}
+
 /// Parses definition files given as `(path, JSON text)`, for callers that
 /// embed the files instead of reading a folder (the server module). The
-/// folder in the path (`blocks/stone.json`) says what kind of definition it is.
+/// category in the path (`blocks/rocks/stone.json`) says what kind of definition it is.
 pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Result<Content, ContentError> {
     let mut by_folder: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
     for (label, text) in files {
@@ -323,6 +358,7 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
         weather_types: BTreeMap::new(),
         weather_effects: BTreeMap::new(),
         world_types: BTreeMap::new(),
+        animations: BTreeMap::new(),
         entities: BTreeMap::new(),
         wearables: BTreeMap::new(),
         items: BTreeMap::new(),
@@ -363,6 +399,10 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
     let homes = content.world_types().filter(|world| world.home).count();
     if homes != 1 {
         return Err(ContentError::new("worlds", format!("exactly one world type must have \"home\": true, found {homes}")));
+    }
+    for (label, text) in take("animations") {
+        let animation = animations::parse_animation(&text).map_err(|message| ContentError::new(&label, message))?;
+        insert_unique(&mut content.animations, animation.id.clone(), animation, &label)?;
     }
     let mut entity_files = Vec::new();
     for (label, text) in take("entities") {
@@ -408,10 +448,9 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
     Ok(content)
 }
 
-/// The definition folder a file sits in, from its path's parent folder name.
+/// The nearest definition category above a file in a relative or absolute path.
 fn folder_of(label: &str) -> Option<&'static str> {
-    let parent = Path::new(label).parent()?.file_name()?.to_str()?;
-    FOLDERS.into_iter().find(|folder| *folder == parent)
+    label.rsplit(['/', '\\']).skip(1).find_map(|part| FOLDERS.into_iter().find(|folder| *folder == part))
 }
 
 fn insert_unique<T>(map: &mut BTreeMap<ContentId, T>, id: ContentId, value: T, label: &str) -> Result<(), ContentError> {

@@ -5,6 +5,7 @@
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 use super::cell_facing_type::CellFacing;
+use super::cell_part_type::CellPart;
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
@@ -17,6 +18,7 @@ pub struct Section {
     pub blocks: Vec<u16>,
     pub edited: bool,
     pub facings: Vec<CellFacing>,
+    pub parts: Vec<CellPart>,
 }
 
 impl __sdk::InModule for Section {
@@ -35,6 +37,7 @@ pub struct SectionCols {
     pub blocks: __sdk::__query_builder::Col<Section, Vec<u16>>,
     pub edited: __sdk::__query_builder::Col<Section, bool>,
     pub facings: __sdk::__query_builder::Col<Section, Vec<CellFacing>>,
+    pub parts: __sdk::__query_builder::Col<Section, Vec<CellPart>>,
 }
 
 impl __sdk::__query_builder::HasCols for Section {
@@ -49,6 +52,7 @@ impl __sdk::__query_builder::HasCols for Section {
             blocks: __sdk::__query_builder::Col::new(table_name, "blocks"),
             edited: __sdk::__query_builder::Col::new(table_name, "edited"),
             facings: __sdk::__query_builder::Col::new(table_name, "facings"),
+            parts: __sdk::__query_builder::Col::new(table_name, "parts"),
         }
     }
 }

@@ -4,7 +4,7 @@
 #include "Engine/World.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/SVoxelBevel.h"
-#include "UI/Widgets/SVoxelTab.h"
+#include "UI/Widgets/Controls/SVoxelTab.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"

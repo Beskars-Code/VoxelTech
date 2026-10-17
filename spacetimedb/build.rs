@@ -12,10 +12,9 @@ fn main() {
     }
     let mut code = String::from("pub const DEFINITIONS: &[(&str, &str)] = &[\n");
     for path in content::definition_files(&dir).expect("listed above") {
-        let folder = path.parent().and_then(Path::file_name).expect("in a folder").to_string_lossy();
-        let file = path.file_name().expect("a file").to_string_lossy();
+        let relative = path.strip_prefix(&dir).expect("in definitions").to_string_lossy().replace('\\', "/");
         let absolute = path.canonicalize().expect("readable file");
-        writeln!(code, "    ({:?}, include_str!({:?})),", format!("{folder}/{file}"), absolute).expect("write to string");
+        writeln!(code, "    ({:?}, include_str!({:?})),", relative, absolute).expect("write to string");
     }
     code.push_str("];\n");
     let out = Path::new(&std::env::var("OUT_DIR").expect("set by cargo")).join("definitions.rs");

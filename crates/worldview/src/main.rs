@@ -3,13 +3,12 @@
 //! the server. Writes PNG layers and an index.html to browse them.
 //! Run it from the repository root (see AGENTS.md).
 
-mod colors;
+mod rendering;
 mod find;
-mod image;
-mod layers;
+
 mod page;
 mod sample;
-mod section;
+
 mod stats;
 mod weather;
 
@@ -22,17 +21,17 @@ use mesher::Mesher;
 use serde_json::{Value, json};
 use worldgen::generate::{Palette, WorldPlan};
 
-use colors::BlockColors;
-use image::Image;
-use layers::{Context, Kind, LAYERS};
+use rendering::BlockColors;
+use rendering::Image;
+use rendering::{Context, Kind, LAYERS};
 use sample::{Sample, View};
 
-const USAGE: &str = "usage: worldview [--seed <n>] [--world <id>] [--definitions <dir>] [--out <dir>] [--at <x>,<z> ...] [--find <biome>] [--column <x>,<z> ...]
+const USAGE: &str = "usage: worldview [--seed <n>] [--world <id>] [--definitions <dir>] [--out <dir>] [--at <x>,<z> ...] [--find <biome> ...] [--column <x>,<z> ...]
 
-Draws the world's generation into <out>/index.html (default Saved/WorldView).
+Draws the world's generation into <out>/index.html (default Saved/WorldView/Current).
 --seed defaults to 1. Use the seed worldgen prints to see the server's world.
 --at adds a 1 km view around a block position; repeat it for more views.
---find prints the dry spot of a biome (such as Beach) nearest to spawn and the way to the nearest water, then stops.
+--find prints the dry spot of a biome (such as Beach) nearest to spawn and the way to the nearest water (repeat it for more), then stops.
 --column prints a column's top block, first air, water and biome (repeat it for more), then stops.";
 
 /// Map size in pixels for every view.
@@ -45,8 +44,8 @@ struct Options {
     out_dir: PathBuf,
     /// Extra 1 km views around these block positions.
     at: Vec<(i64, i64)>,
-    /// Print where this biome is nearest to spawn instead of drawing maps.
-    find: Option<String>,
+    /// Print where these biomes are nearest to spawn instead of drawing maps.
+    finds: Vec<String>,
     /// Print these columns instead of drawing maps.
     columns: Vec<(i64, i64)>,
 }
@@ -63,7 +62,7 @@ fn main() -> ExitCode {
 
 fn parse_options(args: Vec<String>) -> Result<Options, String> {
     let mut options =
-        Options { seed: 1, world: None, definitions_dir: "definitions".into(), out_dir: "Saved/WorldView".into(), at: Vec::new(), find: None, columns: Vec::new() };
+        Options { seed: 1, world: None, definitions_dir: "definitions".into(), out_dir: "Saved/WorldView/Current".into(), at: Vec::new(), finds: Vec::new(), columns: Vec::new() };
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let value = args.next().ok_or(USAGE)?;
@@ -80,7 +79,7 @@ fn apply_option(options: &mut Options, name: &str, value: String) -> Option<()> 
         "--definitions" => options.definitions_dir = value.into(),
         "--out" => options.out_dir = value.into(),
         "--at" => options.at.push(parse_spot(&value)?),
-        "--find" => options.find = Some(value),
+        "--find" => options.finds.push(value),
         "--column" => options.columns.push(parse_spot(&value)?),
         _ => return None,
     }
@@ -93,6 +92,22 @@ fn parse_spot(value: &str) -> Option<(i64, i64)> {
     Some((x.trim().parse().ok()?, z.trim().parse().ok()?))
 }
 
+/// One line per biome, from one plan: its spot, or `<biome>: <why not>`; fails after printing them all if one was not found.
+fn find_biomes(plan: &WorldPlan, biomes: &[String]) -> Result<(), String> {
+    let spawn = plan.find_spawn();
+    let mut missing = 0;
+    for biome in biomes {
+        match find::find(plan, spawn, biome) {
+            Ok(line) => println!("{line}"),
+            Err(message) => {
+                println!("{biome}: {message}");
+                missing += 1;
+            }
+        }
+    }
+    if missing > 0 { Err(format!("{missing} of {} biomes not found", biomes.len())) } else { Ok(()) }
+}
+
 fn run(options: &Options) -> Result<(), String> {
     let started = Instant::now();
     let content = content::load_content(&options.definitions_dir).map_err(|err| err.to_string())?;
@@ -102,9 +117,8 @@ fn run(options: &Options) -> Result<(), String> {
     };
     let entries = palette_entries(&content);
     let plan = WorldPlan::new(&content, world_type, options.seed, &Palette::new(entries.clone()))?;
-    if let Some(biome) = &options.find {
-        println!("{}", find::find(&plan, plan.find_spawn(), biome)?);
-        return Ok(());
+    if !options.finds.is_empty() {
+        return find_biomes(&plan, &options.finds);
     }
     if !options.columns.is_empty() {
         for &(x, z) in &options.columns {
@@ -195,7 +209,9 @@ fn draw_view(context: &Context, out: &Path) -> Result<Value, String> {
         layers.push(json!({ "key": layer.key, "title": layer.title, "kind": kind, "file": file }));
     }
     let section = format!("{}_section.png", view.key);
-    section::cross_section(context.plan, context.sample, context.colors).write_png(&out.join(&section))?;
+    rendering::cross_section(context.plan, context.sample, context.colors).write_png(&out.join(&section))?;
+    let across = format!("{}_perspective.png", view.key);
+    rendering::perspective(context.plan, context.sample, context.colors).write_png(&out.join(&across))?;
     // The page reads hover data as an embedded image: browsers block reading pixels of images opened from disk.
     let data = format!("{}_data.js", view.key);
     let png = hover_data(context).png_bytes()?;

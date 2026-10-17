@@ -7,11 +7,12 @@ use super::glow::Glow;
 use super::hardness::Hardness;
 use super::block_file::{BlockFile, VariantFile, read_block_file};
 use super::block_type::{BlockId, BlockType, Variant, VariantId};
+use super::footprint::Footprint;
 use crate::content_id::valid_id_part;
 use crate::content_error::ContentError;
 use crate::content_id::ContentId;
 use crate::effects::Effect;
-use crate::model::{BLOCK_SIZE, DetailsDefinition, DetailsFile, ModelDefinition, Palette, Step};
+use crate::model::{BLOCK_SIZE, DetailsDefinition, DetailsFile, ModelDefinition, Palette, Size, Step};
 
 /// Colors and steps every variant of a block starts from.
 struct SharedModel {
@@ -19,6 +20,8 @@ struct SharedModel {
     steps: Vec<Step>,
     /// Plants keep their own shapes; every other block tiles into its neighbors.
     tiling: bool,
+    /// The size of its model in voxels: one block, or every cell a bigger block takes.
+    size: Size,
     /// The steps of its model on a wall, when it has one: run instead of `steps`.
     wall_steps: Option<Vec<Step>>,
     /// The block's details (its own, else its base's), under each variant's own.
@@ -55,7 +58,8 @@ fn build_block(
     effects: &BTreeMap<ContentId, Effect>,
 ) -> Result<BlockType, String> {
     check_name(&file.name)?;
-    let shared = shared_model(file, parsed)?;
+    let footprint = check_footprint(file)?;
+    let shared = shared_model(file, parsed, footprint)?;
     let variants = build_variants(id, file, &shared)?;
     let (opaque, passable) = check_kind(file)?;
     if opaque {
@@ -70,7 +74,7 @@ fn build_block(
     }
     let light = file.light.as_ref().map(|light| light.check(&shared.palette, opaque || file.plant)).transpose()?;
     let effects = file.effects.check(effects, file.liquid)?;
-    let placement = file.placement.as_ref().map(|placement| placement.check(file.plant)).transpose()?;
+    let placement = file.placement.as_ref().map(|placement| placement.check(file.plant, footprint)).transpose()?;
     let icon_animation = file.icon.as_ref().map(|icon| icon.check(light.as_ref())).transpose()?;
     Ok(BlockType {
         id: id.clone(),
@@ -79,6 +83,7 @@ fn build_block(
         liquid: file.liquid,
         plant: file.plant,
         passable,
+        footprint,
         hardness,
         blends_with,
         random_rotation: file.random_rotation,
@@ -100,6 +105,20 @@ fn build_variants(id: &BlockId, file: &BlockFile, shared: &SharedModel) -> Resul
         variants.push(build_variant_file(id, key, variant, shared).map_err(|message| format!("variant '{key}': {message}"))?);
     }
     Ok(variants)
+}
+
+/// The cells it takes. Only plants take more than one for now: they are drawn as their own model, while
+/// other blocks are drawn as the faces of one cube. A model on a wall is one block big.
+fn check_footprint(file: &BlockFile) -> Result<Footprint, String> {
+    let Some(size) = file.size else { return Ok(Footprint::SINGLE) };
+    let footprint = Footprint::check(size)?;
+    if !footprint.is_single() && !file.plant {
+        return Err("only plants take more than one cell ('size'): other blocks are drawn as the faces of one cube".to_string());
+    }
+    if !footprint.is_single() && file.placement.as_ref().is_some_and(|placement| placement.wall.is_some()) {
+        return Err("a block taking more than one cell ('size') has no 'placement.wall' model yet".to_string());
+    }
+    Ok(footprint)
 }
 
 /// A solid block fills its whole cube, so it always touches its neighbors: dents
@@ -165,17 +184,26 @@ fn check_kind(file: &BlockFile) -> Result<(bool, bool), String> {
     Ok((opaque, file.liquid || (file.plant && file.passable.unwrap_or(true))))
 }
 
-fn shared_model(file: &BlockFile, parsed: &BTreeMap<BlockId, (String, BlockFile)>) -> Result<SharedModel, String> {
+fn shared_model(file: &BlockFile, parsed: &BTreeMap<BlockId, (String, BlockFile)>, footprint: Footprint) -> Result<SharedModel, String> {
     let mut shared = match &file.model.base {
         Some(base) => base_model(base, parsed)?,
-        None => SharedModel { palette: Palette::empty(), steps: Vec::new(), tiling: true, wall_steps: None, details: None, glow: Vec::new() },
+        None => SharedModel {
+            palette: Palette::empty(),
+            steps: Vec::new(),
+            tiling: true,
+            size: BLOCK_SIZE,
+            wall_steps: None,
+            details: None,
+            glow: Vec::new(),
+        },
     };
     shared.tiling = !file.plant;
+    shared.size = footprint.voxels();
     shared.palette = shared.palette.with(&file.model.colors)?;
-    check_steps(&file.model.steps, &shared.palette)?;
+    check_steps(&file.model.steps, &shared.palette, shared.size)?;
     shared.steps.extend(file.model.steps.iter().cloned());
     if let Some(wall) = file.placement.as_ref().and_then(|placement| placement.wall.as_ref()) {
-        check_steps(&wall.steps, &shared.palette).map_err(|message| format!("'placement.wall': {message}"))?;
+        check_steps(&wall.steps, &shared.palette, BLOCK_SIZE).map_err(|message| format!("'placement.wall': {message}"))?;
         shared.wall_steps = Some(wall.steps.clone());
     }
     let details = file.details.as_ref().or_else(|| base_details(file, parsed));
@@ -196,7 +224,8 @@ fn base_model(base: &str, parsed: &BTreeMap<BlockId, (String, BlockFile)>) -> Re
         return Err(format!("'model.base': '{base}' must be a block with no base and no variants"));
     }
     let palette = Palette::empty().with(&base_file.model.colors)?;
-    Ok(SharedModel { palette, steps: base_file.model.steps.clone(), tiling: true, wall_steps: None, details: None, glow: Vec::new() })
+    let steps = base_file.model.steps.clone();
+    Ok(SharedModel { palette, steps, tiling: true, size: BLOCK_SIZE, wall_steps: None, details: None, glow: Vec::new() })
 }
 
 fn build_variant_file(block: &BlockId, key: &str, file: &VariantFile, shared: &SharedModel) -> Result<Variant, String> {
@@ -211,13 +240,13 @@ fn build_variant_file(block: &BlockId, key: &str, file: &VariantFile, shared: &S
 fn build_variant(id: VariantId, name: &str, shared: &SharedModel, layer: &VariantFile) -> Result<Variant, String> {
     let steps = layer.steps.as_slice();
     let palette = shared.palette.with(&layer.colors)?;
-    check_steps(steps, &palette)?;
+    check_steps(steps, &palette, shared.size)?;
     let all_steps: Vec<Step> = shared.steps.iter().chain(steps).cloned().collect();
     if all_steps.is_empty() {
         return Err("the model needs at least one step".to_string());
     }
-    let model = |steps: Vec<Step>| ModelDefinition { size: BLOCK_SIZE, palette: palette.clone(), steps, tiling: shared.tiling };
-    let wall = shared.wall_steps.as_ref().map(|wall_steps| model(wall_steps.iter().chain(steps).cloned().collect()));
+    let model = |size: Size, steps: Vec<Step>| ModelDefinition { size, palette: palette.clone(), steps, tiling: shared.tiling };
+    let wall = shared.wall_steps.as_ref().map(|wall_steps| model(BLOCK_SIZE, wall_steps.iter().chain(steps).cloned().collect()));
     let details = match &layer.details {
         Some(own) => Some(own.check(shared.details.as_ref(), &palette)?),
         None => shared.details.clone(),
@@ -226,12 +255,12 @@ fn build_variant(id: VariantId, name: &str, shared: &SharedModel, layer: &Varian
     if let Some(own) = &layer.glow {
         glow.extend(own.check(&palette)?);
     }
-    Ok(Variant { id, name: name.to_string(), model: model(all_steps), wall, details, glow })
+    Ok(Variant { id, name: name.to_string(), model: model(shared.size, all_steps), wall, details, glow })
 }
 
-fn check_steps(steps: &[Step], palette: &Palette) -> Result<(), String> {
+fn check_steps(steps: &[Step], palette: &Palette, size: Size) -> Result<(), String> {
     for (index, step) in steps.iter().enumerate() {
-        step.check(palette, BLOCK_SIZE).map_err(|message| format!("step {} ({}): {message}", index + 1, step.kind()))?;
+        step.check(palette, size).map_err(|message| format!("step {} ({}): {message}", index + 1, step.kind()))?;
     }
     Ok(())
 }

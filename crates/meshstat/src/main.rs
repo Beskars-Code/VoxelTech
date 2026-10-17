@@ -36,6 +36,12 @@ struct Counts {
     details: usize,
     liquid: usize,
     plant_blocks: usize,
+    /// Triangles of every plant instance (grass tufts, flowers, torches), each drawn as its kind's mesh.
+    plant_triangles: usize,
+    /// Triangles of each plant kind's mesh, by palette number, worked out once.
+    plant_mesh_triangles: HashMap<u16, usize>,
+    /// How many of each plant kind stand there, by palette number.
+    plant_instances: HashMap<u16, usize>,
 }
 
 fn main() -> ExitCode {
@@ -89,6 +95,15 @@ fn run(options: &Options) -> Result<(), String> {
     println!("  details shell triangles:           {}", counts.details);
     println!("  liquid surface triangles:          {}", counts.liquid);
     println!("  plant blocks (drawn as instances): {}", counts.plant_blocks);
+    println!("  plant instance triangles:          {}", counts.plant_triangles);
+    let mut kinds: Vec<(&String, usize, usize)> = entries
+        .iter()
+        .filter_map(|(id, number)| Some((id, *counts.plant_instances.get(number)?, counts.plant_mesh_triangles[number])))
+        .collect();
+    kinds.sort_by_key(|&(_, instances, triangles)| std::cmp::Reverse(instances * triangles));
+    for (id, instances, triangles) in kinds {
+        println!("    {id}: {instances} x {triangles} triangles");
+    }
     Ok(())
 }
 
@@ -101,7 +116,12 @@ fn generate(plan: &WorldPlan, center: (i32, i32), radius: i32) -> HashMap<(i32, 
     let mut sections = HashMap::new();
     for chunk_z in center.1 - radius..=center.1 + radius {
         for chunk_x in center.0 - radius..=center.0 + radius {
-            for GeneratedSection { chunk_x, chunk_z, level, blocks } in plan.generate_chunk(chunk_x, chunk_z) {
+            for GeneratedSection { chunk_x, chunk_z, level, mut blocks, parts } in plan.generate_chunk(chunk_x, chunk_z) {
+                // The game draws a plant taking several cells (tall grass) once, from its first cell; its other
+                // cells hide no faces, like air, so counting them as air changes no other number.
+                for part in parts {
+                    blocks[usize::from(part.cell)] = 0;
+                }
                 sections.insert((chunk_x, i32::from(level), chunk_z), blocks);
             }
         }
@@ -135,5 +155,24 @@ fn count_section(mesher: &Mesher, padded: &[u16], counts: &mut Counts) {
     counts.cutout += meshes.cutout.indices.len() / 3;
     counts.details += meshes.details.indices.len() / 3;
     counts.liquid += meshes.liquid.indices.len() / 3;
-    counts.plant_blocks += padded.iter().filter(|&&number| mesher.plant_mesh(number).is_some()).count();
+    for number in inner_blocks(padded) {
+        let triangles = *counts
+            .plant_mesh_triangles
+            .entry(number)
+            .or_insert_with(|| mesher.plant_mesh(number).map_or(0, |mesh| mesh.indices.len() / 3));
+        if triangles > 0 {
+            *counts.plant_instances.entry(number).or_default() += 1;
+            counts.plant_blocks += 1;
+            counts.plant_triangles += triangles;
+        }
+    }
+}
+
+/// The section's own blocks in a padded section, without the border from its neighbors.
+fn inner_blocks(padded: &[u16]) -> impl Iterator<Item = u16> + '_ {
+    let inner = 1..PADDED_SIDE - 1;
+    padded.iter().enumerate().filter_map(move |(index, &number)| {
+        let (x, z, y) = (index % PADDED_SIDE, index / PADDED_SIDE % PADDED_SIDE, index / (PADDED_SIDE * PADDED_SIDE));
+        (inner.contains(&x) && inner.contains(&y) && inner.contains(&z)).then_some(number)
+    })
 }

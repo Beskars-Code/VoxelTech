@@ -1,0 +1,8 @@
+{
+  "id": "voxeltech:stick",
+  "station": "hand",
+  "pattern": ["P", "P"],
+  "key": { "P": "voxeltech:planks/oak" },
+  "result": { "item": "voxeltech:stick", "count": 4 },
+  "seconds": 1
+}

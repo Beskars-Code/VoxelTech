@@ -10,6 +10,7 @@ name = "voxeltech_bridge"
 crate-type = ["staticlib"]
 
 [dependencies]
+voxeltech-animation = { path = "../animation" }
 voxeltech-content = { path = "../content" }
 voxeltech-effects = { path = "../effects" }
 voxeltech-mesher = { path = "../mesher" }

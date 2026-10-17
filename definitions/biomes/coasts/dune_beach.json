@@ -1,0 +1,39 @@
+{
+  "id": "voxeltech:dune_beach",
+  "name": "Dune Beach",
+  "place": "shore",
+  "temperature": 0.7,
+  "humidity": 0.25,
+  "variety": 0.15,
+  "surface": "voxeltech:sand",
+  "soil": "voxeltech:sand",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:grass_tuft/dry"
+      ],
+      "chance": 0.2,
+      "clumps": 0.7
+    },
+    {
+      "plant": [
+        "voxeltech:prairie_grass"
+      ],
+      "chance": 0.05,
+      "height": [
+        2,
+        2
+      ],
+      "clumps": 0.7
+    }
+  ],
+  "map_color": "#e8d8a0",
+  "weather": {
+    "wind": 1.6,
+    "precipitation": 0.7
+  }
+}

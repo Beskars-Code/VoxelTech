@@ -147,6 +147,13 @@ typedef struct VtBox
  * cube for a full block, the box its voxels fill for a plant. */
 VtBox vt_terrain_aim_box(const VtTerrain* terrain, uint16_t number, uint8_t facing, uint8_t turns);
 
+/* Where part `part` of a block facing `facing` is from its first part, in blocks (x east, y up, z south), into
+ * out_offset (3 values). False, leaving it alone, for a part the block does not have (and for air). */
+bool vt_terrain_part_offset(const VtTerrain* terrain, uint16_t number, uint8_t facing, uint16_t part, int32_t* out_offset);
+
+/* How many cells a block takes: 1 for most blocks (and air), 2 for a tall torch. */
+uint16_t vt_terrain_parts(const VtTerrain* terrain, uint16_t number);
+
 /* The light a block gives off, such as a torch's: level is how many blocks it reaches (1 to 15, 0 for none),
  * color its sRGB color, flicker how much it flickers like a flame (0 steady to 1), spots where it shines
  * from when the block faces each way (VT_FACING_* order; blocks from its lowest corner: x, height, z),
@@ -216,6 +223,9 @@ typedef struct VtHorizon VtHorizon;
 VtHorizon* vt_horizon_new(const VtTerrain* terrain, const VtDefinitionFile* files, size_t file_count,
     const VtPaletteEntry* palette, size_t palette_count, uint64_t seed, char** error);
 void vt_horizon_free(VtHorizon* horizon);
+/* A hash of the source files far tiles are made by (the generator, content and meshers), taken when
+ * the library is built: key cached tiles on it, so tiles made by other code are never reused. */
+uint64_t vt_horizon_generator_hash(void);
 
 typedef struct VtHorizonInfo
 {
@@ -330,21 +340,54 @@ typedef struct VtPart
 {
 	VtText name;
 	float pivot[3];      /* the joint, in blocks from between the feet: x front, y up, z right */
-	uint8_t animation;   /* 0: still, 1: tilts with the look, 2: swings while walking */
-	float swing_angle;   /* degrees */
-	float swing_phase;   /* 0 to 1 */
 } VtPart;
 
 VtPart vt_entity_part(const VtGameplay* gameplay, uint32_t entity, uint32_t part);
 
+/* One creature's animation (crates/animation): its eased inputs and which way its body faces. */
+typedef struct VtAnimator VtAnimator;
+
+/* What the game sees a creature doing this frame. */
+typedef struct VtObserved
+{
+	float velocity[3];   /* blocks per second: x east, y up, z south */
+	bool on_ground;
+	bool flying;
+	bool swinging;       /* breaking, placing or attacking: its arm swings again and again while this holds */
+	float look_yaw;      /* degrees around from east toward south */
+	float look_pitch;    /* degrees up */
+	uint32_t actions;    /* bit n set while it does action n of crates/content ACTIONS (crouch, eat, place) */
+} VtObserved;
+
+/* Where one part's mesh goes, in blocks from between the feet (x front, y up, z right): where the mesh's own
+ * x, y and z axes point, and where its joint lands. */
+typedef struct VtPlacement
+{
+	float axes[3][3];
+	float at[3];
+} VtPlacement;
+
+/* seed tells creatures apart, so a herd does not move in step. Free with vt_animator_free. */
+VtAnimator* vt_animator_new(uint32_t seed);
+void vt_animator_free(VtAnimator* animator);
+/* Moves the creature's animation on by seconds: writes one placement per part to out_parts (part order) and
+ * returns the yaw its body faces (degrees around from east toward south). */
+float vt_animator_step(VtAnimator* animator, const VtGameplay* gameplay, uint32_t entity, float seconds, const VtObserved* observed,
+	VtPlacement* out_parts);
+
 /* Slot N of the creature is slot N of the server's equipment container. */
 VtText vt_entity_equipment_slot(const VtGameplay* gameplay, uint32_t entity, uint32_t slot);
 
+/* The entity number of a creature ID ("voxeltech:pig"), or -1 for an unknown one. */
+int32_t vt_entity_index(const VtGameplay* gameplay, VtText id);
+
 /* Meshes every part in the default appearance, wearing the given item IDs
- * (items it cannot wear are skipped). Writes part_count meshes to out_meshes,
- * positions in blocks relative to each part's joint, colors in the vertex
- * colors. Free each with vt_mesh_free. */
-void vt_entity_mesh(const VtGameplay* gameplay, uint32_t entity, const VtText* worn_items, size_t worn_count, VtMesh* out_meshes);
+ * (items it cannot wear are skipped; a wearable ID, such as a creature's variant, shows that wearable), as the creature numbered seed (colors a
+ * wearable varies stay the same for the same seed). Writes part_count meshes to
+ * out_meshes, positions in blocks relative to each part's joint, colors in the
+ * vertex colors, alpha 255 minus how brightly the voxel glows. Free each with vt_mesh_free. */
+void vt_entity_mesh(const VtGameplay* gameplay, uint32_t entity, const VtText* worn_items, size_t worn_count, uint32_t seed,
+	VtMesh* out_meshes);
 
 /* Draws one part (such as "head") seen from the front, in the default appearance wearing the given item IDs:
  * size * size RGBA8, rows top to bottom, transparent where empty. Returns false when there is no part of that name. */
@@ -363,6 +406,7 @@ typedef struct VtItem
 	int32_t worn_entity;  /* the creature and equipment slot it is worn in, or -1 for both */
 	int32_t worn_slot;
 	bool block;           /* whether it places a block */
+	int32_t spawns;       /* the creature it spawns (a spawn egg), or -1 */
 } VtItem;
 
 /* Returns false for an unknown item ID. The name lives as long as the gameplay. */
@@ -430,6 +474,7 @@ typedef struct VtMoveInput
 {
 	double direction[2]; /* along x and z; longer than 1 counts as 1 */
 	bool jump;
+	bool sprint;         /* run at the creature's run speed instead of walking */
 	bool fly;            /* fly instead of walk (creatures with a fly speed) */
 	double rise;         /* while flying: 1 up, -1 down, 0 hover */
 } VtMoveInput;

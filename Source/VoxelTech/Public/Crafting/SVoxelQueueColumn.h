@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "ModuleBindings/Types/CraftJobType.g.h"
-#include "UI/Widgets/SVoxelItemEntry.h"
+#include "UI/Widgets/Items/SVoxelItemEntry.h"
 #include "Widgets/SCompoundWidget.h"
 
 class SVerticalBox;

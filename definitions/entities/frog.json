@@ -1,0 +1,24 @@
+{
+  "id": "voxeltech:frog",
+  "name": "Frog",
+  "body": { "width": 0.5, "height": 0.4, "eye_height": 0.36 },
+  "movement": { "walk": { "speed": 2.5, "jump_speed": 9 } },
+  "appearance": {
+    "slots": ["skin"],
+    "default": { "skin": "voxeltech:frog_green" }
+  },
+  "equipment": { "slots": [] },
+  "parts": [
+    { "name": "body", "size": [16, 8, 14], "at": [-8, 2, -7], "pivot": [-4, 4, 0] },
+    { "name": "head", "size": [10, 6, 14], "at": [5, 5, -7], "pivot": [7, 7, 0], "parent": "body" },
+    { "name": "throat", "size": [6, 4, 8], "at": [8, 4, -4], "pivot": [8, 7, 0], "parent": "head" },
+    { "name": "tongue", "size": [12, 1, 2], "at": [2, 8, -1], "pivot": [3, 8.5, 0], "parent": "head" },
+    { "name": "right_eye", "size": [4, 5, 4], "at": [9, 9, 2], "pivot": [11, 10, 4], "parent": "head" },
+    { "name": "left_eye", "size": [4, 5, 4], "at": [9, 9, -6], "pivot": [11, 10, -4], "parent": "head" },
+    { "name": "front_right_leg", "size": [5, 6, 3], "at": [2, 0, 3], "pivot": [3.5, 4, 4.5], "parent": "body" },
+    { "name": "front_left_leg", "size": [5, 6, 3], "at": [2, 0, -6], "pivot": [3.5, 4, -4.5], "parent": "body" },
+    { "name": "back_right_leg", "size": [14, 7, 4], "at": [-10, 0, 6], "pivot": [-6, 5, 7], "parent": "body", "bend": { "name": "back_right_foot", "below": 2 } },
+    { "name": "back_left_leg", "size": [14, 7, 4], "at": [-10, 0, -10], "pivot": [-6, 5, -7], "parent": "body", "bend": { "name": "back_left_foot", "below": 2 } }
+  ],
+  "animation": "voxeltech:frog"
+}

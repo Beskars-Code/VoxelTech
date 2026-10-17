@@ -9,15 +9,14 @@ mod extend;
 mod follow;
 mod module_bindings;
 mod server;
+mod spawn;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Instant;
 
-use rayon::prelude::*;
 use spacetimedb_sdk::DbContext;
 
-use worldgen::generate::{GeneratedSection, WorldPlan};
+use worldgen::generate::WorldPlan;
 
 const USAGE: &str = "usage: worldgen [--radius <chunks>] [--definitions <dir>] [--rebuild]
        worldgen --extend [--radius <chunks>] [--dry-run]
@@ -32,6 +31,7 @@ Interrupted columns resume from Saved/Worldgen/pending-column.bin before startin
 A real extension requires no other world writer, generator, or module publish.
 --follow keeps running: it generates the missing columns within <radius> chunks (0..26, default 26)
 of every online player, nearest first, from the published server definitions, like --extend.
+When the world has no spawn, or gets a new map (/newworld), it first stores the spawn area like a plain run.
 Run it from the repository root, with `spacetime start` running.";
 
 struct Options {
@@ -61,7 +61,7 @@ fn run_command(args: Vec<String>) -> Result<(), String> {
 }
 
 fn parse_options(args: Vec<String>) -> Result<Options, String> {
-    let mut options = Options { radius: 6, definitions_dir: "definitions".into(), rebuild: false };
+    let mut options = Options { radius: spawn::RADIUS, definitions_dir: "definitions".into(), rebuild: false };
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -86,30 +86,6 @@ fn run(options: &Options) -> Result<(), String> {
     if options.rebuild {
         server::clear_sections(&conn, world_id)?;
     }
-    let spawn = plan.find_spawn();
-    println!("spawn at x={}, z={}", spawn.0, spawn.1);
-
-    let started = Instant::now();
-    let side = i64::from(content::SECTION_BLOCKS);
-    let (spawn_x, spawn_z) = (spawn.0.div_euclid(side) as i32, spawn.1.div_euclid(side) as i32);
-    let chunks: Vec<(i32, i32)> = (-options.radius..=options.radius)
-        .flat_map(|z| (-options.radius..=options.radius).map(move |x| (spawn_x + x, spawn_z + z)))
-        .filter(|&(x, z)| plan.contains_chunk(x, z))
-        .collect();
-    let sections: Vec<GeneratedSection> = chunks.par_iter().flat_map_iter(|&(x, z)| plan.generate_chunk(x, z)).collect();
-    println!(
-        "generated {} sections in {} chunks of {} (seed {seed}) in {:.2?}",
-        sections.len(),
-        chunks.len(),
-        world_type.id,
-        started.elapsed()
-    );
-
-    let count = sections.len();
-    let started = Instant::now();
-    server::submit_sections(&conn, world_id, sections)?;
-    println!("stored {count} sections in {:.2?}", started.elapsed());
-    // Last, so a game watching the server places its player only once the ground at spawn is all there.
-    server::set_spawn(&conn, world_id, spawn)?;
+    spawn::store_area(&conn, &plan, (world_id, seed), options.radius)?;
     conn.disconnect().map_err(|err| err.to_string())
 }

@@ -55,7 +55,7 @@ void AVoxelLightningBolt::Strike(uint64 Seed, const FLinearColor& Color, const F
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Weather/M_VoxelLightning.M_VoxelLightning"));
 	if (!Base)
 	{
-		UE_LOG(LogVoxelWeather, Error, TEXT("Lightning: /Game/Weather/M_VoxelLightning is missing; run Tools/setup_weather_assets.py with the editor closed."));
+		UE_LOG(LogVoxelWeather, Error, TEXT("Lightning: /Game/Weather/M_VoxelLightning is missing; run Tools/assets/setup_weather_assets.py with the editor closed."));
 		Destroy();
 		return;
 	}

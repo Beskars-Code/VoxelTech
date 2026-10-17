@@ -6,9 +6,11 @@
 #include "Connection/VoxelConnectionSubsystem.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "Entity/VoxelBodyComponent.h"
 #include "Entity/VoxelMotionComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -21,11 +23,14 @@
 #include "InputModifiers.h"
 #include "Inventory/VoxelInventoryScreen.h"
 #include "Items/VoxelItemsSubsystem.h"
+#include "Menu/VoxelMenuScreen.h"
 #include "Player/VoxelAbilitiesSubsystem.h"
 #include "Player/VoxelLocationSubsystem.h"
+#include "Settings/VoxelUserSettings.h"
 #include "Terrain/VoxelTerrainCore.h"
 #include "Terrain/VoxelTerrainSubsystem.h"
 #include "UI/VoxelScreenSubsystem.h"
+#include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVoxelPlayer, Log, All);
 
@@ -40,8 +45,13 @@ namespace
 	constexpr float FrontDistance = 320.f;
 	/** The front view looks a little down at the player. */
 	const FRotator FrontRotation(-12.0, 180.0, 0.0);
-	/** Two Space presses this close together start or stop flying. */
+	/** Two Space presses this close together start or stop flying; two W presses start sprinting. */
 	constexpr double DoubleTapSeconds = 0.3;
+	/** Crouching (Shift while not flying), the player walks at this share of their walk speed. */
+	constexpr float CrouchSpeedShare = 0.3f;
+	/** Sprinting widens the field of view by this factor, easing in and out at this rate per second. */
+	constexpr float SprintFieldOfViewScale = 1.1f;
+	constexpr float FieldOfViewEaseRate = 10.f;
 	/** How often the game tells the server where the player is. */
 	constexpr double ReportSeconds = 0.1;
 	/** The hotbar keys, 1 to 9. */
@@ -58,7 +68,8 @@ namespace
 AVoxelCharacter::AVoxelCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	// The body turns with where the player looks (APawn does not by default).
+	// The actor (and the camera behind or in front) turns with where the player looks (APawn does not by default);
+	// the drawn body turns on its own, toward where the player walks (UVoxelBodyComponent).
 	bUseControllerRotationYaw = true;
 	BaseEyeHeight = DefaultEyeHeight;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Feet"));
@@ -79,13 +90,21 @@ AVoxelCharacter::AVoxelCharacter()
 	LookAction = MakeAction(*this, TEXT("Look"), EInputActionValueType::Axis2D);
 	JumpAction = MakeAction(*this, TEXT("Jump"));
 	DescendAction = MakeAction(*this, TEXT("Descend"));
+	ForwardAction = MakeAction(*this, TEXT("Forward"));
+	RunAction = MakeAction(*this, TEXT("Run"));
 	ViewAction = MakeAction(*this, TEXT("View"));
-	InventoryAction = MakeAction(*this, TEXT("Inventory"));
 	BreakAction = MakeAction(*this, TEXT("Break"));
 	PlaceAction = MakeAction(*this, TEXT("Place"));
 	ChatAction = MakeAction(*this, TEXT("Chat"));
 	CommandAction = MakeAction(*this, TEXT("Command"));
+	MenuAction = MakeAction(*this, TEXT("Menu"));
 	HotbarScrollAction = MakeAction(*this, TEXT("HotbarScroll"), EInputActionValueType::Axis1D);
+	InventoryAction = MakeAction(*this, TEXT("Inventory"));
+	PickAction = MakeAction(*this, TEXT("Pick"));
+	HudAction = MakeAction(*this, TEXT("Hud"));
+	ScreenshotAction = MakeAction(*this, TEXT("Screenshot"));
+	StatsAction = MakeAction(*this, TEXT("Stats"));
+	FullscreenAction = MakeAction(*this, TEXT("Fullscreen"));
 
 	// Move's X is right, Y is forward. W and S feed Y (swizzled), S and A are negated.
 	Controls = CreateDefaultSubobject<UInputMappingContext>(TEXT("Controls"));
@@ -100,14 +119,23 @@ AVoxelCharacter::AVoxelCharacter()
 	Controls->MapKey(LookAction, EKeys::Mouse2D);
 	Controls->MapKey(JumpAction, EKeys::SpaceBar);
 	Controls->MapKey(DescendAction, EKeys::LeftShift);
+	Controls->MapKey(ForwardAction, EKeys::W);
+	Controls->MapKey(RunAction, EKeys::LeftControl);
 	Controls->MapKey(ViewAction, EKeys::F5);
-	Controls->MapKey(InventoryAction, EKeys::Tab);
 	Controls->MapKey(BreakAction, EKeys::LeftMouseButton);
 	Controls->MapKey(PlaceAction, EKeys::RightMouseButton);
 	Controls->MapKey(ChatAction, EKeys::T);
 	Controls->MapKey(ChatAction, EKeys::Enter);
 	Controls->MapKey(CommandAction, EKeys::Slash);
+	Controls->MapKey(MenuAction, EKeys::Escape);
 	Controls->MapKey(HotbarScrollAction, EKeys::MouseWheelAxis);
+	Controls->MapKey(PickAction, EKeys::MiddleMouseButton);
+	Controls->MapKey(HudAction, EKeys::F1);
+	Controls->MapKey(ScreenshotAction, EKeys::F2);
+	Controls->MapKey(StatsAction, EKeys::F3);
+	Controls->MapKey(FullscreenAction, EKeys::F11);
+	Controls->MapKey(InventoryAction, EKeys::Tab);
+	Controls->MapKey(InventoryAction, EKeys::E);
 	for (int32 Slot = 0; Slot < UE_ARRAY_COUNT(HotbarKeys); ++Slot)
 	{
 		UInputAction* Action = MakeAction(*this, *FString::Printf(TEXT("Hotbar%d"), Slot + 1));
@@ -203,6 +231,9 @@ void AVoxelCharacter::Tick(float DeltaSeconds)
 	{
 		Motion->SetFlying(false);
 	}
+	UpdateSprint(DeltaSeconds);
+	Body->SetSwinging(Building->IsSwinging());
+	Body->SetActions((IsCrouching() ? EVoxelAction::Crouch : 0) | (Building->IsPlacing() ? EVoxelAction::Place : 0));
 	if (!bArrived)
 	{
 		TryArrive();
@@ -211,6 +242,23 @@ void AVoxelCharacter::Tick(float DeltaSeconds)
 	{
 		ReportLocation();
 	}
+}
+
+bool AVoxelCharacter::IsCrouching() const
+{
+	// Shift sinks while flying and crouches otherwise.
+	return bDescendHeld && !Motion->IsFlying();
+}
+
+void AVoxelCharacter::UpdateSprint(float DeltaSeconds)
+{
+	// As in Minecraft: sprinting lasts while the player goes forward, standing in the world and not crouching
+	// or flying; releasing Ctrl does not end it.
+	const bool bCanSprint = ForwardInput > 0.f && bArrived && !bDescendHeld && !Motion->IsFlying();
+	Motion->SetSprinting(bCanSprint && (bRunHeld || Motion->IsSprinting()));
+	ForwardInput = 0.f;
+	const float FieldOfView = UVoxelUserSettings::Get().GetOptions().FieldOfView * (Motion->IsSprinting() ? SprintFieldOfViewScale : 1.f);
+	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, FieldOfView, DeltaSeconds, FieldOfViewEaseRate));
 }
 
 bool AVoxelCharacter::ShouldStopFlying() const
@@ -277,23 +325,34 @@ void AVoxelCharacter::CycleView()
 	SetView(View == EVoxelView::FirstPerson ? EVoxelView::Behind : View == EVoxelView::Behind ? EVoxelView::Front : EVoxelView::FirstPerson);
 }
 
-void AVoxelCharacter::OpenInventory()
+ULocalPlayer* AVoxelCharacter::FindLocalPlayer() const
 {
 	const APlayerController* Player = Cast<APlayerController>(Controller);
-	ULocalPlayer* LocalPlayer = Player ? Player->GetLocalPlayer() : nullptr;
-	if (!LocalPlayer)
+	return Player ? Player->GetLocalPlayer() : nullptr;
+}
+
+void AVoxelCharacter::OpenInventory()
+{
+	// The screen closes on its own keys (Tab and E).
+	if (ULocalPlayer* LocalPlayer = FindLocalPlayer())
 	{
-		return;
+		LocalPlayer->GetSubsystem<UVoxelScreenSubsystem>()->Open(MakeShared<FVoxelInventoryScreen>(*GetWorld(), Building), FKey());
 	}
-	LocalPlayer->GetSubsystem<UVoxelScreenSubsystem>()->Open(MakeShared<FVoxelInventoryScreen>(*GetWorld(), Building), EKeys::Tab);
 }
 
 void AVoxelCharacter::OpenChat(FString Start)
 {
-	const APlayerController* Player = Cast<APlayerController>(Controller);
-	if (ULocalPlayer* LocalPlayer = Player ? Player->GetLocalPlayer() : nullptr)
+	if (ULocalPlayer* LocalPlayer = FindLocalPlayer())
 	{
 		LocalPlayer->GetSubsystem<UVoxelScreenSubsystem>()->Open(MakeShared<FVoxelChatScreen>(*GetWorld(), *LocalPlayer, Start), FKey());
+	}
+}
+
+void AVoxelCharacter::OpenMenu()
+{
+	if (ULocalPlayer* LocalPlayer = FindLocalPlayer())
+	{
+		LocalPlayer->GetSubsystem<UVoxelScreenSubsystem>()->Open(MakeShared<FVoxelMenuScreen>(*LocalPlayer, EVoxelMenu::Game), FKey());
 	}
 }
 
@@ -306,6 +365,41 @@ void AVoxelCharacter::ScrollHotbar(const FInputActionValue& Value)
 {
 	// Scrolling down moves right along the hotbar, as in Minecraft.
 	Building->CycleSlot(Value.Get<float>() > 0.f ? -1 : 1);
+}
+
+void AVoxelCharacter::PickBlock()
+{
+	Building->PickBlock();
+}
+
+void AVoxelCharacter::ToggleHud()
+{
+	if (ULocalPlayer* LocalPlayer = FindLocalPlayer())
+	{
+		LocalPlayer->GetSubsystem<UVoxelScreenSubsystem>()->ToggleHud();
+	}
+}
+
+void AVoxelCharacter::TakeScreenshot()
+{
+	// Unreal names it (ScreenShot00000.png and up) in Saved/Screenshots/<platform>/, with the HUD as shown.
+	FScreenshotRequest::RequestScreenshot(true);
+	UE_LOG(LogVoxelPlayer, Log, TEXT("Screenshot requested"));
+}
+
+void AVoxelCharacter::ToggleStats()
+{
+	// Minecraft's F3 screen is mostly the look-at panel here (voxel.Hud.LookInfo); F3 adds the frame rate and thread times.
+	if (APlayerController* Player = Cast<APlayerController>(Controller))
+	{
+		Player->ConsoleCommand(TEXT("stat fps"));
+		Player->ConsoleCommand(TEXT("stat unit"));
+	}
+}
+
+void AVoxelCharacter::ToggleFullscreen()
+{
+	UVoxelUserSettings::Get().ToggleFullscreen();
 }
 
 void AVoxelCharacter::NotifyControllerChanged()
@@ -344,8 +438,10 @@ void AVoxelCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &AVoxelCharacter::StopJump);
 	Input->BindAction(DescendAction, ETriggerEvent::Started, this, &AVoxelCharacter::SetDescend, true);
 	Input->BindAction(DescendAction, ETriggerEvent::Completed, this, &AVoxelCharacter::SetDescend, false);
+	Input->BindAction(ForwardAction, ETriggerEvent::Started, this, &AVoxelCharacter::TapForward);
+	Input->BindAction(RunAction, ETriggerEvent::Started, this, &AVoxelCharacter::SetRunHeld, true);
+	Input->BindAction(RunAction, ETriggerEvent::Completed, this, &AVoxelCharacter::SetRunHeld, false);
 	Input->BindAction(ViewAction, ETriggerEvent::Started, this, &AVoxelCharacter::CycleView);
-	Input->BindAction(InventoryAction, ETriggerEvent::Started, this, &AVoxelCharacter::OpenInventory);
 	Input->BindAction(BreakAction, ETriggerEvent::Started, Building.Get(), &UVoxelBuildingComponent::SetBreakHeld, true);
 	Input->BindAction(BreakAction, ETriggerEvent::Completed, Building.Get(), &UVoxelBuildingComponent::SetBreakHeld, false);
 	Input->BindAction(PlaceAction, ETriggerEvent::Started, Building.Get(), &UVoxelBuildingComponent::SetPlaceHeld, true);
@@ -353,7 +449,14 @@ void AVoxelCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	// The chat opens when its key is released, so the key's own letter is not typed into it.
 	Input->BindAction(ChatAction, ETriggerEvent::Completed, this, &AVoxelCharacter::OpenChat, FString());
 	Input->BindAction(CommandAction, ETriggerEvent::Completed, this, &AVoxelCharacter::OpenChat, FString(TEXT("/")));
+	Input->BindAction(MenuAction, ETriggerEvent::Started, this, &AVoxelCharacter::OpenMenu);
 	Input->BindAction(HotbarScrollAction, ETriggerEvent::Triggered, this, &AVoxelCharacter::ScrollHotbar);
+	Input->BindAction(PickAction, ETriggerEvent::Started, this, &AVoxelCharacter::PickBlock);
+	Input->BindAction(HudAction, ETriggerEvent::Started, this, &AVoxelCharacter::ToggleHud);
+	Input->BindAction(ScreenshotAction, ETriggerEvent::Started, this, &AVoxelCharacter::TakeScreenshot);
+	Input->BindAction(StatsAction, ETriggerEvent::Started, this, &AVoxelCharacter::ToggleStats);
+	Input->BindAction(FullscreenAction, ETriggerEvent::Started, this, &AVoxelCharacter::ToggleFullscreen);
+	Input->BindAction(InventoryAction, ETriggerEvent::Started, this, &AVoxelCharacter::OpenInventory);
 	for (int32 Slot = 0; Slot < HotbarSlotActions.Num(); ++Slot)
 	{
 		Input->BindAction(HotbarSlotActions[Slot], ETriggerEvent::Started, this, &AVoxelCharacter::SelectHotbarSlot, Slot);
@@ -364,15 +467,18 @@ void AVoxelCharacter::Move(const FInputActionValue& Value)
 {
 	const FVector2D Axis = Value.Get<FVector2D>();
 	const FRotator Yaw(0.0, GetControlRotation().Yaw, 0.0);
-	AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::X), Axis.Y);
-	AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y), Axis.X);
+	ForwardInput = Axis.Y;
+	const float Share = IsCrouching() ? CrouchSpeedShare : 1.f;
+	AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::X), Axis.Y * Share);
+	AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y), Axis.X * Share);
 }
 
 void AVoxelCharacter::Look(const FInputActionValue& Value)
 {
-	const FVector2D Axis = Value.Get<FVector2D>();
+	const FVoxelGameOptions& Options = UVoxelUserSettings::Get().GetOptions();
+	const FVector2D Axis = Value.Get<FVector2D>() * Options.MouseSensitivity;
 	AddControllerYawInput(Axis.X);
-	AddControllerPitchInput(-Axis.Y);
+	AddControllerPitchInput(Options.bInvertMouse ? Axis.Y : -Axis.Y);
 }
 
 void AVoxelCharacter::StartJump()
@@ -397,6 +503,19 @@ void AVoxelCharacter::StopJump()
 	bJumpHeld = false;
 	Motion->SetJumpHeld(false);
 	UpdateRise();
+}
+
+void AVoxelCharacter::TapForward()
+{
+	// Sprinting itself starts or holds in UpdateSprint, which still needs the player going forward.
+	const double Now = GetWorld()->GetTimeSeconds();
+	Motion->SetSprinting(Motion->IsSprinting() || Now - LastForwardPress < DoubleTapSeconds);
+	LastForwardPress = Now;
+}
+
+void AVoxelCharacter::SetRunHeld(bool bHeld)
+{
+	bRunHeld = bHeld;
 }
 
 void AVoxelCharacter::SetDescend(bool bHeld)

@@ -44,6 +44,10 @@ pub struct Biome {
     /// Only ground at least this many blocks above sea level gets the biome (snowy peaks).
     #[serde(default)]
     pub above: u32,
+    /// How rough the land biome's ground is: hills, cliffs, crags and small bumps.
+    /// Neighboring climates blend theirs, so ground changes gently across a border.
+    #[serde(default)]
+    pub relief: Relief,
     /// Variant that replaces the top layer of water, such as ice on a frozen ocean. Ocean
     /// biomes only: every place under water (sea, lake or river) takes an ocean biome.
     #[serde(default)]
@@ -71,6 +75,34 @@ pub enum BiomePlace {
     Shore,
     /// Under the sea.
     Ocean,
+}
+
+/// The shape a land biome gives its ground on top of the world's terrain, in blocks.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Relief {
+    /// Share of the world's rolling hills (`hill_height`): 0 flat, 1 as they are, up to 3.
+    #[serde(default = "one")]
+    pub hills: f32,
+    /// Height of escarpments: steps of level ground with steep stone faces between them, in some areas.
+    #[serde(default)]
+    pub cliffs: f32,
+    /// Height of crags: rocky ridges and tors standing out of the ground here and there.
+    #[serde(default)]
+    pub crags: f32,
+    /// Height of small bumps a few blocks across, so no ground is table-flat.
+    #[serde(default = "one")]
+    pub roughness: f32,
+}
+
+impl Default for Relief {
+    fn default() -> Self {
+        Self { hills: 1.0, cliffs: 0.0, crags: 0.0, roughness: 1.0 }
+    }
+}
+
+fn one() -> f32 {
+    1.0
 }
 
 /// Patches of another variant on top of the ground (stone showing through grass, snow on gravel).
@@ -156,6 +188,22 @@ pub struct FeatureLayer {
     pub kinds: Vec<ContentId>,
 }
 
+/// A plant taking several cells (tall grass) grows whole: it is the stack's only plant, one cell wide and deep, and
+/// the stack is exactly as tall as it.
+fn check_tall_plant(cover: &GroundCover, content: &Content) -> Result<(), String> {
+    let tall = cover.plant.iter().filter_map(|plant| content.block_of(plant)).find(|block| !block.footprint.is_single());
+    let Some(block) = tall else { return Ok(()) };
+    let height = block.footprint.column_height();
+    require(
+        cover.plant.len() == 1 && height.is_some_and(|height| cover.height == [height, height]),
+        &format!(
+            "'ground_cover.plant': '{}' takes several cells, so it grows alone, one cell wide and deep, with 'height' its own ({:?} cells)",
+            block.id,
+            height.map_or([0, 0], |height| [height, height])
+        ),
+    )
+}
+
 fn check_cover(cover: &GroundCover, content: &Content) -> Result<(), String> {
     require(!cover.plant.is_empty(), "'ground_cover.plant' must list at least one plant")?;
     for plant in &cover.plant {
@@ -165,6 +213,7 @@ fn check_cover(cover: &GroundCover, content: &Content) -> Result<(), String> {
     check_chance("ground_cover.chance", cover.chance)?;
     check_chance("ground_cover.clumps", cover.clumps)?;
     check_range("ground_cover.height", cover.height, 1, 16)?;
+    check_tall_plant(cover, content)?;
     if let Some(vein) = &cover.vein {
         require(content.vein(vein.as_str()).is_some(), &format!("'ground_cover.vein': there is no vein '{vein}'"))?;
     }
@@ -192,6 +241,13 @@ fn check_patch(patch: &SurfacePatch, content: &Content) -> Result<(), String> {
     check_variant(&patch.block, content)?;
     check_chance("surface_patches.amount", patch.amount)?;
     check_lengths("surface_patches.", &[("size", patch.size)], 2.0)
+}
+
+fn check_relief(relief: &Relief) -> Result<(), String> {
+    require((0.0..=3.0).contains(&relief.hills), "'relief.hills' must be from 0 to 3")?;
+    require((0.0..=40.0).contains(&relief.cliffs), "'relief.cliffs' must be from 0 to 40 blocks")?;
+    require((0.0..=40.0).contains(&relief.crags), "'relief.crags' must be from 0 to 40 blocks")?;
+    require((0.0..=6.0).contains(&relief.roughness), "'relief.roughness' must be from 0 to 6 blocks")
 }
 
 fn check_strata(strata: &Strata, content: &Content) -> Result<(), String> {
@@ -231,5 +287,6 @@ pub(crate) fn parse_biome(text: &str, content: &Content) -> Result<Biome, String
     }
     require(parse_hex(&biome.map_color).is_some(), "'map_color' must be a '#rrggbb' color")?;
     check_biome_weather(&biome.weather)?;
+    check_relief(&biome.relief)?;
     Ok(biome)
 }

@@ -7,7 +7,8 @@ use super::container::{ContainerKind, ItemStack, item_stack, own_container_of_ki
 use crate::definitions::content;
 use crate::players::{GameMode, abilities_of};
 
-fn require_creative(ctx: &ReducerContext) -> Result<(), String> {
+/// Refuses a caller who is not in creative mode.
+pub fn require_creative(ctx: &ReducerContext) -> Result<(), String> {
     if abilities_of(ctx, ctx.sender()).game_mode != GameMode::Creative {
         return Err("only players in creative mode can do this".to_string());
     }

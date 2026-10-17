@@ -1,0 +1,14 @@
+[package]
+name = "voxeltech-animation"
+edition.workspace = true
+version.workspace = true
+
+# Creature animation: turns what a creature is doing (walking, falling, looking
+# around) into its animation file's inputs, eased so motions blend, and poses
+# its parts. Only the game (through the bridge) and blocktool's previews run
+# it; the server never does.
+[lib]
+name = "animation"
+
+[dependencies]
+voxeltech-content = { path = "../content" }

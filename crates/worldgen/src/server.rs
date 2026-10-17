@@ -1,14 +1,14 @@
 //! Talking to the SpacetimeDB server as its owner: connect, sync the module
 //! with its definitions, read the home world and palette, store sections.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::process::Command;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use spacetimedb_sdk::{DbContext, Table};
 
-use worldgen::generate::{GeneratedSection, Palette};
+use worldgen::generate::{GeneratedSection, Palette, SectionPart};
 use crate::module_bindings::*;
 
 const WAIT: Duration = Duration::from_secs(30);
@@ -73,8 +73,9 @@ pub fn clear_sections(conn: &DbConnection, world_id: u32) -> Result<(), String> 
     })
 }
 
-pub fn set_spawn(conn: &DbConnection, world_id: u32, (x, z): (i64, i64)) -> Result<(), String> {
-    wait_for_reducer("set_spawn", |done| conn.reducers.set_spawn_then(world_id, x, z, move |_, result| drop(done.send(reducer_outcome(result)))))
+/// Records the spawn found in the map `seed` grows; the server refuses it once the map was replaced.
+pub fn set_spawn(conn: &DbConnection, world_id: u32, seed: u64, (x, z): (i64, i64)) -> Result<(), String> {
+    wait_for_reducer("set_spawn", |done| conn.reducers.set_spawn_then(world_id, seed, x, z, move |_, result| drop(done.send(reducer_outcome(result)))))
 }
 
 /// Calls a reducer through `call` and waits for the server's answer.
@@ -153,14 +154,16 @@ pub struct PublishedWorld {
     pub palette_identity: Vec<(u16, String)>,
     pub world_id: u32,
     pub seed: u64,
-    pub spawn: (i64, i64),
+    /// None until the spawn area of the world's map is stored (a new map has none).
+    pub spawn: Option<(i64, i64)>,
     known_columns: KnownColumns,
 }
 
 impl PublishedWorld {
-    pub fn spawn_chunk(&self) -> (i32, i32) {
+    pub fn spawn_chunk(&self) -> Result<(i32, i32), String> {
+        let (x, z) = self.spawn.ok_or_else(|| format!("world {} has no stored spawn; generate its initial area first", self.world_id))?;
         let side = i64::from(content::SECTION_BLOCKS);
-        (self.spawn.0.div_euclid(side) as i32, self.spawn.1.div_euclid(side) as i32)
+        Ok((x.div_euclid(side) as i32, z.div_euclid(side) as i32))
     }
 
     pub fn has_column(&self, position: (i32, i32)) -> bool {
@@ -176,13 +179,13 @@ pub fn published_world(conn: &DbConnection) -> Result<PublishedWorld, String> {
         "SELECT * FROM block_palette".into(),
         "SELECT * FROM world".into(),
         "SELECT * FROM world_spawn".into(),
+        "SELECT * FROM new_map".into(),
     ])?;
     let definitions = conn.db.definition_file();
     let files = definitions.iter().map(|row| (row.path, row.text));
     let content = content::parse_content(files).map_err(|err| format!("server definitions: {err}"))?;
     let (world_id, seed) = find_world(conn, content.home_world_type().id.as_str())?;
-    let spawn = conn.db.world_spawn().iter().find(|row| row.world_id == world_id)
-        .ok_or_else(|| format!("world {world_id} has no stored spawn; generate its initial area first"))?;
+    let spawn = conn.db.world_spawn().iter().find(|row| row.world_id == world_id).map(|row| (row.x, row.z));
     let mut palette_identity: Vec<_> = conn.db.block_palette().iter().map(|row| (row.number, row.variant)).collect();
     palette_identity.sort();
     let world = PublishedWorld {
@@ -191,11 +194,26 @@ pub fn published_world(conn: &DbConnection) -> Result<PublishedWorld, String> {
         palette_identity,
         world_id,
         seed,
-        spawn: (spawn.x, spawn.z),
+        spawn,
         known_columns: Arc::new(Mutex::new(HashSet::new())),
     };
     track_columns(conn, &world);
     Ok(world)
+}
+
+/// Whether the map in `world` is no longer the world's: it has another seed, its old map is being
+/// removed, or the spawn `world` knows is gone. `/newworld` removes the spawn even when it keeps the
+/// seed, and only `set_spawn` puts one back, so a replacement cannot be missed. The server sends
+/// these changes before it answers any write it then refused.
+pub fn map_replaced(conn: &DbConnection, world: &PublishedWorld) -> bool {
+    let seed_changed = conn.db.world().id().find(&world.world_id).is_none_or(|row| row.seed != world.seed);
+    let spawn_gone = world.spawn.is_some() && conn.db.world_spawn().world_id().find(&world.world_id).is_none();
+    seed_changed || spawn_gone || is_clearing(conn, world.world_id)
+}
+
+/// Whether the server is still removing the world's old map (`/newworld`): nothing new may be stored yet.
+pub fn is_clearing(conn: &DbConnection, world_id: u32) -> bool {
+    conn.db.new_map().world_id().find(&world_id).is_some_and(|row| row.clearing)
 }
 
 /// A column becomes known when any of its sections reaches the local cache. The SDK puts the
@@ -234,21 +252,24 @@ pub fn column_sections(
             if row.edited {
                 return Err(format!("column {position:?} level {} is player-edited; journal retained without world writes", row.level));
             }
-            Ok(GeneratedSection { chunk_x: row.chunk_x, chunk_z: row.chunk_z, level: row.level, blocks: row.blocks })
+            let parts = row.parts.iter().map(|entry| SectionPart { cell: entry.cell, part: entry.part }).collect();
+            Ok(GeneratedSection { chunk_x: row.chunk_x, chunk_z: row.chunk_z, level: row.level, blocks: row.blocks, parts })
         })
         .collect()
 }
 
-/// Sends every section and waits until the server has answered each one.
-pub fn submit_sections(conn: &DbConnection, world_id: u32, sections: Vec<GeneratedSection>) -> Result<(), String> {
-    let total = sections.len();
+/// Sends the sections of each chunk column in one call, so the game receives one update per
+/// column, and waits until the server has answered each column. They are land of the map `seed`
+/// grows: the server refuses them once the map was replaced.
+pub fn submit_sections(conn: &DbConnection, world_id: u32, seed: u64, sections: Vec<GeneratedSection>) -> Result<(), String> {
+    let columns = by_column(sections);
+    let total = columns.len();
     let (sender, receiver) = mpsc::channel();
-    for section in sections {
+    for ((chunk_x, chunk_z), levels) in columns {
         let sender = sender.clone();
-        let position = (section.chunk_x, section.chunk_z, section.level);
         conn.reducers
-            .submit_section_then(world_id, section.chunk_x, section.chunk_z, section.level, section.blocks, move |_, result| {
-                drop(sender.send((position, reducer_outcome(result))))
+            .submit_sections_then(world_id, seed, chunk_x, chunk_z, levels, move |_, result| {
+                drop(sender.send(((chunk_x, chunk_z), reducer_outcome(result))))
             })
             .map_err(|err| err.to_string())?;
     }
@@ -257,13 +278,23 @@ pub fn submit_sections(conn: &DbConnection, world_id: u32, sections: Vec<Generat
         let (position, outcome) = receiver.recv_timeout(WAIT).map_err(|_| "timed out waiting for the server".to_string())?;
         if let Err(message) = outcome {
             refused += 1;
-            eprintln!("section {position:?} refused: {message}");
+            eprintln!("column {position:?} refused: {message}");
         }
     }
     if refused > 0 {
-        return Err(format!("the server refused {refused} of {total} sections"));
+        return Err(format!("the server refused {refused} of {total} columns"));
     }
     Ok(())
+}
+
+fn by_column(sections: Vec<GeneratedSection>) -> BTreeMap<(i32, i32), Vec<ColumnSection>> {
+    let mut columns: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for section in sections {
+        let column = columns.entry((section.chunk_x, section.chunk_z)).or_default();
+        let parts = section.parts.into_iter().map(|entry| CellPart { cell: entry.cell, part: entry.part }).collect();
+        column.push(ColumnSection { level: section.level, blocks: section.blocks, parts });
+    }
+    columns
 }
 
 fn reducer_outcome<E: std::fmt::Display>(result: Result<Result<(), String>, E>) -> Result<(), String> {

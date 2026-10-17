@@ -1,0 +1,52 @@
+{
+  "id": "voxeltech:snowblossom_grove",
+  "name": "Snowblossom Grove",
+  "place": "land",
+  "temperature": 0.1,
+  "humidity": 0.62,
+  "variety": 0.85,
+  "surface": "voxeltech:snow",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 9,
+      "chance": 0.4,
+      "kinds": [
+        "voxeltech:snowblossom_tree"
+      ]
+    },
+    {
+      "spacing": 17,
+      "chance": 0.1,
+      "kinds": [
+        "voxeltech:spruce_bush"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:leaf_litter/pink"
+      ],
+      "chance": 0.05,
+      "clumps": 0.6
+    },
+    {
+      "plant": [
+        "voxeltech:flower/frost_lily"
+      ],
+      "chance": 0.02,
+      "clumps": 0.8
+    }
+  ],
+  "relief": {"hills": 1.3, "cliffs": 5, "crags": 4, "roughness": 1.5},
+  "map_color": "#f5d8e8",
+  "weather": {
+    "wind": 0.7,
+    "precipitation": 1.0
+  }
+}

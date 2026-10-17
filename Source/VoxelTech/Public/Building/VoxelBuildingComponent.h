@@ -38,12 +38,24 @@ public:
 	void SelectSlot(int32 Slot);
 	/** Moves the selection by Delta slots, wrapping around (the mouse wheel). */
 	void CycleSlot(int32 Delta);
+	/**
+	 * Puts the item of the block aimed at in hand, as Minecraft's middle click does: selects its hotbar slot when the
+	 * hotbar holds it, otherwise asks the server to bring it into the slot in hand when empty, else the first empty
+	 * slot, else the slot in hand (in creative a full stack, which replaces what was there; in survival the backpack's
+	 * stack, swapped with it). Nothing happens in survival when the player carries none.
+	 */
+	void PickBlock();
 
 	void SetBreakHeld(bool bHeld);
 	void SetPlaceHeld(bool bHeld);
 
 	/** How far the block being broken is, from 0 to 1; 0 when nothing is being broken. */
 	float GetBreakProgress() const;
+
+	/** Whether the hand is at work: breaking the block aimed at, or just after asking to break or place one. The body swings its arm. */
+	bool IsSwinging() const { return (bBreakHeld && Aimed.IsSet()) || BreakCooldown > 0.f || PlaceCooldown > 0.f; }
+	/** Whether the hand's last swing placed a block rather than broke one; it holds until the next, so a swing ends as it began. */
+	bool IsPlacing() const { return bPlacedLast; }
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -53,6 +65,8 @@ protected:
 
 private:
 	TOptional<FTarget> Aim() const;
+	/** The ID of the item that places the block aimed at; empty when none is aimed at. */
+	FString AimedItem() const;
 	/** The first block within reach whose shape the ray from Start along Direction (blocks) meets. */
 	TOptional<FTarget> AimAlong(const FVector& Start, const FVector& Direction, const FVoxelGameplayCore& Core,
 		const UVoxelTerrainSubsystem& Terrain) const;
@@ -60,6 +74,8 @@ private:
 	void StartBreaking(const FIntVector& Block);
 	void AskToBreak(const FIntVector& Block);
 	void Place(const FTarget& Target, float DeltaTime);
+	/** Whether the selected hotbar slot holds an item that spawns a creature (a spawn egg). */
+	bool HoldsSpawnEgg() const;
 	void ShowOutline(const TOptional<FTarget>& Target);
 	void BuildOutline();
 	/** Rebuilds the outline's edges around a box of Size (centimeters, Unreal's axes) from its lowest corner. */
@@ -70,6 +86,7 @@ private:
 	int32 SelectedSlot = 0;
 	bool bBreakHeld = false;
 	bool bPlaceHeld = false;
+	bool bPlacedLast = false;
 	/** Seconds until another break or place may be asked for while the button stays held. */
 	float BreakCooldown = 0.f;
 	float PlaceCooldown = 0.f;

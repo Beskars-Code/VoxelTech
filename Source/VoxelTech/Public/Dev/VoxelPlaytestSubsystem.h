@@ -40,8 +40,9 @@ class UVoxelItemsSubsystem;
  * at tour stage 2, logs the old and new values, and leaves it active through final measurement.
  * -VoxelPlaytestShots="name time camera [chat|chat];..." saves several views in one run, so a look check pays the
  * game's start once: after the settle, each shot holds the sky at its time (hh:mm or clock), looks from its camera
- * (X,Height,Z,Yaw,Pitch as -VoxelPlaytestCamera, or - for the player's view), sends its chat lines, waits a few
- * seconds and saves <screenshot>_<name>.png. Shots record no frame timing; use a single capture for that.
+ * (X,Height,Z,Yaw,Pitch as -VoxelPlaytestCamera, or - for the player's view), sends its chat lines, waits
+ * -VoxelPlaytestShotSettle=N seconds (and, when its chat moved the player, until they have landed) and saves
+ * <screenshot>_<name>.png. Shots record no frame timing; use a single capture for that.
  */
 UCLASS()
 class VOXELTECH_API UVoxelPlaytestSubsystem : public UWorldSubsystem
@@ -49,6 +50,9 @@ class VOXELTECH_API UVoxelPlaytestSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	/** Whether this run is a playtest (-VoxelPlaytest=<png>): it plays on its own, with no start menu or saved settings. */
+	static bool IsPlaytestRun();
+
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Deinitialize() override;
 
@@ -104,9 +108,13 @@ private:
 	void HorizonTourScreenshotProcessed();
 	bool RestoreHorizonTourView();
 	void EndHorizonTour();
-	/** -VoxelPlaytestShots: sets up the next shot's view, then CutToShot and SaveShot take it; quits after the last. */
+	/** -VoxelPlaytestShots: sets up the next shot's view, then AwaitShot, CutToShot and SaveShot take it; quits after the last. */
 	void TakeShot();
 	bool LookFrom(const FString& Camera);
+	/** Waits out the shot's settle, and after its chat moved the player (/tp), until they have landed. */
+	void AwaitShot();
+	/** The player stands where the shot's /tp put them: its move has come back and they have arrived. True without a /tp. */
+	bool HasShotLanded() const;
 	void CutToShot();
 	void SaveShot();
 	void ShotProcessed();
@@ -150,6 +158,10 @@ private:
 	{
 		TArray<FShot> List;
 		int32 Next = 0;
+		/** World time the current shot's view was set up. */
+		double Started = 0;
+		/** The player's move count before the current shot's /tp; unset when it sends none. */
+		TOptional<uint32> MovesBefore;
 		bool bPending = false;
 		TWeakObjectPtr<ACameraActor> Camera;
 		FDelegateHandle ProcessedHandle;

@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:stick",
+  "name": "Stick",
+  "stack": 64,
+  "model": {
+    "size": [2, 14, 2],
+    "colors": { "wood_dark": "#5a3d22", "wood": "#76522f", "wood_light": "#8f6a3f" },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [1, 13, 1], "color": "wood" } },
+      { "noise": { "colors": ["wood_dark", "wood", "wood_light"], "scale": 2, "seed": 901, "only": ["wood"] } }
+    ]
+  }
+}

@@ -1,12 +1,12 @@
 # Writing creatures, wearables and items
 
-Creatures (the player, later animals and monsters), what they look like and what they wear are definition files, like blocks. A new creature is its entity file plus at least one wearable that paints it (otherwise it has no voxels to show). A new creature, skin, haircut, shirt or armor piece is a new file; no code names it. Run the commands from the repository root.
+Creatures (the player, a pig, later more animals and monsters), what they look like and what they wear are definition files, like blocks. A new creature is its entity file plus at least one wearable that paints it (otherwise it has no voxels to show), and the animation it plays (`definitions/animations/`, see [animations.md](animations.md)), which it can share with similar creatures. A new creature, skin, haircut, shirt or armor piece is a new file; no code names it. Run the commands from the repository root.
 
 ## The loop
 
 1. Write or change a file in `definitions/entities/`, `definitions/wearables/` or `definitions/items/`.
 2. Check every definition: `cargo run -q --manifest-path crates/Cargo.toml -p blocktool -- validate`
-3. Look at it: `cargo run -q --manifest-path crates/Cargo.toml -p blocktool -- preview voxeltech:player` renders the creature as it starts (its default appearance wearing its starting items) to `Saved/BlockPreviews/`. Preview a wearable or item ID to see that starting look wearing it instead.
+3. Look at it: `cargo run -q --manifest-path crates/Cargo.toml -p blocktool -- preview voxeltech:player` renders the creature as it starts (its default appearance wearing its starting items) to `Saved/Previews/Creatures/`. Preview a wearable or item ID to see that starting look wearing it instead. Watch it move with `blocktool animate voxeltech:player` ([animations.md](animations.md#the-loop)).
 4. Repeat until the picture is right. To see it in the game, publish, run `spacetime call --server local voxeltech sync_content`, and use the playtest check with `-VoxelPlaytestView=front` (see AGENTS.md).
 
 ## Creatures: `definitions/entities/`
@@ -27,9 +27,11 @@ Creatures (the player, later animals and monsters), what they look like and what
     "starting": ["voxeltech:flannel_shirt", "voxeltech:jeans", "voxeltech:work_boots"]
   },
   "parts": [
-    { "name": "head", "size": [16, 18, 16], "at": [-8, 41, -8], "pivot": [0, 42, 0], "animation": "look" },
-    { "name": "right_leg", "size": [10, 22, 9], "at": [-5, 0, -1], "pivot": [0, 21, 3.5], "animation": { "swing": { "angle": 40, "phase": 0 } } }
+    { "name": "body", "size": [10, 23, 16], "at": [-5, 20, -8], "pivot": [0, 21, 0] },
+    { "name": "head", "size": [16, 18, 16], "at": [-8, 41, -8], "pivot": [0, 42, 0], "parent": "body" },
+    { "name": "right_leg", "size": [10, 22, 9], "at": [-5, 0, -1], "pivot": [0, 21, 3.5], "bend": { "name": "right_shin", "below": 11 } }
   ],
+  "animation": "voxeltech:humanoid",
   "stats": [
     { "id": "health", "name": "Health", "max": 100, "icon": "voxeltech:heart", "color": "#E0524A" }
   ]
@@ -40,10 +42,12 @@ Creatures (the player, later animals and monsters), what they look like and what
 | --- | --- |
 | `player` | Optional, `false` by default. Exactly one creature is the player. |
 | `body` | The hitbox, in blocks: a box with a square footprint `width` wide and `height` tall, and the eyes at `eye_height` above the feet. It never turns, so it never catches on block corners. |
-| `movement` | How it moves. `walk`: `speed` in blocks per second, and `jump_speed`, the upward speed of a jump in blocks per second. How high a jump goes depends on the world's gravity (`physics` in the world file), so the same creature jumps higher on the Moon. Optional `fly_speed` (blocks per second): the creature can fly when allowed (the player in creative or with `/fly`). |
+| `movement` | How it moves. `walk`: `speed` in blocks per second, and `jump_speed`, the upward speed of a jump in blocks per second. How high a jump goes depends on the world's gravity (`physics` in the world file), so the same creature jumps higher on the Moon. Optional `run_speed` (blocks per second): how fast it runs, such as the player sprinting; without it, it runs at `speed`. Optional `fly_speed` (blocks per second): the creature can fly when allowed (the player in creative or with `/fly`). |
 | `appearance` | What the creature itself looks like, always drawn: its `slots` in paint order, and the wearable each one starts with. |
 | `equipment` | What it wears, drawn over its appearance: its `slots` in paint order, and the items it `starting` wears (each in its wearable's slot). |
 | `parts` | The boxes of its model (see below). |
+| `animation` | Optional: the animation it plays, from `definitions/animations/` ([animations.md](animations.md)). It must move only parts the creature has. Without one, it holds still. |
+| `stride` | Optional: blocks walked per stride (a step with each foot) for this creature's legs, replacing its animation's `stride`, so creatures with longer or shorter legs share one animation without their feet slipping. |
 | `stats` | Optional: values the server keeps for each creature of this type, shown as bars (see below). Only the player has them so far. |
 
 Slots paint in order, appearance first, then equipment: a later slot paints over an earlier one. Slot and part names use lowercase letters, digits and underscores.
@@ -57,7 +61,8 @@ Positions are in voxels (1/31 of a block, the same voxels as blocks) from the po
 | `size` | Voxels along x, y and z, each from 1 to 255. |
 | `at` | The part's corner with the lowest x, y and z. Every part stays within 1024 voxels of the feet (`at` and `at` plus `size`, on each axis). |
 | `pivot` | The joint it turns around (halves allowed). |
-| `animation` | Optional. `"look"`: tilts up and down with where the creature looks (a head). `{ "swing": { "angle": 40, "phase": 0 } }`: swings forward and back while walking, up to `angle` degrees (0 to 180); `phase` (0 to 1) is where in the stride it starts, and limbs that move opposite each other differ by 0.5. |
+| `parent` | Optional: a part listed above it that it rides on. It moves with that part, then turns on its own joint: a head on a body bobs with it, an ear on a head turns with it. Without one, it rides on the creature. |
+| `bend` | Optional: a joint inside the part, `{ "name": "right_shin", "below": 11 }`. The rows below height `below` (1 to its height minus 1) become a part of their own named `name`, riding on the rest and turning at the cut, at the part's pivot `x` and `z`: a forearm on an arm, a shin on a leg. Wearables still paint the whole part (`right_leg`), so a bent limb keeps every voxel they paint; animations move both pieces. Each bend also adds four joint fillers (`right_shin_joint_1` to `_4`): copies of the row on each side of the cut, drawn a hair smaller, turning evenly between the two pieces (a fifth, two fifths, ... of the way the lower piece turns), so a bent knee or elbow fills in with steps instead of opening a notch. They follow by themselves; animations never need to name them. |
 
 Give each part spare room around the bare body (the player has 1 voxel, and 3 above the head) so hair, hats and thick clothes can add volume that moves with the part. Two parts must not paint the same voxel, or their faces flicker.
 
@@ -93,9 +98,12 @@ A wearable paints one slot of one creature: a skin, a face, a haircut, a shirt, 
 }
 ```
 
-- `parts` maps a part name to its steps: the same steps as block models (`box`, `noise`, `coat`, `spots`, `relief`, `pattern`, see [blocks.md](blocks.md#steps)). Coordinates are in the part's own box, from 0 to its `size` minus 1, and faces are the part's sides: `east` is its front, `west` its back, `south` its right, `north` its left. Limits written for the 31-voxel block cube follow the part's size instead (a `coat` is at most as deep as the part along that face).
+- `parts` maps a part name to its steps (a bent part is painted whole, by its own name: `right_leg`, never `right_shin`): the same steps as block models (`box`, `noise`, `coat`, `spots`, `relief`, `pattern`, see [blocks.md](blocks.md#steps)). Coordinates are in the part's own box, from 0 to its `size` minus 1, and faces are the part's sides: `east` is its front, `west` its back, `south` its right, `north` its left. Limits written for the 31-voxel block cube follow the part's size instead (a `coat` is at most as deep as the part along that face).
 - Each wearable names only its own colors, so two wearables can both call a color `base`.
+- `glow` (optional): colors that shine by themselves, like a block's glow: `"glow": { "colors": ["spot"], "strength": 0.8 }` (strength above 0, at most 1). The game draws them brighter than lit (the creature material's emissive). Previews do not show it; see it in a dark place in the game.
+- `vary` (optional): colors whose hue differs from one creature to the next, `"vary": { "colors": ["skin", "skin_dark"], "hue": 180 }`, turning all of them by the same amount, up to `hue` degrees either way (180 reaches every hue). Each creature keeps its own colors (the game numbers it), and glowing colors glow in their turned hue. `blocktool preview` of a look that varies also writes `<name>_colors.png`, eight numbered creatures side by side.
 - A wearable for an appearance slot is a look (skins, faces, hair). A wearable for an equipment slot is shown by an item.
+- Variants of an animal (a brown cow, a black sheep) are more wearables for the same creature and appearance slot, named `<animal>_<variant>` (`cow_brown`, `sheep_wool_black`). `appearance.default` picks the one previews show; whatever spawns animals picks among all of a slot's wearables. A sheep's fleece is its own slot (`wool`) over its `skin`, so shearing can take it off.
 - To change only the shirt, write a new `shirt` wearable and an item that wears it. To replace the whole look, write a `skin` wearable that paints every part, and leave the other appearance slots out of `appearance.default`.
 
 ## Items: `definitions/items/`
@@ -111,6 +119,8 @@ A wearable paints one slot of one creature: a skin, a face, a haircut, a shirt, 
 | Field | Meaning |
 | --- | --- |
 | `stack` | Optional, 1 by default: how many fit in one slot, up to 999. |
+| `model` | Optional: a small voxel model drawn as its icon, for an item that is neither a block nor worn (a stick), written like an effect's shape ([effects.md](effects.md#the-file-definitionseffects)): `size` (1 to 15 voxels a side), `colors` and `steps`. Look at it with `blocktool item-icons voxeltech:stick`. Without one (and without `wear`), an item has no icon. |
+| `spawns` | Optional: a creature it puts on the ground where it is used, a spawn egg (`"spawns": "voxeltech:pig"`). In creative mode, using it on a block (right click) asks the server's `spawn_creature`, which checks reach, a free cell on solid ground and creative mode, picks one of the creature's variants at random (one wearable for each appearance slot its default fills; a slot left out of the default, such as a dog's collar, stays empty) and a number for its colors, and adds a row to the public `creature` table; the egg is not used up. Every creature has one: `definitions/items/<animal>_spawn_egg.json`, an egg in the creature's two colors. Operators remove a world's creatures with `/creatures clear`. Creatures stand still for now (no movement or AI yet); the game draws each with its animated body (`Creatures/UVoxelCreaturesSubsystem`). |
 | `wear` | Optional: the wearable it shows when worn. It goes in that wearable's equipment slot and always stacks to 1. Its icon is drawn from that wearable's voxels, seen from the front, a little from above and its left; look at it with `blocktool item-icons voxeltech:jeans` (see [blocks.md](blocks.md#icon)). |
 
 Items sit in container slots on the server: each player has a backpack (27 slots) and an equipment container (one slot per equipment slot, in order). Only the server moves items (`move_stack`, `quick_move`), and an equipment slot only takes an item worn there.
@@ -136,4 +146,4 @@ Small pixel-art pictures for the screens: a heart beside health, a sun for clear
 | `pixels` | Rows from the top, 1 to 16 of them, each with the same 1 to 16 characters. `.` is a transparent pixel; any other character is a palette color. |
 | `palette` | Each character of `pixels` and its color as `#rrggbb`. Every one is used. |
 
-Draw them 11 by 11 (9 by 9 inside a dark outline reads well on light and dark panels). Look at one with `blocktool preview voxeltech:heart`: it is drawn scaled up, on a dark and a light background, into `Saved/BlockPreviews/icon_voxeltech_heart.png`. The game draws each icon pixel as one GUI pixel, with nearest filtering, so pixels stay sharp at any icon size.
+Draw them 11 by 11 (9 by 9 inside a dark outline reads well on light and dark panels). Look at one with `blocktool preview voxeltech:heart`: it is drawn scaled up, on a dark and a light background, into `Saved/Previews/Icons/icon_voxeltech_heart.png`. The game draws each icon pixel as one GUI pixel, with nearest filtering, so pixels stay sharp at any icon size.

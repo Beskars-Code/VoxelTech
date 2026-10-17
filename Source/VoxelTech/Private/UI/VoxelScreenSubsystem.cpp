@@ -16,13 +16,15 @@ namespace
 
 	/** Draws above the game's own widgets. */
 	constexpr int32 ScreenLayer = 10;
+	/** Draws above the loading screen too (UVoxelLoadingScreenSubsystem). */
+	constexpr int32 MenuLayer = 200;
 
 	/** Fills the viewport, centers the framed screen, and closes it on Esc or its close key. */
 	class SVoxelScreenHost : public SCompoundWidget
 	{
 	public:
 		SLATE_BEGIN_ARGS(SVoxelScreenHost) {}
-			SLATE_ARGUMENT(FKey, CloseKey)
+			SLATE_ARGUMENT(TArray<FKey>, CloseKeys)
 			SLATE_ARGUMENT(EHorizontalAlignment, Placement)
 			SLATE_ARGUMENT(EVerticalAlignment, VerticalPlacement)
 			SLATE_EVENT(FSimpleDelegate, OnClose)
@@ -32,7 +34,7 @@ namespace
 
 		void Construct(const FArguments& InArgs)
 		{
-			CloseKey = InArgs._CloseKey;
+			CloseKeys = InArgs._CloseKeys;
 			OnClose = InArgs._OnClose;
 			OnKey = InArgs._OnKey;
 			// A screen at a side keeps off the window's edge; a centered one needs no margin, and one that fills the window keeps its own.
@@ -62,7 +64,7 @@ namespace
 			{
 				return FReply::Handled();
 			}
-			if (IsCloseKey(InKeyEvent.GetKey()))
+			if (IsCloseKey(InKeyEvent))
 			{
 				OnClose.ExecuteIfBound();
 				return FReply::Handled();
@@ -71,12 +73,14 @@ namespace
 		}
 
 	private:
-		bool IsCloseKey(const FKey& Key) const
+		bool IsCloseKey(const FKeyEvent& Event) const
 		{
-			return Key == EKeys::Escape || (CloseKey.IsValid() && Key == CloseKey);
+			// A close key that types a letter (the inventory's E) is typed instead while a text box has the keyboard.
+			const bool bTyping = FChar::IsPrint(static_cast<TCHAR>(Event.GetCharacter())) && !HasKeyboardFocus();
+			return Event.GetKey() == EKeys::Escape || (!bTyping && CloseKeys.Contains(Event.GetKey()));
 		}
 
-		FKey CloseKey;
+		TArray<FKey> CloseKeys;
 		FSimpleDelegate OnClose;
 		FOnVoxelScreenKey OnKey;
 	};
@@ -93,8 +97,13 @@ void UVoxelScreenSubsystem::Open(const TSharedRef<FVoxelScreen>& Screen, const F
 	}
 	Current = Screen;
 	const TSharedRef<SWidget> Content = Screen->BuildContent();
+	TArray<FKey> CloseKeys = Screen->GetCloseKeys();
+	if (CloseKey.IsValid())
+	{
+		CloseKeys.AddUnique(CloseKey);
+	}
 	TSharedRef<SWidget> NewHost = SNew(SVoxelScreenHost)
-		.CloseKey(CloseKey)
+		.CloseKeys(CloseKeys)
 		.Placement(Screen->GetPlacement())
 		.VerticalPlacement(Screen->GetVerticalPlacement())
 		.OnClose(FSimpleDelegate::CreateUObject(this, &UVoxelScreenSubsystem::Close))
@@ -103,7 +112,7 @@ void UVoxelScreenSubsystem::Open(const TSharedRef<FVoxelScreen>& Screen, const F
 			Screen->IsFramed() ? StaticCastSharedRef<SWidget>(SNew(SVoxelPanel).Title(Screen->GetTitle())[Content]) : Content
 		];
 	Host = NewHost;
-	Player->ViewportClient->AddViewportWidgetContent(NewHost, ScreenLayer);
+	Player->ViewportClient->AddViewportWidgetContent(NewHost, Screen->IsMenu() ? MenuLayer : ScreenLayer);
 	FInputModeUIOnly InputMode;
 	const TSharedPtr<SWidget> Focus = Screen->GetFocusTarget();
 	InputMode.SetWidgetToFocus(Focus ? Focus : TSharedPtr<SWidget>(NewHost));
@@ -153,5 +162,5 @@ void UVoxelScreenSubsystem::Deinitialize()
 
 bool UVoxelScreenSubsystem::IsHudCovered() const
 {
-	return Current && Current->CoversHud();
+	return bHudHidden || (Current && Current->CoversHud());
 }

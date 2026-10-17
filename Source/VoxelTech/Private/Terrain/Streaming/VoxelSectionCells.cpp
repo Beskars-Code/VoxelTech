@@ -10,6 +10,8 @@ namespace
 	constexpr int32 CellChunks = 8;
 	/** How many chunk columns past every square a cell stays subscribed. */
 	constexpr int32 KeepChunks = 8;
+	/** At most this many cells wait for the server at once, so their arrivals (about 60 ms each) land in different frames. */
+	constexpr int32 MostWaitingCells = 2;
 
 	/** The cell holding a chunk column coordinate, rounding down for negative ones. */
 	int32 CellOf(int32 Chunk)
@@ -111,8 +113,10 @@ int32 UVoxelSectionCells::SubscribeMissing(const TArray<FVoxelChunkSquare>& Squa
 		return Handle && !(*Handle)->IsEnded();
 	});
 	Missing.Sort([&Squares](const FIntPoint& A, const FIntPoint& B) { return DistanceToNearest(A, Squares) < DistanceToNearest(B, Squares); });
-	for (const FIntPoint& Cell : Missing) { Subscribe(Cell); }
-	return Missing.Num();
+	const int32 Waiting = static_cast<int32>(Algo::CountIf(Cells, [](const auto& Pair) { return !Pair.Value->IsActive() && !Pair.Value->IsEnded(); }));
+	const int32 Added = FMath::Clamp(MostWaitingCells - Waiting, 0, Missing.Num());
+	for (int32 Index = 0; Index < Added; ++Index) { Subscribe(Missing[Index]); }
+	return Added;
 }
 
 void UVoxelSectionCells::Subscribe(const FIntPoint& Cell)

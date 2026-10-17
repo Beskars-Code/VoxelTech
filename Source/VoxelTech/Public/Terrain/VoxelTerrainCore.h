@@ -35,6 +35,8 @@ struct FVoxelBlockSpot
 	uint16 Number = 0;
 	FIntVector Block;
 	EFacingType Facing = EFacingType::Up;
+	/** Whether its block takes one cell; a bigger one (a tall torch) is never turned at random. */
+	bool bSingleCell = true;
 };
 
 /** A block that plays ambient effects (a torch's flame, leaves falling): its palette number, its block
@@ -66,9 +68,10 @@ struct FVoxelFacing
 	static bool IsSide(EFacingType Facing);
 
 	/** The quarter turns from north (east is one) a plant is drawn turned by: to its facing on a side (a wall
-	 *  torch), otherwise by a hash of where it stands so a meadow does not repeat. Only Block's place in its chunk
+	 *  torch), otherwise by a hash of where it stands so a meadow does not repeat, unless its block takes several
+	 *  cells (bSingleCell false), whose cells must stay where its footprint says. Only Block's place in its chunk
 	 *  column counts, so world and column-local positions give the same. */
-	static int32 PlantTurns(uint16 Number, const FIntVector& Block, EFacingType Facing);
+	static int32 PlantTurns(uint16 Number, const FIntVector& Block, EFacingType Facing, bool bSingleCell);
 };
 
 /** Plants, lights and ambient effects belonging to one section or merged column. */
@@ -183,8 +186,9 @@ public:
 	FString HomeWorldType() const;
 
 	/** Meshes one section from PaddedSide cubed palette numbers (x fastest, then z, then y). Facings holds the way each
-	 *  of its own SectionBlocks cubed blocks faces, in the same order, or nothing when every block faces up. */
-	FVoxelCachedSectionMeshes MeshSection(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings) const;
+	 *  of its own SectionBlocks cubed blocks faces, in the same order, or nothing when every block faces up; CellParts which
+	 *  part of its block each holds, or nothing when every one is a block's first (only those draw, light and play). */
+	FVoxelCachedSectionMeshes MeshSection(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings, const TArray<uint16>& CellParts) const;
 
 	/** Whether a palette number is a liquid, such as water. */
 	bool IsLiquid(uint16 Number) const;
@@ -212,6 +216,13 @@ public:
 
 	/** The box around what AimHits can hit in such a block, in blocks from its lowest corner (x east, y up, z south). */
 	FBox AimBox(uint16 Number, EFacingType Facing, int32 Turns) const;
+
+	/** Where part Part of a block of palette number Number facing Facing is from its first part, the cell it was placed
+	 *  in (blocks: x east, y up, z south); zero for a part it does not have. */
+	FIntVector PartOffset(uint16 Number, EFacingType Facing, uint16 Part) const;
+
+	/** How many cells a block of palette number Number takes: 1 for most blocks (and air), 2 for a tall torch. */
+	uint16 Parts(uint16 Number) const;
 
 	/** The light of every block that gives some, by palette number. */
 	const TMap<uint16, FVoxelBlockLight>& GetLights() const { return Lights; }
@@ -249,8 +260,9 @@ private:
 	static FVoxelAtlasLayout ToLayout(const struct VtAtlas& Atlas);
 
 	/** The plant blocks, the blocks giving light and the blocks playing ambient effects inside a padded section, with
-	 *  the ways they face (Facings as MeshSection takes it). */
-	void FindSpots(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings, FVoxelSectionSpots& OutSpots) const;
+	 *  the ways they face (Facings and CellParts as MeshSection takes them). A cell holding a later part of its block is
+	 *  none of these: the block's first cell draws its whole model, gives its light and plays its effects. */
+	void FindSpots(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings, const TArray<uint16>& CellParts, FVoxelSectionSpots& OutSpots) const;
 	void AddSpot(const FVoxelBlockSpot& Spot, bool bAirBelow, FVoxelSectionSpots& OutSpots) const;
 	static FVoxelCachedSectionMesh ToCachedMesh(const struct VtMesh& Raw);
 

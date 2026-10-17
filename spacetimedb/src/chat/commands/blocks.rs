@@ -25,8 +25,11 @@ fn setblock(ctx: &ReducerContext, arguments: &[&str]) -> Outcome {
         let value = coordinate(word, base[axis], false).ok_or_else(|| format!("{word} is not a number or ~"))?;
         at[axis] = value.floor() as i64;
     }
-    put_block(ctx, from.world_id, at, variant_named(block).as_deref(), facing)?;
-    Ok(format!("Set {} {} {} to {block} facing {}", at[0], at[1], at[2], facing.name()))
+    let variant = variant_named(block);
+    put_block(ctx, from.world_id, at, variant.as_deref(), facing)?;
+    // Air keeps no facing, so the reply names none.
+    let facing_words = if variant.is_some() { format!(" facing {}", facing.name()) } else { String::new() };
+    Ok(format!("Set {} {} {} to {block}{facing_words}", at[0], at[1], at[2]))
 }
 
 /// The coordinates, the block and the facing (up unless a side is given) of a `/setblock` line.

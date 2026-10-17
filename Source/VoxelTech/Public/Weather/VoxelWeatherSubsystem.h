@@ -13,7 +13,7 @@ class UMaterialParameterCollection;
 
 /**
  * The weather the player sees and hears. Builds the world's weather (crates/weather) from
- * the server's definitions and seed, reads the server's weather rows (forced weather and
+ * the server's definitions and seed (again when the world gets a new seed), reads the server's weather rows (forced weather and
  * offsets, set by operators with /weather, /wind and /precipitation), and every frame:
  * eases the weather at the camera toward its latest sample, drives the clouds, fog,
  * precipitation and sound (AVoxelWeatherActor), tells the sky (UVoxelSkySubsystem) how dark
@@ -67,7 +67,12 @@ protected:
 
 private:
 	void Start();
-	void FinishStart(TSharedPtr<FVoxelWeatherCore, ESPMode::ThreadSafe> Built, const FString& Error);
+	/** Builds the weather for the world's seed on a worker; a later seed makes this build stale, and FinishStart drops it. */
+	void Build(const FWorldType& World);
+	/** Takes the weather built for Seed: the first one starts everything, a later one (a new seed) replaces the weather and its map. */
+	void FinishStart(TSharedPtr<FVoxelWeatherCore, ESPMode::ThreadSafe> Built, const FString& Error, uint64 Seed);
+	/** Makes the weather map from Core, and loads the wind values (MPC_Weather) plants and leaves read with it. */
+	void MakeMap();
 	void ListenToRows();
 	/** Rebuilds Overrides from the server's weather rows for this world. */
 	void ReadOverrides();
@@ -79,6 +84,8 @@ private:
 	void UpdateCollection(float DeltaTime);
 	void PlayEvents(const FVector& Camera);
 
+	UFUNCTION()
+	void HandleWorldUpdate(const FEventContext& Context, const FWorldType& OldRow, const FWorldType& NewRow);
 	UFUNCTION()
 	void HandleForcedInsert(const FEventContext& Context, const FForcedWeatherType& NewRow);
 	UFUNCTION()
@@ -94,6 +101,8 @@ private:
 
 	TSharedPtr<FVoxelWeatherCore, ESPMode::ThreadSafe> Core;
 	uint32 WorldId = 0;
+	/** The seed the latest build started for. */
+	uint64 WorldSeed = 0;
 	bool bStarting = false;
 	/** Set once the world goes away, so a build finishing late does nothing. */
 	bool bEnded = false;

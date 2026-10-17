@@ -1,0 +1,64 @@
+{
+  "id": "voxeltech:baobab_savanna",
+  "name": "Baobab Savanna",
+  "place": "land",
+  "temperature": 0.83,
+  "humidity": 0.3,
+  "variety": 0.85,
+  "surface": "voxeltech:savanna_grass",
+  "surface_patches": [
+    {
+      "block": "voxeltech:coarse_dirt",
+      "amount": 0.25,
+      "size": 10
+    }
+  ],
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 23,
+      "chance": 0.25,
+      "kinds": [
+        "voxeltech:baobab_tree",
+        "voxeltech:acacia_tree"
+      ]
+    },
+    {
+      "spacing": 17,
+      "chance": 0.12,
+      "kinds": [
+        "voxeltech:acacia_bush"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:prairie_grass"
+      ],
+      "chance": 0.08,
+      "height": [
+        2,
+        2
+      ],
+      "clumps": 0.6
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/dry"
+      ],
+      "chance": 0.3,
+      "clumps": 0.5
+    }
+  ],
+  "relief": {"cliffs": 9, "crags": 3, "roughness": 1.5},
+  "map_color": "#b0a040",
+  "weather": {
+    "wind": 1.2,
+    "precipitation": 0.4
+  }
+}

@@ -26,7 +26,7 @@ pub(crate) fn step(body: &Body, walk: &Walk, physics: &Physics, motion: Motion, 
 
 fn walk_velocity(walk: &Walk, physics: &Physics, motion: Motion, input: Input) -> [f64; 3] {
     let mut velocity = motion.velocity;
-    let target = clamp_length(input.direction).map(|part| part * f64::from(walk.speed));
+    let target = clamp_length(input.direction).map(|part| part * f64::from(walk.ground_speed(input.sprint)));
     let grip = if motion.on_ground { GROUND_GRIP } else { AIR_GRIP };
     let blend = (grip * STEP_SECONDS).min(1.0);
     velocity[0] += (target[0] - velocity[0]) * blend;

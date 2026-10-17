@@ -1,0 +1,82 @@
+{
+  "id": "voxeltech:canadian_shield",
+  "name": "Canadian Shield",
+  "place": "land",
+  "temperature": 0.28,
+  "humidity": 0.6,
+  "variety": 0.15,
+  "surface": "voxeltech:grass_block",
+  "surface_patches": [
+    {
+      "block": "voxeltech:stone",
+      "amount": 0.3,
+      "size": 11
+    },
+    {
+      "block": "voxeltech:coarse_dirt",
+      "amount": 0.15,
+      "size": 7
+    }
+  ],
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    2,
+    3
+  ],
+  "features": [
+    {
+      "spacing": 7,
+      "chance": 0.4,
+      "kinds": [
+        "voxeltech:spruce_tree",
+        "voxeltech:aspen_tree",
+        "voxeltech:birch_tree"
+      ]
+    },
+    {
+      "spacing": 31,
+      "chance": 0.35,
+      "kinds": [
+        "voxeltech:granite_boulder",
+        "voxeltech:boulder",
+        "voxeltech:mossy_boulder"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:berry_bush"
+      ],
+      "chance": 0.03,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:fern"
+      ],
+      "chance": 0.05,
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:leaf_litter/yellow"
+      ],
+      "chance": 0.04,
+      "clumps": 0.6
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/short"
+      ],
+      "chance": 0.2,
+      "clumps": 0.5
+    }
+  ],
+  "relief": {"hills": 1.1, "cliffs": 5, "crags": 8, "roughness": 3},
+  "map_color": "#4a7a50",
+  "weather": {
+    "wind": 0.7,
+    "precipitation": 1.05
+  }
+}

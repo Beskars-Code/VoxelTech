@@ -1,6 +1,7 @@
 #include "UI/VoxelTheme.h"
 
 #include "Brushes/SlateColorBrush.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 
 #include "Styling/CoreStyle.h"
 
@@ -104,6 +105,24 @@ const FEditableTextBoxStyle& FVoxelTheme::InputStyle()
 			.SetFocusedForegroundColor(FSlateColor(Text()))
 			.SetTextStyle(BodyText())
 			.SetPadding(FMargin(Px(TextPaddingPixels) * 2.f, Px(TextPaddingPixels)));
+	}();
+	return Style;
+}
+
+const FSliderStyle& FVoxelTheme::SliderStyle()
+{
+	static const FSliderStyle Style = []()
+	{
+		const FSlateColorBrush Bar(SlotLight());
+		const FSlateRoundedBoxBrush Handle(Text(), 0.f, FLinearColor::Transparent, 0.f, FVector2f(Px(SliderHandleWidthPixels), Px(SliderHandleHeightPixels)));
+		return FSliderStyle(FSliderStyle::GetDefault())
+			.SetNormalBarImage(Bar)
+			.SetHoveredBarImage(Bar)
+			.SetDisabledBarImage(Bar)
+			.SetNormalThumbImage(Handle)
+			.SetHoveredThumbImage(Handle)
+			.SetDisabledThumbImage(Handle)
+			.SetBarThickness(Px(SliderBarPixels));
 	}();
 	return Style;
 }

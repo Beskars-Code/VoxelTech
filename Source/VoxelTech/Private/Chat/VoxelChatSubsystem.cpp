@@ -10,6 +10,8 @@ namespace
 {
 	/** Lines kept on the client; the server keeps its own history. */
 	constexpr int32 MostLines = 100;
+	/** Answers kept for FindAnswer. */
+	constexpr uint32 MostAnswers = 50;
 
 	UDbConnection* ConnectionOf(const UWorld* World)
 	{
@@ -70,12 +72,12 @@ void UVoxelChatSubsystem::Start()
 	Db->Reducers->OnSendChat.AddDynamic(this, &UVoxelChatSubsystem::HandleSendChat);
 }
 
-void UVoxelChatSubsystem::Send(const FString& Text)
+uint32 UVoxelChatSubsystem::Send(const FString& Text)
 {
-	if (UDbConnection* Db = ConnectionOf(GetWorld()))
-	{
-		Db->Reducers->SendChat(Text);
-	}
+	UDbConnection* Db = ConnectionOf(GetWorld());
+	if (!Db) { return 0; }
+	Db->Reducers->SendChat(Text);
+	return ++Sent;
 }
 
 void UVoxelChatSubsystem::AddMessage(const FChatMessageType& Message, bool bNew)
@@ -116,14 +118,23 @@ void UVoxelChatSubsystem::HandleReply(const FEventContext& Context, const FChatR
 	FVoxelChatLine Line;
 	Line.bRefused = NewRow.Refused;
 	Add(Line, NewRow.Text, true);
+	// Rows come with a reducer event only for a reducer this game called: these replies answer its chat line.
+	if (!Context.Event.IsReducer() || !Context.Event.GetAsReducer().IsSendChat()) { return; }
+	Pending.Text += Pending.Text.IsEmpty() ? NewRow.Text : TEXT("\n") + NewRow.Text;
+	Pending.bRefused |= NewRow.Refused;
 }
 
 void UVoxelChatSubsystem::HandleSendChat(const FReducerEventContext& Context, const FString& Text)
 {
-	if (Context.Event.CallerIdentity == Me && Context.Event.Status.IsFailed())
+	if (Context.Event.CallerIdentity != Me) { return; }
+	if (Context.Event.Status.IsFailed())
 	{
 		FVoxelChatLine Line;
 		Line.bRefused = true;
 		Add(Line, Context.Event.Status.GetAsFailed(), true);
+		Pending = {Context.Event.Status.GetAsFailed(), true};
 	}
+	Answers.Add(++Answered, MoveTemp(Pending));
+	Pending = FVoxelChatAnswer();
+	Answers.Remove(Answered - FMath::Min(Answered, MostAnswers));
 }

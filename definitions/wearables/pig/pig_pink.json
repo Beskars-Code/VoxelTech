@@ -1,0 +1,77 @@
+{
+  "id": "voxeltech:pig_pink",
+  "name": "Pink pig",
+  "entity": "voxeltech:pig",
+  "slot": "skin",
+  "colors": {
+    "skin": "#e9a3a3",
+    "shade": "#dc9194",
+    "light": "#f3b7b4",
+    "mud": "#9c6f55",
+    "snout": "#e2878f",
+    "nostril": "#8f3f4b",
+    "white": "#f4f1ea",
+    "pupil": "#231c1c",
+    "ear": "#d97c88",
+    "hoof": "#6e4537"
+  },
+  "parts": {
+    "body": [
+      { "box": { "from": [1, 1, 1], "to": [31, 16, 19], "color": "skin" } },
+      { "noise": { "colors": ["shade", "skin", "skin", "light"], "scale": 3, "seed": 31, "only": ["skin"] } },
+      { "spots": { "colors": ["mud"], "amount": 0.05, "scale": 3, "seed": 32, "only": ["skin", "shade"] } }
+    ],
+    "head": [
+      { "box": { "from": [1, 1, 1], "to": [19, 15, 15], "color": "skin" } },
+      { "noise": { "colors": ["shade", "skin", "skin", "light"], "scale": 3, "seed": 33, "only": ["skin"] } },
+      { "box": { "from": [20, 3, 4], "to": [21, 8, 12], "color": "snout" } },
+      { "box": { "from": [21, 5, 5], "to": [21, 6, 6], "color": "nostril" } },
+      { "box": { "from": [21, 5, 10], "to": [21, 6, 11], "color": "nostril" } },
+      { "box": { "from": [19, 10, 2], "to": [19, 11, 4], "color": "white" } },
+      { "box": { "from": [19, 10, 12], "to": [19, 11, 14], "color": "white" } },
+      { "box": { "from": [19, 10, 3], "to": [19, 11, 3], "color": "pupil" } },
+      { "box": { "from": [19, 10, 13], "to": [19, 11, 13], "color": "pupil" } }
+    ],
+    "right_ear": [
+      { "box": { "from": [1, 1, 1], "to": [4, 2, 5], "color": "skin" } },
+      { "box": { "from": [2, 2, 2], "to": [3, 2, 4], "color": "ear" } }
+    ],
+    "left_ear": [
+      { "box": { "from": [1, 1, 1], "to": [4, 2, 5], "color": "skin" } },
+      { "box": { "from": [2, 2, 2], "to": [3, 2, 4], "color": "ear" } }
+    ],
+    "tail": [
+      { "box": { "from": [3, 8, 1], "to": [3, 8, 2], "color": "shade" } },
+      { "box": { "from": [3, 7, 0], "to": [3, 7, 3], "color": "skin" } },
+      { "box": { "from": [0, 6, 0], "to": [3, 6, 0], "color": "shade" } },
+      { "box": { "from": [0, 5, 0], "to": [0, 5, 3], "color": "skin" } },
+      { "box": { "from": [0, 4, 3], "to": [3, 4, 3], "color": "shade" } },
+      { "box": { "from": [3, 3, 0], "to": [3, 3, 3], "color": "skin" } },
+      { "box": { "from": [0, 2, 0], "to": [3, 2, 0], "color": "shade" } },
+      { "box": { "from": [0, 1, 0], "to": [0, 1, 3], "color": "skin" } },
+      { "box": { "from": [1, 0, 3], "to": [3, 0, 3], "color": "shade" } }
+    ],
+    "front_right_leg": [
+      { "box": { "from": [1, 0, 1], "to": [7, 11, 7], "color": "skin" } },
+      { "noise": { "colors": ["shade", "skin", "light"], "scale": 2, "seed": 34, "only": ["skin"] } },
+      { "box": { "from": [1, 0, 1], "to": [7, 1, 7], "color": "hoof" } }
+    ],
+    "front_left_leg": [
+      { "box": { "from": [1, 0, 1], "to": [7, 11, 7], "color": "skin" } },
+      { "noise": { "colors": ["shade", "skin", "light"], "scale": 2, "seed": 35, "only": ["skin"] } },
+      { "box": { "from": [1, 0, 1], "to": [7, 1, 7], "color": "hoof" } }
+    ],
+    "back_right_leg": [
+      { "box": { "from": [1, 0, 1], "to": [7, 11, 7], "color": "skin" } },
+      { "noise": { "colors": ["shade", "skin", "light"], "scale": 2, "seed": 36, "only": ["skin"] } },
+      { "box": { "from": [1, 0, 1], "to": [7, 1, 7], "color": "hoof" } },
+      { "spots": { "colors": ["mud"], "amount": 0.12, "scale": 2, "seed": 37, "only": ["skin", "shade", "light"] } }
+    ],
+    "back_left_leg": [
+      { "box": { "from": [1, 0, 1], "to": [7, 11, 7], "color": "skin" } },
+      { "noise": { "colors": ["shade", "skin", "light"], "scale": 2, "seed": 38, "only": ["skin"] } },
+      { "box": { "from": [1, 0, 1], "to": [7, 1, 7], "color": "hoof" } },
+      { "spots": { "colors": ["mud"], "amount": 0.12, "scale": 2, "seed": 39, "only": ["skin", "shade", "light"] } }
+    ]
+  }
+}

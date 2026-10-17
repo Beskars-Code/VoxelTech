@@ -1,0 +1,69 @@
+{
+  "id": "voxeltech:sheep_wool_light_gray",
+  "name": "Light gray wool",
+  "entity": "voxeltech:sheep",
+  "slot": "wool",
+  "colors": {
+    "wool": "#b9b6b0",
+    "shade": "#a6a39d",
+    "light": "#cac7c2",
+    "deep": "#908d88"
+  },
+  "parts": {
+    "body": [
+      { "box": { "from": [2, 1, 3], "to": [34, 1, 21], "color": "wool" } },
+      { "box": { "from": [1, 2, 2], "to": [35, 2, 22], "color": "wool" } },
+      { "box": { "from": [0, 3, 1], "to": [36, 3, 23], "color": "wool" } },
+      { "box": { "from": [0, 4, 0], "to": [36, 15, 24], "color": "wool" } },
+      { "box": { "from": [1, 16, 1], "to": [35, 17, 23], "color": "wool" } },
+      { "box": { "from": [2, 18, 1], "to": [34, 18, 23], "color": "wool" } },
+      { "box": { "from": [2, 19, 2], "to": [34, 19, 22], "color": "wool" } },
+      { "box": { "from": [4, 20, 3], "to": [32, 20, 21], "color": "wool" } },
+      { "box": { "from": [5, 21, 4], "to": [31, 21, 20], "color": "wool" } },
+      { "box": { "from": [8, 22, 6], "to": [28, 22, 18], "color": "wool" } },
+      { "relief": { "depth": 2, "scale": 2.5, "seed": 411, "faces": ["top", "east", "west", "north", "south"] } },
+      { "noise": { "colors": ["shade", "wool", "wool", "wool", "light"], "scale": 2, "seed": 412, "only": ["wool"] } },
+      { "spots": { "colors": ["deep"], "amount": 0.06, "scale": 1, "seed": 424, "only": ["wool", "shade"] } }
+    ],
+    "head": [
+      { "box": { "from": [1, 11, 1], "to": [12, 16, 13], "color": "wool" } },
+      { "box": { "from": [1, 3, 1], "to": [9, 11, 13], "color": "wool" } },
+      { "box": { "from": [13, 12, 3], "to": [14, 14, 11], "color": "wool" } },
+      { "relief": { "depth": 2, "scale": 1.5, "seed": 413, "faces": ["top", "north", "south"] } },
+      { "noise": { "colors": ["deep", "shade", "wool", "wool", "light"], "scale": 1.5, "seed": 414, "only": ["wool"] } }
+    ],
+    "tail": [
+      { "box": { "from": [1, 1, 1], "to": [3, 9, 3], "color": "wool" } },
+      { "box": { "from": [0, 3, 0], "to": [3, 8, 4], "color": "wool" } },
+      { "noise": { "colors": ["shade", "wool", "light"], "scale": 1.5, "seed": 415, "only": ["wool"] } }
+    ],
+    "front_right_leg": [
+      { "box": { "from": [1, 9, 1], "to": [6, 15, 6], "color": "wool" } },
+      { "box": { "from": [0, 11, 1], "to": [7, 15, 6], "color": "wool" } },
+      { "box": { "from": [1, 11, 0], "to": [6, 15, 7], "color": "wool" } },
+      { "relief": { "depth": 1, "scale": 1.5, "seed": 416, "faces": ["east", "west", "north", "south"] } },
+      { "noise": { "colors": ["deep", "shade", "wool", "light"], "scale": 1.5, "seed": 417, "only": ["wool"] } }
+    ],
+    "front_left_leg": [
+      { "box": { "from": [1, 9, 1], "to": [6, 15, 6], "color": "wool" } },
+      { "box": { "from": [0, 11, 1], "to": [7, 15, 6], "color": "wool" } },
+      { "box": { "from": [1, 11, 0], "to": [6, 15, 7], "color": "wool" } },
+      { "relief": { "depth": 1, "scale": 1.5, "seed": 418, "faces": ["east", "west", "north", "south"] } },
+      { "noise": { "colors": ["deep", "shade", "wool", "light"], "scale": 1.5, "seed": 419, "only": ["wool"] } }
+    ],
+    "back_right_leg": [
+      { "box": { "from": [1, 8, 1], "to": [6, 15, 6], "color": "wool" } },
+      { "box": { "from": [0, 10, 1], "to": [7, 15, 6], "color": "wool" } },
+      { "box": { "from": [1, 10, 0], "to": [6, 15, 7], "color": "wool" } },
+      { "relief": { "depth": 1, "scale": 1.5, "seed": 420, "faces": ["east", "west", "north", "south"] } },
+      { "noise": { "colors": ["deep", "shade", "wool", "light"], "scale": 1.5, "seed": 421, "only": ["wool"] } }
+    ],
+    "back_left_leg": [
+      { "box": { "from": [1, 8, 1], "to": [6, 15, 6], "color": "wool" } },
+      { "box": { "from": [0, 10, 1], "to": [7, 15, 6], "color": "wool" } },
+      { "box": { "from": [1, 10, 0], "to": [6, 15, 7], "color": "wool" } },
+      { "relief": { "depth": 1, "scale": 1.5, "seed": 422, "faces": ["east", "west", "north", "south"] } },
+      { "noise": { "colors": ["deep", "shade", "wool", "light"], "scale": 1.5, "seed": 423, "only": ["wool"] } }
+    ]
+  }
+}

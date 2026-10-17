@@ -23,7 +23,7 @@ pub const CELL_BLOCKS: f64 = 256.0;
 /// Cells that drain through a cell before it carries a river: the land of a square about 800 blocks wide.
 const RIVER_FLOW: f32 = 10.0;
 /// How deep a basin must be (in blocks, at a cell's center) to hold a lake.
-const LAKE_DEPTH: f32 = 6.0;
+const LAKE_DEPTH: f32 = 14.0;
 /// Distance from a lake cell's center (in blocks) where its level starts to sink, and how fast.
 const LAKE_REACH: f64 = 160.0;
 const LAKE_SINK: f64 = 0.2;

@@ -13,8 +13,8 @@ AVoxelChunkActor::AVoxelChunkActor()
 	Mesh->SetVisibleInRayTracing(false);
 	RootComponent = Mesh;
 	Mesh->bUseComplexAsSimpleCollision = true;
-	// Cook collision right away, so the ground exists the moment the player lands on it.
-	Mesh->bUseAsyncCooking = false;
+	// Cook collision on worker threads: walking reads blocks, so only the third-person camera hits it.
+	Mesh->bUseAsyncCooking = true;
 	Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 	Mesh->SetMobility(EComponentMobility::Movable);
 	DetailsMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("DetailsMesh"));
@@ -28,7 +28,7 @@ AVoxelChunkActor::AVoxelChunkActor()
 	LitMesh->SetVisibleInRayTracing(false);
 	LitMesh->SetupAttachment(Mesh);
 	LitMesh->bUseComplexAsSimpleCollision = true;
-	LitMesh->bUseAsyncCooking = false;
+	LitMesh->bUseAsyncCooking = true;
 	LitMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 	LitMesh->SetCastShadow(false);
 	LitMesh->SetMobility(EComponentMobility::Movable);
@@ -59,14 +59,24 @@ namespace
 	FTransform PlantTransform(const FVoxelBlockSpot& Plant)
 	{
 		const FIntVector& Block = Plant.Block;
-		const double Yaw = 90.0 * FVoxelFacing::PlantTurns(Plant.Number, Block, Plant.Facing);
+		const double Yaw = 90.0 * FVoxelFacing::PlantTurns(Plant.Number, Block, Plant.Facing, Plant.bSingleCell);
 		// Unreal's X, Y, Z are the world's x, z and height.
 		const FVector Location(Block.X + 0.5, Block.Z + 0.5, Block.Y);
 		return FTransform(FRotator(0.0, Yaw, 0.0), Location * FVoxelTerrainCore::BlockSize);
 	}
+
+	/** Gives a shown section collision or takes it away, and cooks the component's collision again. */
+	void SetSectionCollision(UProceduralMeshComponent& Target, int32 Section, bool bCollision)
+	{
+		FProcMeshSection* Shown = Target.GetProcMeshSection(Section);
+		if (!Shown || Shown->ProcIndexBuffer.Num() < 3 || Shown->bEnableCollision == bCollision) { return; }
+		Shown->bEnableCollision = bCollision;
+		// Chunk meshes have no convex shapes: this only cooks again, without uploading the mesh again.
+		Target.ClearCollisionConvexMeshes();
+	}
 }
 
-void AVoxelChunkActor::ShowMesh(const FVoxelSectionMeshes& Meshes, const FVoxelChunkMaterials& Materials)
+void AVoxelChunkActor::ShowMesh(const FVoxelSectionMeshes& Meshes, const FVoxelChunkMaterials& Materials, bool bCollision)
 {
 	// Intermediate section uploads must not cook the previous solid again.
 	if (FProcMeshSection* Previous = Mesh->GetProcMeshSection(SolidSection)) { Previous->bEnableCollision = false; }
@@ -74,18 +84,14 @@ void AVoxelChunkActor::ShowMesh(const FVoxelSectionMeshes& Meshes, const FVoxelC
 	ShowSection(*Mesh, LiquidSection, Meshes.Liquid, Materials.Liquid);
 	ShowSection(*Mesh, CutoutSection, Meshes.Cutout, Materials.Cutout);
 	ShowSection(*DetailsMesh, DetailsSection, Meshes.Details, Materials.Details);
-	ShowSection(*LitMesh, LitSection, Meshes.Lit, Materials.Terrain, true);
-	FinishSolidCollision();
+	ShowSection(*LitMesh, LitSection, Meshes.Lit, Materials.Terrain);
+	SetCollision(bCollision);
 }
 
-void AVoxelChunkActor::FinishSolidCollision()
+void AVoxelChunkActor::SetCollision(bool bCollision)
 {
-	FProcMeshSection* Solid = Mesh->GetProcMeshSection(SolidSection);
-	if (!Solid) { return; }
-	if (Solid->ProcIndexBuffer.Num() < 3) { return; }
-	Solid->bEnableCollision = true;
-	// The existing index cannot resize: self-assignment retains buffers and refreshes collision, bounds and rendering.
-	Mesh->SetProcMeshSection(SolidSection, *Solid);
+	SetSectionCollision(*Mesh, SolidSection, bCollision);
+	SetSectionCollision(*LitMesh, LitSection, bCollision);
 }
 
 void AVoxelChunkActor::ShowPlants(const TArray<FVoxelBlockSpot>& Plants, const TMap<uint16, TObjectPtr<UStaticMesh>>& PlantMeshes,
@@ -227,7 +233,7 @@ UInstancedStaticMeshComponent* AVoxelChunkActor::PlantComponent(uint16 Number, U
 }
 
 void AVoxelChunkActor::ShowSection(UProceduralMeshComponent& Target, int32 Section, const FVoxelSectionMesh& SectionMesh,
-	UMaterialInterface* Material, bool bCollision)
+	UMaterialInterface* Material)
 {
 	if (SectionMesh.Triangles.IsEmpty())
 	{
@@ -235,6 +241,6 @@ void AVoxelChunkActor::ShowSection(UProceduralMeshComponent& Target, int32 Secti
 		return;
 	}
 	Target.CreateMeshSection(Section, SectionMesh.Vertices, SectionMesh.Triangles, SectionMesh.Normals, SectionMesh.UV0,
-		SectionMesh.UV1, SectionMesh.UV2, SectionMesh.UV3, SectionMesh.Colors, SectionMesh.Tangents, bCollision);
+		SectionMesh.UV1, SectionMesh.UV2, SectionMesh.UV3, SectionMesh.Colors, SectionMesh.Tangents, false);
 	Target.SetMaterial(Section, Material);
 }

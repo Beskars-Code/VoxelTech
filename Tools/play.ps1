@@ -4,7 +4,10 @@
 #
 #   powershell -File Z:\Dev\VoxelTech\Tools\play.ps1           (the game in its own window)
 #   powershell -File Z:\Dev\VoxelTech\Tools\play.ps1 -Editor   (the Unreal Editor instead: click Play there)
-param([switch]$Editor)
+#   powershell -File Z:\Dev\VoxelTech\Tools\play.ps1 -Preset performance   (frame rate on screen, no frame cap)
+# Presets are Tools\presets\<name>.txt (default, performance, light). The game also takes agents' actions
+# (Tools\game.ps1), so an agent can show you something in it when you ask.
+param([switch]$Editor, [string]$Preset = "default")
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -30,6 +33,18 @@ else {
         Start-Sleep -Milliseconds 500
     }
     Write-Output "Server: started"
+}
+
+# The port opens before the database has loaded; until then the game gets "500 Internal Server Error". Loading
+# reads the last snapshot (many small files) and replays the changes since, minutes for a big world after a crash.
+function Test-Database {
+    try { return (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 'http://127.0.0.1:3000/v1/database/voxeltech/schema?version=9').StatusCode -eq 200 }
+    catch { return $false }
+}
+if (-not (Test-Database)) {
+    Write-Output "Database: loading, this can take several minutes after a crash (progress in the server's window)..."
+    while (-not (Test-Database)) { Start-Sleep -Seconds 5 }
+    Write-Output "Database: ready"
 }
 
 # Another worldgen run (an extension, a rebuild) writes the world too, so follow waits until it ends.
@@ -63,7 +78,9 @@ while (Test-CaptureRunning) {
     Start-Sleep -Seconds 5
 }
 
-$arguments = @("`"$project\VoxelTech.uproject`"")
+$arguments = @("`"$project\VoxelTech.uproject`"", '-VoxelDevControl')
 if (-not $Editor) { $arguments += '-game', '-windowed', '-ResX=1920', '-ResY=1080' }
+$commands = & (Join-Path $PSScriptRoot 'presets/read_preset.ps1') -Name $Preset
+if ($commands) { $arguments += "-ExecCmds=`"$commands`"" }
 Start-Process $unreal -ArgumentList $arguments
 Write-Output $(if ($Editor) { "Editor: opening, click Play once it is up" } else { "Game: opening" })

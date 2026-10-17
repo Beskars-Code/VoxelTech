@@ -1,14 +1,17 @@
 //! Breaking and placing blocks. The game only asks: the server checks reach,
 //! what is there, what holds it up, who is in the way and, in survival, what it
-//! costs or gives. An edited section is marked so world generation never overwrites it.
+//! costs or gives. A block taking several cells (a tall torch) is placed and
+//! broken whole (`footprint.rs`). An edited section is marked so world
+//! generation never overwrites it.
 
 use content::{BlockType, Variant, WorldType};
 use spacetimedb::{Identity, ReducerContext};
 
 use super::body::hitbox;
 use super::facing::{Facing, along};
+use super::footprint::{cells_of, put_whole, remove_whole, whole_at};
 use super::hanging::break_hanging;
-use super::section::{block_at, is_generated, set_block};
+use super::section::{block_at, is_generated};
 use super::world_type_of;
 use crate::block_palette::{number_of, variant_of};
 use crate::definitions::content;
@@ -19,12 +22,13 @@ use crate::players::{GameMode, PlayerLocation, abilities_of, location_of, online
 /// The game aims at 5; the rest allows for its reported position lagging behind.
 const REACH: f64 = 6.0;
 
+/// Breaks the block one of whose cells is at (x, y, z): all its cells go, and in survival the caller gets one.
 #[spacetimedb::reducer]
 pub fn break_block(ctx: &ReducerContext, x: i64, y: i64, z: i64) -> Result<(), String> {
     let at = [x, y, z];
-    let location = within_reach(ctx, at)?;
-    let number = block_at(ctx, location.world_id, at);
-    let (variant, block) = block_of(ctx, number).ok_or("there is no block there")?;
+    let world_id = within_reach(ctx, at)?.world_id;
+    let whole = whole_at(ctx, world_id, at).ok_or("there is no block there")?;
+    let block = whole.block;
     if block.liquid {
         return Err(format!("{} cannot be broken", block.name));
     }
@@ -33,56 +37,79 @@ pub fn break_block(ctx: &ReducerContext, x: i64, y: i64, z: i64) -> Result<(), S
         if block.hardness.is_unbreakable() {
             return Err(format!("{} cannot be broken", block.name));
         }
-        give_items(ctx, ctx.sender(), variant.id.as_str(), 1)?;
+        give_items(ctx, ctx.sender(), whole.variant.id.as_str(), 1)?;
     }
-    set_block(ctx, location.world_id, at, 0, content::Facing::Up);
-    break_hanging(ctx, location.world_id, at, survival.then_some(ctx.sender()))
+    let gone = remove_whole(ctx, world_id, &whole);
+    break_hanging(ctx, world_id, gone, survival.then_some(ctx.sender()))
 }
 
-/// Places the block of the item in one of the caller's hotbar slots, against the face pointing `face` of
-/// the block next to it (up for its top). A block that hangs (a torch) then faces `face` and needs that
-/// block solid; any other block needs a solid block on any side. Places nothing when it cannot go there.
+/// Places the block of the item in one of the caller's hotbar slots at (x, y, z), against the face pointing `face`
+/// of the block next to it (up for its top). A block that hangs (a torch) then faces `face` and needs that
+/// block solid; any other block needs a solid block on any side. A block taking several cells takes them from
+/// there (a tall torch the cell above too), and every one must be free: air, water or a plant that gives way
+/// (tall grass goes whole). Places nothing when it cannot go there.
 #[spacetimedb::reducer]
 pub fn place_block(ctx: &ReducerContext, x: i64, y: i64, z: i64, face: Facing, hotbar_slot: u32) -> Result<(), String> {
     let at = [x, y, z];
     let world_id = within_reach(ctx, at)?.world_id;
-    if is_taken(ctx, world_id, at) {
-        return Err("there is already a block there".to_string());
-    }
     let (block, number) = held_block(ctx, hotbar_slot)?;
     let facing = block.facing_against(face.into()).ok_or_else(|| format!("{} does not go there", block.name))?;
     check_support(ctx, world_id, at, block, facing)?;
-    if !block.passable {
-        check_room(ctx, world_id, at)?;
+    let world_type = world_type_of(ctx, world_id)?;
+    let cells: Vec<[i64; 3]> = cells_of(block, at, facing).into_iter().map(|(_, cell)| cell).collect();
+    for &cell in &cells {
+        if is_taken(ctx, world_id, cell) {
+            return Err(format!("there is no room for {} there", block.name));
+        }
+        check_cell(ctx, world_type, world_id, cell, !block.passable)?;
     }
     if abilities_of(ctx, ctx.sender()).game_mode == GameMode::Survival {
         take_one_from_hotbar(ctx, ctx.sender(), hotbar_slot)?;
     }
-    set_block(ctx, world_id, at, number, facing);
+    // What gives way (grass, tall grass) goes whole, so no half of a tall plant is left behind.
+    remove_overlapped(ctx, world_id, &cells);
+    put_whole(ctx, world_id, at, number, block, facing);
     Ok(())
 }
 
 /// Sets a block to a variant facing `facing`, or to air with `None`, as an operator's
-/// cheat: no reach, cost or support. Refuses a spot outside the world or on land not
-/// generated yet (an edited section there would keep world generation out of
-/// its column for good), a variant without a palette number, and a solid block
-/// where a player stands. Checks everything before writing. Blocks that hung on
-/// the block there break when the new one is not solid.
+/// cheat: no reach, cost or support. A block taking several cells takes them from `at`,
+/// and whatever held any of them goes whole. Refuses a facing the block cannot take, a
+/// spot outside the world or on land not generated yet (an edited section there would keep
+/// world generation out of its column for good), a variant without a palette number, and a
+/// solid block where a player stands. Checks everything before writing. Blocks that hung on
+/// the blocks there break when the new one is not solid.
 pub fn put_block(ctx: &ReducerContext, world_id: u32, at: [i64; 3], variant: Option<&str>, facing: content::Facing) -> Result<(), String> {
-    check_inside(world_type_of(ctx, world_id)?, at)?;
-    if !is_generated(ctx, world_id, at) {
-        return Err("that land is not generated yet".to_string());
-    }
-    let number = match variant {
-        Some(variant) => number_of(ctx, variant).ok_or_else(|| format!("there is no block {variant}"))?,
-        None => 0,
+    let placed = variant.map(|variant| placed_block(ctx, variant, facing)).transpose()?;
+    let cells: Vec<[i64; 3]> = match placed {
+        Some((_, block)) => cells_of(block, at, facing).into_iter().map(|(_, cell)| cell).collect(),
+        None => vec![at],
     };
-    let solid = block_of(ctx, number).is_some_and(|(_, block)| !block.passable);
-    if solid && player_inside(ctx, world_id, at).is_some() {
-        return Err("someone would be inside that block".to_string());
+    let world_type = world_type_of(ctx, world_id)?;
+    let solid = placed.is_some_and(|(_, block)| !block.passable);
+    cells.iter().try_for_each(|&cell| check_cell(ctx, world_type, world_id, cell, solid))?;
+    let mut gone = remove_overlapped(ctx, world_id, &cells);
+    if let Some((number, block)) = placed {
+        put_whole(ctx, world_id, at, number, block, facing);
     }
-    set_block(ctx, world_id, at, number, facing);
-    break_hanging(ctx, world_id, at, None)
+    gone.extend(cells);
+    break_hanging(ctx, world_id, gone, None)
+}
+
+/// Removes every block holding one of `cells`, whole, and gives where they were.
+fn remove_overlapped(ctx: &ReducerContext, world_id: u32, cells: &[[i64; 3]]) -> Vec<[i64; 3]> {
+    let wholes: Vec<_> = cells.iter().filter_map(|&cell| whole_at(ctx, world_id, cell)).collect();
+    wholes.iter().flat_map(|whole| remove_whole(ctx, world_id, whole)).collect()
+}
+
+/// The palette number and block type of a variant an operator sets facing `facing`, once it may face that way.
+fn placed_block(ctx: &ReducerContext, variant: &str, facing: content::Facing) -> Result<(u16, &'static BlockType), String> {
+    let number = number_of(ctx, variant).ok_or_else(|| format!("there is no block {variant}"))?;
+    let (_, block) = block_of(ctx, number).ok_or_else(|| format!("there is no block {variant}"))?;
+    if block.facing_against(facing) != Some(facing) {
+        return Err(format!("{} does not face {}", block.name, facing.name()));
+    }
+    Ok((number, block))
 }
 
 /// The block type and palette number of the block item in one of the caller's hotbar slots.
@@ -104,6 +131,16 @@ fn check_support(ctx: &ReducerContext, world_id: u32, at: [i64; 3], block: &Bloc
     if supported { Ok(()) } else { Err(format!("{} needs a solid block to go against", block.name)) }
 }
 
+/// Refuses a cell a block cannot be written to: outside the world, on land not generated yet (an edited section there
+/// would keep world generation out of its column for good), or, for a `solid` block, where a player stands.
+fn check_cell(ctx: &ReducerContext, world_type: &WorldType, world_id: u32, at: [i64; 3], solid: bool) -> Result<(), String> {
+    check_inside(world_type, at)?;
+    if !is_generated(ctx, world_id, at) {
+        return Err("that land is not generated yet".to_string());
+    }
+    if solid { check_room(ctx, world_id, at) } else { Ok(()) }
+}
+
 /// Refuses a solid block where a player stands.
 fn check_room(ctx: &ReducerContext, world_id: u32, at: [i64; 3]) -> Result<(), String> {
     match player_inside(ctx, world_id, at) {
@@ -111,6 +148,22 @@ fn check_room(ctx: &ReducerContext, world_id: u32, at: [i64; 3]) -> Result<(), S
         Some(_) => Err("someone would be inside that block".to_string()),
         None => Ok(()),
     }
+}
+
+/// Where a creature may stand: the cell at `at`, within the caller's reach, on generated land, free (not
+/// solid) and on a solid block. Gives the caller's world.
+pub fn standing_cell(ctx: &ReducerContext, at: [i64; 3]) -> Result<u32, String> {
+    let world_id = within_reach(ctx, at)?.world_id;
+    if !is_generated(ctx, world_id, at) {
+        return Err("that land is not generated yet".to_string());
+    }
+    if is_solid(ctx, world_id, at) {
+        return Err("there is no room there".to_string());
+    }
+    if !is_solid(ctx, world_id, along(at, content::Facing::Down, 1)) {
+        return Err("it needs solid ground to stand on".to_string());
+    }
+    Ok(world_id)
 }
 
 /// The caller's location, when the block is inside their world and within their reach.
@@ -137,8 +190,8 @@ pub(super) fn block_of(ctx: &ReducerContext, number: u16) -> Option<(&'static Va
     content().blocks().find_map(|block| block.variants.iter().find(|variant| variant.id.as_str() == id).map(|variant| (variant, block)))
 }
 
-/// Whether a block placed at `at` would replace one that should stay: a solid block, or one that hangs (a
-/// torch, so placing twice in a row never swaps it for another). Air, liquids and other plants give way.
+/// Whether a block placed at `at` would replace one that should stay: a solid block, or one that hangs (a torch, so
+/// placing twice in a row never swaps it for another). Air, liquids and other plants give way, whole.
 fn is_taken(ctx: &ReducerContext, world_id: u32, at: [i64; 3]) -> bool {
     block_of(ctx, block_at(ctx, world_id, at)).is_some_and(|(_, block)| !block.passable || block.hangs())
 }

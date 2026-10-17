@@ -66,7 +66,7 @@ cargo run -q --release --manifest-path crates/Cargo.toml -p worldgen -- --extend
 
 Radius 12 covers 25 by 25 chunk columns (375 m across). The supported maximum is 16. Run an extension while no game, other world writer or module publish is active. Interrupted work is kept in `Saved/Worldgen/pending-column.bin` and reconciled on the next extension; an edited or conflicting column stops recovery instead of replacing it. The horizon outside stored chunks is visual terrain and has no collision.
 
-To look at the whole world as maps (no server or Unreal needed), run `cargo run -q --release --manifest-path crates/Cargo.toml -p worldview -- --seed <the seed worldgen printed>` and open `Saved/WorldView/index.html` in your browser.
+To look at the whole world as maps (no server or Unreal needed), run `cargo run -q --release --manifest-path crates/Cargo.toml -p worldview -- --seed <the seed worldgen printed>` and open `Saved/WorldView/Current/index.html` in your browser.
 
 ### First time only (or after changing `Source/` or `crates/`): build the game code
 
@@ -93,13 +93,13 @@ This UE 5.8 installation skipped relinking after Rust-only changes even when `vo
 Still with the editor closed, first the weather assets (the plant and leaves materials sway with their wind):
 
 ```powershell
-& "Z:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\VoxelTech.uproject" -run=pythonscript -script="$PWD\Tools\setup_weather_assets.py" -unattended -nosplash -nullrhi
+& "Z:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\VoxelTech.uproject" -run=pythonscript -script="$PWD\Tools\assets\setup_weather_assets.py" -unattended -nosplash -nullrhi
 ```
 
 This creates `Content/Weather/` and exits. Then the materials and the level:
 
 ```powershell
-& "Z:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\VoxelTech.uproject" -ExecutePythonScript="$PWD\Tools\setup_editor_assets.py"
+& "Z:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\VoxelTech.uproject" -ExecutePythonScript="$PWD\Tools\assets\setup_editor_assets.py"
 ```
 
 This opens the editor, creates the assets, and closes it again. The first time, Unreal compiles shaders for ray tracing, which takes a while.
@@ -107,10 +107,10 @@ This opens the editor, creates the assets, and closes it again. The first time, 
 Create the distant-terrain materials as well, with the editor still closed:
 
 ```powershell
-& "Z:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\VoxelTech.uproject" -run=pythonscript -script="$PWD\Tools\setup_horizon_assets.py" -unattended -nosplash -nullrhi
+& "Z:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\VoxelTech.uproject" -run=pythonscript -script="$PWD\Tools\assets\setup_horizon_assets.py" -unattended -nosplash -nullrhi
 ```
 
-This creates `Content/Horizon/` and exits. Run it again after changing `Tools/setup_horizon_assets.py`. The horizon covers the whole world by default, including unexplored terrain. Detail follows the camera's altitude and projection, so climbing high enough reveals all of Terra. `voxel.Horizon 0` in Unreal's console turns it off, and `voxel.Horizon 1` turns it on. `voxel.Horizon.Distance 0` keeps whole-world coverage; a positive value limits the radius in meters.
+This creates `Content/Horizon/` and exits. Run it again after changing `Tools/assets/setup_horizon_assets.py`. The horizon covers the whole world by default, including unexplored terrain. Detail follows the camera's altitude and projection, so climbing high enough reveals all of Terra. `voxel.Horizon 0` in Unreal's console turns it off, and `voxel.Horizon 1` turns it on. `voxel.Horizon.Distance 0` keeps whole-world coverage; a positive value limits the radius in meters.
 
 ## 2. Open the project in Unreal
 
@@ -122,7 +122,7 @@ Double-click `Z:\Dev\VoxelTech\VoxelTech.uproject`.
 
 ## 3. Play and check the connection
 
-1. Click **Play** (green triangle in the toolbar). After a moment the terrain appears and you land at spawn. Walk with **W A S D**, look with the mouse, jump with **Space**. **F5** switches between first person, behind you and in front of you. **Tab** opens your inventory: your picture on the left (drag it to turn) with what you wear under it, the 3x3 crafting grid above your backpack and belt (the hotbar) in the middle, and every item on the right with a search box and the **All**, **Bookmarks** and **History** tabs. Click a stack to send it where it belongs (what you wear goes to the backpack and back), drag it onto another slot or into the crafting grid to move it there, **right click** it to split it, or point at it and press **1** to **9** to put it in that belt slot. The grid's output shows what it makes: click it to craft once, **Shift**+click to craft as many as the grid allows. Point at any item and press **R** for its recipes, **U** for its uses, **A** to bookmark it; a recipe's **+ Put in grid** fills the grid from your backpack (**Shift**+click: as many as you carry). In survival a click on a listed item shows its recipes; in creative it gives you a full stack. **Tab** or **Esc** closes it, and what is left in the grid goes back to your backpack. **Left click** breaks the block you aim at, **right click** places the block in your hand, **1** to **9** or the **mouse wheel** pick the hotbar slot. **T** or **Enter** opens the chat, **/** opens it for a command: `/help` lists them. You are an operator in your own world, so `/gamemode creative` gives you flying (double-tap **Space**, then **Space** up and **Shift** down) and the creative inventory on **Tab**; `/gamemode survival` takes them away. `/tp` moves you or another player (`/tp Alex`, `/tp Alex me`, `/tp ~ ~10 ~`), and you come back where you left when you play again. **Shift+F1** frees the mouse, **Esc** stops playing.
+1. Click **Play** (green triangle in the toolbar). After a moment the terrain appears and you land at spawn. Walk with **W A S D**, look with the mouse, jump with **Space**. Hold **Left Ctrl** or double-tap **W** to sprint, as in Minecraft: it lasts until you stop going forward or crouch (**Shift**), and the view widens a little while it does. **F5** switches between first person, behind you and in front of you. **Tab** opens your inventory: your picture on the left (drag it to turn) with what you wear under it, the 3x3 crafting grid above your backpack and belt (the hotbar) in the middle, and every item on the right with a search box and the **All**, **Bookmarks** and **History** tabs. Click a stack to send it where it belongs (what you wear goes to the backpack and back), drag it onto another slot or into the crafting grid to move it there, **right click** it to split it, or point at it and press **1** to **9** to put it in that belt slot. The grid's output shows what it makes: click it to craft once, **Shift**+click to craft as many as the grid allows. Point at any item and press **R** for its recipes, **U** for its uses, **A** to bookmark it; a recipe's **+ Put in grid** fills the grid from your backpack (**Shift**+click: as many as you carry). In survival a click on a listed item shows its recipes; in creative it gives you a full stack. **Tab** or **Esc** closes it, and what is left in the grid goes back to your backpack. **Left click** breaks the block you aim at, **right click** places the block in your hand, **1** to **9** or the **mouse wheel** pick the hotbar slot. **Middle click** picks the block you aim at, as in Minecraft: it selects that block in your belt, or brings it there from your backpack (in creative, a full stack). **E** opens and closes the inventory like **Tab**. **F1** hides the HUD, **F2** saves a screenshot in `Saved/Screenshots`, **F3** shows the frame rate and thread times, **F11** switches between full screen and a window (in the game started by `Tools\play.ps1`; the editor keeps its own F11). **T** or **Enter** opens the chat, **/** opens it for a command: `/help` lists them. You are an operator in your own world, so `/gamemode creative` gives you flying (double-tap **Space**, then **Space** up and **Shift** down) and the creative inventory on **Tab**; `/gamemode survival` takes them away. `/tp` moves you or another player (`/tp Alex`, `/tp Alex me`, `/tp ~ ~10 ~`), and you come back where you left when you play again. `/seed` tells the seed your world's map grows from, and `/newworld terra <seed>` swaps the whole map for the one another seed grows (a number or any word; leave it out for a random one): every build is lost, and everyone lands at the new spawn once `worldgen --follow` has made it, keeping their inventory and game mode. **Shift+F1** frees the mouse, **Esc** stops playing.
 2. Open **Window**, then **Output Log**, and type `LogVoxel` in the search box.
 3. You should see `Connected as 0x...`, `Subscribed: ...` and `Terrain ready: ... chunk columns`. A loading screen covers the window until you stand at spawn; if it stays, it says why (for example, run worldgen).
 

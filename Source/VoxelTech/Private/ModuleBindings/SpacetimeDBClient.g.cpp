@@ -7,6 +7,7 @@
 #include "ModuleBindings/Tables/BlockPaletteTable.g.h"
 #include "ModuleBindings/Tables/ChatMessageTable.g.h"
 #include "ModuleBindings/Tables/ContainerTable.g.h"
+#include "ModuleBindings/Tables/CreatureTable.g.h"
 #include "ModuleBindings/Tables/DefinitionFileTable.g.h"
 #include "ModuleBindings/Tables/ForcedWeatherTable.g.h"
 #include "ModuleBindings/Tables/ItemStackTable.g.h"
@@ -14,6 +15,7 @@
 #include "ModuleBindings/Tables/MyChatReplyTable.g.h"
 #include "ModuleBindings/Tables/MyCraftJobTable.g.h"
 #include "ModuleBindings/Tables/MyStatTable.g.h"
+#include "ModuleBindings/Tables/NewMapTable.g.h"
 #include "ModuleBindings/Tables/OperatorTable.g.h"
 #include "ModuleBindings/Tables/PlayerTable.g.h"
 #include "ModuleBindings/Tables/PlayerAbilitiesTable.g.h"
@@ -39,6 +41,7 @@ UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Supe
 	RegisterTable<FBlockPaletteType, UBlockPaletteTable, FEventContext>(TEXT("block_palette"), Db->BlockPalette);
 	RegisterTable<FChatMessageType, UChatMessageTable, FEventContext>(TEXT("chat_message"), Db->ChatMessage);
 	RegisterTable<FContainerType, UContainerTable, FEventContext>(TEXT("container"), Db->Container);
+	RegisterTable<FCreatureType, UCreatureTable, FEventContext>(TEXT("creature"), Db->Creature);
 	RegisterTable<FDefinitionFileType, UDefinitionFileTable, FEventContext>(TEXT("definition_file"), Db->DefinitionFile);
 	RegisterTable<FForcedWeatherType, UForcedWeatherTable, FEventContext>(TEXT("forced_weather"), Db->ForcedWeather);
 	RegisterTable<FItemStackType, UItemStackTable, FEventContext>(TEXT("item_stack"), Db->ItemStack);
@@ -46,6 +49,7 @@ UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Supe
 	RegisterTable<FChatReplyType, UMyChatReplyTable, FEventContext>(TEXT("my_chat_reply"), Db->MyChatReply);
 	RegisterTable<FCraftJobType, UMyCraftJobTable, FEventContext>(TEXT("my_craft_job"), Db->MyCraftJob);
 	RegisterTable<FPlayerStatType, UMyStatTable, FEventContext>(TEXT("my_stat"), Db->MyStat);
+	RegisterTable<FNewMapType, UNewMapTable, FEventContext>(TEXT("new_map"), Db->NewMap);
 	RegisterTable<FOperatorType, UOperatorTable, FEventContext>(TEXT("operator"), Db->Operator);
 	RegisterTable<FPlayerType, UPlayerTable, FEventContext>(TEXT("player"), Db->Player);
 	RegisterTable<FPlayerAbilitiesType, UPlayerAbilitiesTable, FEventContext>(TEXT("player_abilities"), Db->PlayerAbilities);
@@ -93,6 +97,7 @@ void URemoteTables::Initialize()
 	BlockPalette = NewObject<UBlockPaletteTable>(this);
 	ChatMessage = NewObject<UChatMessageTable>(this);
 	Container = NewObject<UContainerTable>(this);
+	Creature = NewObject<UCreatureTable>(this);
 	DefinitionFile = NewObject<UDefinitionFileTable>(this);
 	ForcedWeather = NewObject<UForcedWeatherTable>(this);
 	ItemStack = NewObject<UItemStackTable>(this);
@@ -100,6 +105,7 @@ void URemoteTables::Initialize()
 	MyChatReply = NewObject<UMyChatReplyTable>(this);
 	MyCraftJob = NewObject<UMyCraftJobTable>(this);
 	MyStat = NewObject<UMyStatTable>(this);
+	NewMap = NewObject<UNewMapTable>(this);
 	Operator = NewObject<UOperatorTable>(this);
 	Player = NewObject<UPlayerTable>(this);
 	PlayerAbilities = NewObject<UPlayerAbilitiesTable>(this);
@@ -116,6 +122,7 @@ void URemoteTables::Initialize()
 	BlockPalette->PostInitialize();
 	ChatMessage->PostInitialize();
 	Container->PostInitialize();
+	Creature->PostInitialize();
 	DefinitionFile->PostInitialize();
 	ForcedWeather->PostInitialize();
 	ItemStack->PostInitialize();
@@ -123,6 +130,7 @@ void URemoteTables::Initialize()
 	MyChatReply->PostInitialize();
 	MyCraftJob->PostInitialize();
 	MyStat->PostInitialize();
+	NewMap->PostInitialize();
 	Operator->PostInitialize();
 	Player->PostInitialize();
 	PlayerAbilities->PostInitialize();
@@ -826,7 +834,7 @@ bool URemoteReducers::InvokeSendChatWithArgs(const FReducerEventContext& Context
     return true;
 }
 
-void URemoteReducers::SetSpawn(const uint32 WorldId, const int64 X, const int64 Z)
+void URemoteReducers::SetSpawn(const uint32 WorldId, const uint64 Seed, const int64 X, const int64 Z)
 {
     if (!Conn)
     {
@@ -834,7 +842,7 @@ void URemoteReducers::SetSpawn(const uint32 WorldId, const int64 X, const int64 
         return;
     }
 
-	FSetSpawnArgs ReducerArgs(WorldId, X, Z);
+	FSetSpawnArgs ReducerArgs(WorldId, Seed, X, Z);
 	const uint32 RequestId = Conn->CallReducerTyped(TEXT("set_spawn"), ReducerArgs);
 	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SetSpawn(ReducerArgs)); }
 }
@@ -853,7 +861,7 @@ bool URemoteReducers::InvokeSetSpawn(const FReducerEventContext& Context, const 
         return false;
     }
 
-    OnSetSpawn.Broadcast(Context, Args->WorldId, Args->X, Args->Z);
+    OnSetSpawn.Broadcast(Context, Args->WorldId, Args->Seed, Args->X, Args->Z);
     return true;
 }
 
@@ -868,7 +876,7 @@ bool URemoteReducers::InvokeSetSpawnWithArgs(const FReducerEventContext& Context
         return false;
     }
 
-    OnSetSpawn.Broadcast(Context, Args.WorldId, Args.X, Args.Z);
+    OnSetSpawn.Broadcast(Context, Args.WorldId, Args.Seed, Args.X, Args.Z);
     return true;
 }
 
@@ -918,6 +926,52 @@ bool URemoteReducers::InvokeSetWorldSeedWithArgs(const FReducerEventContext& Con
     return true;
 }
 
+void URemoteReducers::SpawnCreature(const int64 X, const int64 Y, const int64 Z, const uint32 HotbarSlot)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FSpawnCreatureArgs ReducerArgs(X, Y, Z, HotbarSlot);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("spawn_creature"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SpawnCreature(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeSpawnCreature(const FReducerEventContext& Context, const USpawnCreatureReducer* Args)
+{
+    if (!OnSpawnCreature.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SpawnCreature"));
+        }
+        return false;
+    }
+
+    OnSpawnCreature.Broadcast(Context, Args->X, Args->Y, Args->Z, Args->HotbarSlot);
+    return true;
+}
+
+bool URemoteReducers::InvokeSpawnCreatureWithArgs(const FReducerEventContext& Context, const FSpawnCreatureArgs& Args)
+{
+    if (!OnSpawnCreature.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SpawnCreature"));
+        }
+        return false;
+    }
+
+    OnSpawnCreature.Broadcast(Context, Args.X, Args.Y, Args.Z, Args.HotbarSlot);
+    return true;
+}
+
 void URemoteReducers::SplitStack(const uint64 Container, const uint32 Slot)
 {
     if (!Conn)
@@ -964,7 +1018,7 @@ bool URemoteReducers::InvokeSplitStackWithArgs(const FReducerEventContext& Conte
     return true;
 }
 
-void URemoteReducers::SubmitSection(const uint32 WorldId, const int32 ChunkX, const int32 ChunkZ, const uint8 Level, const TArray<uint16>& Blocks)
+void URemoteReducers::SubmitSections(const uint32 WorldId, const uint64 Seed, const int32 ChunkX, const int32 ChunkZ, const TArray<FColumnSectionType>& Sections)
 {
     if (!Conn)
     {
@@ -972,41 +1026,41 @@ void URemoteReducers::SubmitSection(const uint32 WorldId, const int32 ChunkX, co
         return;
     }
 
-	FSubmitSectionArgs ReducerArgs(WorldId, ChunkX, ChunkZ, Level, Blocks);
-	const uint32 RequestId = Conn->CallReducerTyped(TEXT("submit_section"), ReducerArgs);
-	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SubmitSection(ReducerArgs)); }
+	FSubmitSectionsArgs ReducerArgs(WorldId, Seed, ChunkX, ChunkZ, Sections);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("submit_sections"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SubmitSections(ReducerArgs)); }
 }
 
-bool URemoteReducers::InvokeSubmitSection(const FReducerEventContext& Context, const USubmitSectionReducer* Args)
+bool URemoteReducers::InvokeSubmitSections(const FReducerEventContext& Context, const USubmitSectionsReducer* Args)
 {
-    if (!OnSubmitSection.IsBound())
+    if (!OnSubmitSections.IsBound())
     {
         // Handle unhandled reducer error
         if (InternalOnUnhandledReducerError.IsBound())
         {
             // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
             // For now, just broadcast any error
-            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SubmitSection"));
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SubmitSections"));
         }
         return false;
     }
 
-    OnSubmitSection.Broadcast(Context, Args->WorldId, Args->ChunkX, Args->ChunkZ, Args->Level, Args->Blocks);
+    OnSubmitSections.Broadcast(Context, Args->WorldId, Args->Seed, Args->ChunkX, Args->ChunkZ, Args->Sections);
     return true;
 }
 
-bool URemoteReducers::InvokeSubmitSectionWithArgs(const FReducerEventContext& Context, const FSubmitSectionArgs& Args)
+bool URemoteReducers::InvokeSubmitSectionsWithArgs(const FReducerEventContext& Context, const FSubmitSectionsArgs& Args)
 {
-    if (!OnSubmitSection.IsBound())
+    if (!OnSubmitSections.IsBound())
     {
         if (InternalOnUnhandledReducerError.IsBound())
         {
-            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SubmitSection"));
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SubmitSections"));
         }
         return false;
     }
 
-    OnSubmitSection.Broadcast(Context, Args.WorldId, Args.ChunkX, Args.ChunkZ, Args.Level, Args.Blocks);
+    OnSubmitSections.Broadcast(Context, Args.WorldId, Args.Seed, Args.ChunkX, Args.ChunkZ, Args.Sections);
     return true;
 }
 
@@ -1245,16 +1299,22 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
         Reducers->InvokeSetWorldSeedWithArgs(Context, Args);
         return;
     }
+    if (ReducerName == TEXT("spawn_creature"))
+    {
+        FSpawnCreatureArgs Args = ReducerEvent.Reducer.GetAsSpawnCreature();
+        Reducers->InvokeSpawnCreatureWithArgs(Context, Args);
+        return;
+    }
     if (ReducerName == TEXT("split_stack"))
     {
         FSplitStackArgs Args = ReducerEvent.Reducer.GetAsSplitStack();
         Reducers->InvokeSplitStackWithArgs(Context, Args);
         return;
     }
-    if (ReducerName == TEXT("submit_section"))
+    if (ReducerName == TEXT("submit_sections"))
     {
-        FSubmitSectionArgs Args = ReducerEvent.Reducer.GetAsSubmitSection();
-        Reducers->InvokeSubmitSectionWithArgs(Context, Args);
+        FSubmitSectionsArgs Args = ReducerEvent.Reducer.GetAsSubmitSections();
+        Reducers->InvokeSubmitSectionsWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("sync_content"))
@@ -1389,6 +1449,14 @@ USubscriptionBuilder* USubscriptionBuilder::AddContainerQuery(const FContainerQu
 	return AddBlueprintQuery(GenericQuery);
 }
 
+USubscriptionBuilder* USubscriptionBuilder::AddCreatureQuery(const FCreatureQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
 USubscriptionBuilder* USubscriptionBuilder::AddDefinitionFileQuery(const FDefinitionFileQuery& Query)
 {
 	FBlueprintQuery GenericQuery;
@@ -1438,6 +1506,14 @@ USubscriptionBuilder* USubscriptionBuilder::AddMyCraftJobQuery(const FMyCraftJob
 }
 
 USubscriptionBuilder* USubscriptionBuilder::AddMyStatQuery(const FMyStatQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddNewMapQuery(const FNewMapQuery& Query)
 {
 	FBlueprintQuery GenericQuery;
 	GenericQuery.Sql = Query.Sql;

@@ -21,6 +21,8 @@ public:
 
 	/** Null until the server's definitions have arrived (see OnReady). */
 	const FVoxelGameplayCore* GetCore() const { return Core.Get(); }
+	/** The same core for work on other threads (drawing item icons): it stays alive until that work lets go. Its calls only read. */
+	TSharedPtr<const FVoxelGameplayCore> GetSharedCore() const { return Core; }
 
 	/** Fires once, when the core is built. Check GetCore() first: it does not fire again for late listeners. */
 	FSimpleMulticastDelegate OnReady;

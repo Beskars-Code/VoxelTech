@@ -1,0 +1,23 @@
+{
+  "id": "voxeltech:rabbit",
+  "name": "Rabbit",
+  "body": { "width": 0.4, "height": 0.5, "eye_height": 0.34 },
+  "movement": { "walk": { "speed": 3, "jump_speed": 8 } },
+  "appearance": {
+    "slots": ["skin"],
+    "default": { "skin": "voxeltech:rabbit_brown" }
+  },
+  "equipment": { "slots": [] },
+  "parts": [
+    { "name": "body", "size": [14, 8, 10], "at": [-8, 2, -5], "pivot": [-6.5, 4, 0] },
+    { "name": "head", "size": [8, 6, 8], "at": [3, 7, -4], "pivot": [5, 9, 0], "parent": "body" },
+    { "name": "right_ear", "size": [2, 8, 3], "at": [5, 11, 1], "pivot": [6, 13, 2], "parent": "head" },
+    { "name": "left_ear", "size": [2, 8, 3], "at": [5, 11, -4], "pivot": [6, 13, -2], "parent": "head" },
+    { "name": "tail", "size": [3, 4, 4], "at": [-10, 5, -2], "pivot": [-8, 7, 0], "parent": "body" },
+    { "name": "front_right_leg", "size": [3, 4, 2], "at": [2, 0, 2], "pivot": [3.5, 3, 3], "parent": "body" },
+    { "name": "front_left_leg", "size": [3, 4, 2], "at": [2, 0, -4], "pivot": [3.5, 3, -3], "parent": "body" },
+    { "name": "back_right_leg", "size": [8, 6, 3], "at": [-9, 0, 3], "pivot": [-6.5, 4, 4.5], "parent": "body", "bend": { "name": "back_right_foot", "below": 2 } },
+    { "name": "back_left_leg", "size": [8, 6, 3], "at": [-9, 0, -6], "pivot": [-6.5, 4, -4.5], "parent": "body", "bend": { "name": "back_left_foot", "below": 2 } }
+  ],
+  "animation": "voxeltech:hopper"
+}

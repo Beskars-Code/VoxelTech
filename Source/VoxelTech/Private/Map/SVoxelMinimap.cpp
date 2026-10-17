@@ -124,7 +124,9 @@ namespace
 			{
 				Arrow.Outline.Add(Middle + FVector2D(Point.X * Cos - Point.Y * Sin, Point.X * Sin + Point.Y * Cos) * Size);
 			}
-			Arrow.Outline.Add(Arrow.Outline[0]);
+			// Closed by a copy of the first point: adding a reference into the array it grows is not allowed.
+			const FVector2D First = Arrow.Outline[0];
+			Arrow.Outline.Add(First);
 			FSlateDrawElement::MakeLines(Out, Layer, Geometry.ToPaintGeometry(), Arrow.Outline, ESlateDrawEffect::None,
 				FVoxelTheme::MinimapArrowOutline() * Tint, true, FVoxelTheme::Px(FVoxelTheme::EdgePixels));
 			PaintFilled(Layer + 1, Arrow);

@@ -1,0 +1,104 @@
+{
+  "id": "voxeltech:bird",
+  "stride": 0.54,
+  "let": [
+    "step = wave(stride)",
+    "lift = wave(stride + 0.25)",
+    "ahead = sqrt(1 - side * side)",
+    "dip = step * step",
+    "grounded = (1 - air) * (1 - fly)",
+    "moving = smooth(walk * 2.5)",
+    "striding = moving * grounded",
+    "standing = (1 - moving) * grounded",
+    "pecking = eat * standing",
+    "bob = frac(stride * 2)",
+    "lock = 2.5 - 5 * min(bob / 0.7, 1) + 5 * smooth((bob - 0.7) / 0.3)",
+    "breath = wave(time / 1.8 + seed)",
+    "peck = smooth(max(0, wave(time / 4.3 + seed * 7) * 6 - 5) * 2.5)",
+    "jab = smooth(max(0, wave(time * 2.2)) * 1.6)",
+    "shuffle = max(0, wave(time / 3.3 + seed * 3) * 5 - 4)",
+    "flick = max(0, wave(time / 2.7 + seed * 5) * 5 - 4)",
+    "gaze = wave(time / 6.1 + seed * 2) * 2",
+    "glance = gaze - frac(gaze) + smooth(frac(gaze) * 5 - 4)",
+    "turn = look_yaw / 15",
+    "snap = 15 * (turn - frac(turn) + smooth(frac(turn) * 4 - 3))",
+    "flap = wave(time * 4.5)",
+    "falling = clamp(-rise / 6, 0, 1)",
+    "boing = land * wave(land * 2.5)"
+  ],
+  "layers": [
+    {
+      "name": "look",
+      "weight": "(1 - pecking) * (1 - peck * standing)",
+      "parts": {
+        "head": { "pitch": "0.6 * look_pitch", "yaw": "snap" }
+      }
+    },
+    {
+      "name": "idle",
+      "weight": "standing * (1 - eat)",
+      "parts": {
+        "body": { "pitch": "-30 * peck", "offset": [0, "0.25 * breath - 1.5 * peck", 0] },
+        "head": { "pitch": "-45 * peck + 2 * breath", "yaw": "12 * glance * (1 - peck)", "offset": ["1.5 * peck", 0, 0] },
+        "right_wing": { "roll": "-8 * shuffle", "pitch": "3 * shuffle" },
+        "left_wing": { "roll": "8 * shuffle", "pitch": "3 * shuffle" },
+        "tail": { "pitch": "-8 * flick - 6 * peck", "yaw": "14 * flick * wave(time * 3)" }
+      }
+    },
+    {
+      "name": "eat",
+      "weight": "pecking",
+      "parts": {
+        "body": { "pitch": "-30 - 5 * jab", "offset": [0, "-1.5 - 0.5 * jab", 0] },
+        "head": { "pitch": "-40 - 26 * jab", "yaw": "8 * wave(time / 1.3 + seed)", "offset": ["1.5 * jab", 0, 0] },
+        "right_wing": { "roll": "-3 * jab" },
+        "left_wing": { "roll": "3 * jab" },
+        "tail": { "pitch": "-10", "yaw": "6 * wave(time * 1.1 + seed)" }
+      }
+    },
+    {
+      "name": "walk",
+      "weight": "striding",
+      "parts": {
+        "body": { "pitch": -5, "roll": "5 * step", "offset": [0, "-1.05 * dip", 0] },
+        "head": { "pitch": "3 * wave(stride * 2 + 0.1) + 5", "roll": "-4 * step", "offset": ["lock * ahead", 0, 0] },
+        "right_wing": { "roll": "-4 - 3 * abs(step)" },
+        "left_wing": { "roll": "4 + 3 * abs(step)" },
+        "tail": { "yaw": "-9 * step", "pitch": "4 * wave(stride * 2 - 0.2)" },
+        "right_leg": { "pitch": "28 * step * ahead", "roll": "-28 * step * side", "offset": [0, "2 * max(0, lift) - 1.05 * dip", 0] },
+        "left_leg": { "pitch": "-28 * step * ahead", "roll": "28 * step * side", "offset": [0, "2 * max(0, -lift) - 1.05 * dip", 0] }
+      }
+    },
+    {
+      "name": "air",
+      "weight": "air * (1 - fly)",
+      "parts": {
+        "body": { "pitch": "10 - 16 * falling" },
+        "head": { "pitch": "-6 + 8 * falling" },
+        "right_wing": { "roll": "-70 + 45 * flap", "pitch": "8 * wave(time * 4.5 + 0.25)" },
+        "left_wing": { "roll": "70 - 45 * flap", "pitch": "8 * wave(time * 4.5 + 0.25)" },
+        "tail": { "pitch": "-14 + 6 * flap" },
+        "right_leg": { "pitch": "-25 + 45 * falling" },
+        "left_leg": { "pitch": "-25 + 45 * falling" }
+      }
+    },
+    {
+      "name": "land",
+      "weight": "land",
+      "parts": {
+        "body": { "pitch": -8, "offset": [0, -2.5, 0] },
+        "head": { "pitch": 6, "offset": [-1, 0, 0] },
+        "right_wing": { "roll": -55 },
+        "left_wing": { "roll": 55 },
+        "tail": { "pitch": -12 }
+      }
+    },
+    {
+      "name": "spring",
+      "parts": {
+        "tail": { "pitch": "10 * boing" },
+        "head": { "offset": [0, "-1.5 * boing", 0] }
+      }
+    }
+  ]
+}

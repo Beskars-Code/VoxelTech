@@ -67,6 +67,17 @@ impl Palette {
         self.colors.clone()
     }
 
+    /// The same palette with the colors of `names` changed by `change`.
+    pub(crate) fn recolored(&self, names: &[String], change: impl Fn(Rgb) -> Rgb) -> Self {
+        let mut palette = self.clone();
+        for (name, color) in palette.names.iter().zip(&mut palette.colors) {
+            if names.contains(name) {
+                *color = change(*color);
+            }
+        }
+        palette
+    }
+
     /// The same colors, stored after `offset` colors of earlier layers.
     pub(crate) fn shifted(&self, offset: usize) -> Self {
         Self { offset, ..self.clone() }

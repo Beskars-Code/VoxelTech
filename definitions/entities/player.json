@@ -3,7 +3,7 @@
   "name": "Player",
   "player": true,
   "body": { "width": 0.6, "height": 1.8, "eye_height": 1.62 },
-  "movement": { "walk": { "speed": 4.3, "jump_speed": 9.6, "fly_speed": 11 } },
+  "movement": { "walk": { "speed": 4.3, "run_speed": 5.6, "jump_speed": 9.6, "fly_speed": 11 } },
   "appearance": {
     "slots": ["skin", "face", "hair", "underwear"],
     "default": {
@@ -18,13 +18,14 @@
     "starting": ["voxeltech:flannel_shirt", "voxeltech:jeans", "voxeltech:work_boots"]
   },
   "parts": [
-    { "name": "head", "size": [16, 18, 16], "at": [-8, 41, -8], "pivot": [0, 42, 0], "animation": "look" },
     { "name": "body", "size": [10, 23, 16], "at": [-5, 20, -8], "pivot": [0, 21, 0] },
-    { "name": "right_arm", "size": [10, 23, 9], "at": [-5, 20, 6], "pivot": [0, 40, 10.5], "animation": { "swing": { "angle": 40, "phase": 0.5 } } },
-    { "name": "left_arm", "size": [10, 23, 9], "at": [-5, 20, -15], "pivot": [0, 40, -10.5], "animation": { "swing": { "angle": 40, "phase": 0 } } },
-    { "name": "right_leg", "size": [10, 22, 9], "at": [-5, 0, -1], "pivot": [0, 21, 3.5], "animation": { "swing": { "angle": 40, "phase": 0 } } },
-    { "name": "left_leg", "size": [10, 22, 9], "at": [-5, 0, -8], "pivot": [0, 21, -3.5], "animation": { "swing": { "angle": 40, "phase": 0.5 } } }
+    { "name": "head", "size": [16, 18, 16], "at": [-8, 41, -8], "pivot": [0, 42, 0], "parent": "body" },
+    { "name": "right_arm", "size": [10, 23, 9], "at": [-5, 20, 6], "pivot": [0, 40, 10.5], "parent": "body", "bend": { "name": "right_forearm", "below": 11 } },
+    { "name": "left_arm", "size": [10, 23, 9], "at": [-5, 20, -15], "pivot": [0, 40, -10.5], "parent": "body", "bend": { "name": "left_forearm", "below": 11 } },
+    { "name": "right_leg", "size": [10, 22, 9], "at": [-5, 0, -1], "pivot": [0, 21, 3.5], "bend": { "name": "right_shin", "below": 11 } },
+    { "name": "left_leg", "size": [10, 22, 9], "at": [-5, 0, -8], "pivot": [0, 21, -3.5], "bend": { "name": "left_shin", "below": 11 } }
   ],
+  "animation": "voxeltech:humanoid",
   "stats": [
     { "id": "health", "name": "Health", "max": 100, "icon": "voxeltech:heart", "color": "#E0524A" },
     { "id": "energy", "name": "Energy", "max": 100, "icon": "voxeltech:bolt", "color": "#E0C14A" },

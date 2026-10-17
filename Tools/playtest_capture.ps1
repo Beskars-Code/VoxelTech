@@ -9,11 +9,11 @@
 #   powershell -File Tools\playtest_capture.ps1 -Name wide -Chat "/gamemode creative" `
 #       -Options "-VoxelPlaytestFly -VoxelPlaytestLook=-25 -VoxelPlaytestView=behind"
 #
-# The screenshot goes to Saved\Screenshots\<Name>.png and the log to Saved\Logs\Capture_<Name>.log.
-# For the GPU passes: python Tools\read_gpu_profile.py Saved\Logs\Capture_<Name>.log 0.25
+# The screenshot goes to Saved\Screenshots\Captures\<Name>\<Name>.png and the log to Saved\Logs\Capture_<Name>.log.
+# For the GPU passes: python Tools\diagnostics\read_gpu_profile.py Saved\Logs\Capture_<Name>.log 0.25
 #
 # Several looks in one run, paying the game's start once (about 4 s per shot instead of about a minute
-# per capture): -Shots "name time camera [chat|chat];..." saves Saved\Screenshots\<Name>_<shot>.png each,
+# per capture): -Shots "name time camera [chat|chat];..." saves Saved\Screenshots\Captures\<Name>\<Name>_<shot>.png each,
 # with no frame timing. time is hh:mm or clock (the world's clock); camera is X,Height,Z,Yaw,Pitch or -
 # (the player's view); chat lines are sent when the shot starts. -Settle is the wait before the first shot: 8 is
 # enough near the camera, keep 15 or more when the far terrain (horizon) matters, as it is still refining before.
@@ -24,10 +24,12 @@
 # opens, so a capture never takes the keyboard, mouse or focus from whatever the owner is doing.
 # -Window shows the game in a window instead, only when the owner asks to watch. While the owner
 # plays something else, the GPU is shared: add -Commands "t.MaxFPS 30" to leave them room, and do
-# not compare the frame times with other runs.
+# not compare the frame times with other runs. -Preset light (Tools\presets\light.txt) does that and more: 30 fps, lower
+# quality, no far terrain or particles; -Preset performance shows the frame rate on screen (and in the screenshot).
 param(
     [Parameter(Mandatory = $true)][string]$Name,
     [string]$Commands = "",
+    [string]$Preset = "default",
     [string]$Chat = "",
     [string]$Options = "",
     [string]$Shots = "",
@@ -75,11 +77,12 @@ function Assert-CaptureGameOwnership($Game, [DateTime]$CreatedUtc) {
 
 function Write-CaptureGuardReport([string]$Stage, [string]$Reason, [int]$GamePid = 0) {
     try {
-        [void][IO.Directory]::CreateDirectory((Join-Path $project 'Saved/Diagnostics'))
+        $reportDirectory = Join-Path $project "Saved/Diagnostics/Captures/$Name"
+        [void][IO.Directory]::CreateDirectory($reportDirectory)
         [ordered]@{ Utc = [DateTime]::UtcNow.ToString('o'); Name = $Name; Stage = $Stage; Reason = $Reason; GamePid = $GamePid;
             GameCreatedUtc = $(if ($GamePid) { $gameCreatedUtc.ToString('o') } else { $null }); Project = $project; Screenshot = $shot;
             AbortOnOtherUnreal = [bool]$AbortOnOtherUnreal; MinCommitHeadroomGiB = $MinCommitHeadroomGiB } |
-            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $project "Saved/Diagnostics/CaptureGuard_$Name.json") -Encoding UTF8 -ErrorAction Stop
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $reportDirectory 'guard.json') -Encoding UTF8 -ErrorAction Stop
     } catch { Write-Warning "Capture guard could not save its report: $($_.Exception.Message)" -WarningAction Continue }
 }
 
@@ -104,6 +107,9 @@ function Wait-GuardedGameExit($Game, [DateTime]$CreatedUtc) {
 }
 
 $guarded = $AbortOnOtherUnreal -or $MinCommitHeadroomGiB -gt 0
+# A shot's /tp waits up to 180 s for its move (the database holds every move while it writes a snapshot), then is
+# skipped: leave room for that before stopping the game, unless a limit was given.
+if ($Shots -match '/tp ' -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds += 180 }
 $game = $null
 $gameCreatedUtc = [DateTime]::MinValue
 $deadline = (Get-Date).AddMinutes($WaitMinutes)
@@ -116,21 +122,25 @@ try {
     $editor = "Z:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe"
 
     # Other captures wait on the mutex above; this only waits out an editor, a commandlet or a game started another
-    # way, until no Unreal process has run for 3 seconds.
+    # way, until no Unreal process has run for 1 second (4 checks).
     $quiet = 0
-    while ($quiet -lt 3) {
+    while ($quiet -lt 4) {
         if ((Get-Date) -gt $deadline) { Write-Output "GPU still busy after $WaitMinutes minutes"; exit 1 }
         if (Get-Process UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) { $quiet = 0 } else { $quiet += 1 }
-        Start-Sleep -Seconds 1
+        Start-Sleep -Milliseconds 250
     }
 
-    $shot = Join-Path $project "Saved\Screenshots\$Name.png"
+    $shotDirectory = Join-Path $project "Saved\Screenshots\Captures\$Name"
+    [void][IO.Directory]::CreateDirectory($shotDirectory)
+    $shot = Join-Path $shotDirectory "$Name.png"
     $log = "Capture_$Name.log"
     $logPath = Join-Path $project "Saved\Logs\$log"
     $shotNames = @($Shots -split ";" | ForEach-Object { ($_.Trim() -split "\s+")[0] } | Where-Object { $_ })
-    $shotPaths = @($shotNames | ForEach-Object { Join-Path $project "Saved\Screenshots\${Name}_$_.png" })
+    $shotPaths = @($shotNames | ForEach-Object { Join-Path $shotDirectory "${Name}_$_.png" })
     Remove-Item -LiteralPath (@($shot, $logPath) + $shotPaths) -ErrorAction SilentlyContinue
-    $exec = "r.VSync 0, t.MaxFPS 0" + $(if ($Commands) { ", $Commands" } else { "" })
+    # The preset's commands run after the uncapped frame rate and before -Commands, so either can override it.
+    $presetCommands = & (Join-Path $PSScriptRoot 'presets/read_preset.ps1') -Name $Preset
+    $exec = (@("r.VSync 0, t.MaxFPS 0", $presetCommands, $Commands) | Where-Object { $_ }) -join ', '
     $captureBinary = (Get-FileHash -LiteralPath (Join-Path $project 'Binaries/Win64/UnrealEditor-VoxelTech.dll') -Algorithm SHA256).Hash
     $screen = if ($Window) { "-windowed" } else { "-RenderOffScreen -ForceRes -windowed" }
     $arguments = "`"$project\VoxelTech.uproject`" -game $screen -ResX=1920 -ResY=1080 -nosound -ExecCmds=`"$exec`" " +
@@ -191,7 +201,8 @@ try {
             if (-not $hung) { Write-Output "KILLED after $TimeoutSeconds s" }
             break
         }
-        Start-Sleep -Seconds 1
+        # Returns as soon as the game exits; between checks the log scan stays off the CPU the game is timing.
+        [void]$game.WaitForExit(1000)
     }
 
     Write-Output "== $Name (another Unreal process ran alongside in $others checks)"

@@ -1,4 +1,4 @@
-# Holds the playtest capture lock (the mutex Tools\playtest_capture.ps1 and Tools\memory_probe.ps1 take) while
+# Holds the playtest capture lock (the mutex Tools\playtest_capture.ps1 and Tools\diagnostics\memory_probe.ps1 take) while
 # the live world changes (publish, sync_content, worldgen --rebuild, a game build), so no capture starts mid-change.
 # Start it hidden; it waits for a running capture to finish, writes Saved\Diagnostics\capture_lock.held once it owns
 # the lock, and lets go when Saved\Diagnostics\capture_lock.release appears (or after -MaxMinutes).

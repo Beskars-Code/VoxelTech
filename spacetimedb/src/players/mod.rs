@@ -11,7 +11,7 @@ mod stats;
 use spacetimedb::{ConnectionId, Identity, ReducerContext, Table};
 
 pub use abilities::{GameMode, PlayerAbilities, abilities_of, save_abilities};
-pub use location::{PlayerLocation, location_of, move_player};
+pub use location::{PlayerLocation, hold_player, location_of, locations_in, move_player};
 pub use names::{find_player, name_of};
 pub use operators::{grant_operator, is_operator, revoke_operator};
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "InputCoreTypes.h"
 #include "Types/SlateEnums.h"
 
 class APlayerController;
@@ -31,11 +32,18 @@ public:
 	/** Whether it takes the place of the HUD's hotbar while open, showing the hotbar itself (the inventory). */
 	virtual bool CoversHud() const { return false; }
 
+	/** Whether it is one of the game's menus (start, game menu, settings): they draw over the loading screen too, so
+	 *  they work while the world loads. */
+	virtual bool IsMenu() const { return false; }
+
 	/** The widget that takes the keyboard when the screen opens (a text box), or null for the screen itself. */
 	virtual TSharedPtr<SWidget> GetFocusTarget() const { return nullptr; }
 
 	/** Builds the screen's content, inside the frame. Called each time the screen opens. */
 	virtual TSharedRef<SWidget> BuildContent() = 0;
+
+	/** Keys that close it besides Esc and the key it was opened with (the inventory's Tab and E). */
+	virtual TArray<FKey> GetCloseKeys() const { return {}; }
 
 	/** A key pressed while the screen has the keyboard (not while typing in a text box); true when it used the key. */
 	virtual bool HandleKey(const FKey& Key) { return false; }

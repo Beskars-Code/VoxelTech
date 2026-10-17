@@ -5,18 +5,13 @@
 
 use content::VolcanoShape;
 
-use super::{LandformKind, Region, span};
+use super::{LandformKind, Region, span, standing_sites};
 use crate::generate::noise::smoothstep;
-use crate::generate::random::roll;
 
 /// How concave the flanks are: higher is steeper near the top.
 const FLANK: f64 = 1.6;
 /// The crater floor's height, as a share of the rim's.
 const CRATER_FLOOR: f64 = 0.55;
-/// A volcano needs its region this strongly at its center to stand.
-const STANDS: f64 = 0.5;
-/// A stream past the region's own noise, for the cones' rolls.
-const CONES: u64 = 8;
 
 pub struct Volcanoes {
     spacing: f64,
@@ -43,39 +38,19 @@ impl Volcanoes {
 }
 
 impl LandformKind for Volcanoes {
-    /// A volcano holds its own cone, wherever its center stands.
-    fn presence(&self, seed: u64, stream: u64, at: (f64, f64), region: &Region) -> f64 {
-        self.cones(seed, stream, at, region).map(|cone| smoothstep(cone.radius, cone.radius * 0.8, cone.distance)).fold(0.0, f64::max)
-    }
-
     fn stands_alone(&self) -> bool {
         true
     }
 
-    fn shape(&self, seed: u64, stream: u64, at: (f64, f64), ground: f64, strength: f64, region: &Region) -> f64 {
-        let rise = self.cones(seed, stream, at, region).map(|cone| self.cone(cone.height, cone.radius, cone.distance)).fold(0.0, f64::max);
-        ground + rise * strength
-    }
-}
-
-/// One standing volcano near a column.
-struct Cone {
-    height: f64,
-    radius: f64,
-    distance: f64,
-}
-
-impl Volcanoes {
-    /// The volcanoes standing in the squares around `(x, z)` whose foot reaches it.
-    fn cones<'a>(&'a self, seed: u64, stream: u64, (x, z): (f64, f64), region: &'a Region) -> impl Iterator<Item = Cone> + 'a {
-        let (cell_x, cell_z) = ((x / self.spacing).floor() as i64, (z / self.spacing).floor() as i64);
-        (-1..=1).flat_map(move |dz| (-1..=1).map(move |dx| (cell_x + dx, cell_z + dz))).filter_map(move |(cx, cz)| {
-            let pick = |n: i64| roll(seed, stream + CONES, cx, cz, n);
-            let center = ((cx as f64 + pick(0)) * self.spacing, (cz as f64 + pick(1)) * self.spacing);
-            let radius = span(pick(2), self.radius);
-            let distance = (x - center.0).hypot(z - center.1);
-            // The cheap distance test first; the region at the center costs noise.
-            (distance < radius && region.at(center.0, center.1) >= STANDS).then(|| Cone { height: span(pick(3), self.height), radius, distance })
-        })
+    /// The tallest cone over the column, eased in at its foot; a cone holds
+    /// its columns for its biome, all but the outer foot.
+    fn on_top(&self, seed: u64, stream: u64, at: (f64, f64), ground: f64, region: &Region) -> (f64, f64) {
+        let (mut rise, mut claim) = (0.0_f64, 0.0_f64);
+        for site in standing_sites(seed, stream, at, self.spacing, self.radius, 0.0, region) {
+            let foot = smoothstep(site.radius, site.radius * 0.8, site.distance);
+            rise = rise.max(self.cone(span(site.roll, self.height), site.radius, site.distance) * foot);
+            claim = claim.max(foot);
+        }
+        (ground + rise, claim)
     }
 }

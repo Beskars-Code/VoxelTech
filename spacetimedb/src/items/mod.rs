@@ -10,6 +10,7 @@ mod hands;
 mod moves;
 mod starting;
 
+pub use creative::require_creative;
 pub use grid::{CraftingGrid, put_in_grid, return_grid, return_what_fits};
 pub use hands::{count_carried, give_items, hotbar_item, take_carried, take_one_from_hotbar};
 pub use starting::give_starting_containers;

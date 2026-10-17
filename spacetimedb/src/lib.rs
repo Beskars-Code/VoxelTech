@@ -5,6 +5,7 @@ mod block_palette;
 mod bookmarks;
 mod chat;
 mod crafting;
+mod creatures;
 mod definitions;
 mod items;
 mod players;

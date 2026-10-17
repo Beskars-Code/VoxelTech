@@ -1,0 +1,63 @@
+{
+  "id": "voxeltech:snowy_taiga",
+  "name": "Snowy Taiga",
+  "place": "land",
+  "temperature": 0.14,
+  "humidity": 0.6,
+  "surface": "voxeltech:snow",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [2, 4],
+  "features": [
+    {
+      "spacing": 7,
+      "chance": 0.4,
+      "kinds": [
+        "voxeltech:spruce_tree"
+      ]
+    },
+    {
+      "spacing": 13,
+      "chance": 0.15,
+      "kinds": [
+        "voxeltech:fallen_spruce_log",
+        "voxeltech:dead_spruce_tree"
+      ]
+    },
+    {
+      "spacing": 41,
+      "chance": 0.25,
+      "kinds": [
+        "voxeltech:boulder",
+        "voxeltech:rock_pile",
+        "voxeltech:granite_boulder"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:flower/silverbell"
+      ],
+      "chance": 0.1,
+      "clumps": 0.4,
+      "vein": "voxeltech:galena_vein"
+    },
+    {
+      "plant": [
+        "voxeltech:flower/frost_lily"
+      ],
+      "chance": 0.01,
+      "clumps": 0.9
+    },
+    {
+      "plant": [
+        "voxeltech:fern"
+      ],
+      "chance": 0.03,
+      "clumps": 0.5
+    }
+  ],
+  "relief": {"hills": 1.2, "cliffs": 6, "crags": 8, "roughness": 1.5},
+  "map_color": "#b9cfc8",
+  "weather": {"wind": 0.65, "precipitation": 0.85}
+}

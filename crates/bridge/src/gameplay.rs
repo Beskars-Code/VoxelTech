@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::ffi::{c_char, c_void};
 use std::ptr;
 
-use content::{Animation, Content, EntityType, Hardness, Look, Physics, VOXELS_PER_SIDE};
+use content::{Content, EntityType, Hardness, Look, Physics, VOXELS_PER_SIDE};
 use movement::{Blocks, Input, Motion};
 use picture::{Figure, Voxels};
 
@@ -131,7 +131,7 @@ pub unsafe extern "C" fn vt_gameplay_free(gameplay: *mut VtGameplay) {
     }
 }
 
-fn entity(gameplay: &VtGameplay, index: u32) -> &EntityType {
+pub(crate) fn entity(gameplay: &VtGameplay, index: u32) -> &EntityType {
     gameplay.content.entity(&gameplay.entities[index as usize]).expect("listed at creation")
 }
 
@@ -144,6 +144,17 @@ pub unsafe extern "C" fn vt_player_entity(gameplay: *const VtGameplay) -> u32 {
     let gameplay = unsafe { &*gameplay };
     let player = gameplay.content.player_entity().id.as_str();
     gameplay.entities.iter().position(|id| id == player).expect("the player is an entity") as u32
+}
+
+/// The entity number of a creature ID (`voxeltech:pig`), or -1 for an unknown one.
+///
+/// # Safety
+/// `gameplay` must be live and `id` must point at live UTF-8 bytes of its length.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_entity_index(gameplay: *const VtGameplay, id: VtText) -> i32 {
+    let gameplay = unsafe { &*gameplay };
+    let id = unsafe { text(&id) };
+    gameplay.entities.iter().position(|entity| *entity == id).map_or(-1, |index| index as i32)
 }
 
 #[repr(C)]
@@ -204,16 +215,12 @@ pub unsafe extern "C" fn vt_entity_stat(gameplay: *const VtGameplay, entity_inde
     }
 }
 
-/// One part of a creature's model and how it moves on its joint.
+/// One part of a creature's model; `vt_animator_step` says where it goes each frame.
 #[repr(C)]
 pub struct VtPart {
     name: VtText,
     /// The joint, in blocks from the point between the feet (x front, y up, z right).
     pivot: [f32; 3],
-    /// 0: still, 1: tilts with where the creature looks, 2: swings while walking.
-    animation: u8,
-    swing_angle: f32,
-    swing_phase: f32,
 }
 
 /// # Safety
@@ -221,18 +228,7 @@ pub struct VtPart {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vt_entity_part(gameplay: *const VtGameplay, entity_index: u32, part_index: u32) -> VtPart {
     let part = &entity(unsafe { &*gameplay }, entity_index).parts[part_index as usize];
-    let (animation, swing_angle, swing_phase) = match part.animation {
-        None => (0, 0.0, 0.0),
-        Some(Animation::Look) => (1, 0.0, 0.0),
-        Some(Animation::Swing(swing)) => (2, swing.angle, swing.phase),
-    };
-    VtPart {
-        name: VtText { data: part.name.as_ptr(), length: part.name.len() },
-        pivot: part.pivot.map(|voxels| voxels / VOXELS_PER_SIDE as f32),
-        animation,
-        swing_angle,
-        swing_phase,
-    }
+    VtPart { name: VtText { data: part.name.as_ptr(), length: part.name.len() }, pivot: part.pivot.map(|voxels| voxels / VOXELS_PER_SIDE as f32) }
 }
 
 /// The name of an equipment slot, such as `shirt`. Slot N of the entity is
@@ -259,15 +255,17 @@ pub unsafe extern "C" fn vt_entity_mesh(
     entity_index: u32,
     worn_items: *const VtText,
     worn_count: usize,
+    seed: u32,
     out_meshes: *mut VtMesh,
 ) {
     let gameplay = unsafe { &*gameplay };
     let entity = entity(gameplay, entity_index);
     let look = unsafe { worn_look(gameplay, entity, slice(worn_items, worn_count)) };
     let side = VOXELS_PER_SIDE as f32;
-    for (index, (part, model)) in entity.parts.iter().zip(gameplay.content.bake_look(entity, &look)).enumerate() {
+    let painted = gameplay.content.paint_creature(entity, &look, Some(seed));
+    for (index, (part, model)) in entity.parts.iter().zip(&painted.parts).enumerate() {
         let origin = [0, 1, 2].map(|axis| (part.at[axis] as f32 - part.pivot[axis]) / side);
-        unsafe { *out_meshes.add(index) = to_vt_mesh(mesher::mesh_part(&model, origin)) };
+        unsafe { *out_meshes.add(index) = to_vt_mesh(mesher::mesh_creature_part(model, origin, &painted.glow)) };
     }
 }
 
@@ -341,7 +339,9 @@ unsafe fn worn_look(gameplay: &VtGameplay, entity: &EntityType, worn_items: &[Vt
     let mut look = entity.appearance.default.clone();
     for item in worn_items {
         let item = unsafe { text(item) };
-        if let Some(wearable) = gameplay.content.worn_wearable(&item).filter(|wearable| wearable.entity == entity.id) {
+        // A worn item's wearable, or a wearable itself (a creature's variant, such as voxeltech:cow_brown).
+        let wearable = gameplay.content.worn_wearable(&item).or_else(|| gameplay.content.wearable(&item));
+        if let Some(wearable) = wearable.filter(|wearable| wearable.entity == entity.id) {
             look.insert(wearable.slot.clone(), wearable.id.clone());
         }
     }
@@ -373,6 +373,8 @@ pub struct VtItem {
     worn_slot: i32,
     /// Whether it places a block.
     block: bool,
+    /// The creature it spawns (a spawn egg), or -1.
+    spawns: i32,
 }
 
 /// Fills `out` and returns true for a known item ID.
@@ -393,7 +395,9 @@ pub unsafe extern "C" fn vt_item(gameplay: *const VtGameplay, id: VtText, out: *
             Some((entity as i32, slots.iter().position(|slot| slot == &wearable.slot)? as i32))
         })
         .unwrap_or((-1, -1));
-    unsafe { *out = VtItem { name: VtText { data: item.name.as_ptr(), length: item.name.len() }, stack: item.stack, worn_entity, worn_slot, block: item.places.is_some() } };
+    let spawns = item.spawns.as_ref().and_then(|spawns| gameplay.entities.iter().position(|entity| entity == spawns.as_str())).map_or(-1, |index| index as i32);
+    let name = VtText { data: item.name.as_ptr(), length: item.name.len() };
+    unsafe { *out = VtItem { name, stack: item.stack, worn_entity, worn_slot, block: item.places.is_some(), spawns } };
     true
 }
 
@@ -438,6 +442,8 @@ pub struct VtMoveInput {
     /// Direction to move along x and z; longer than 1 counts as 1.
     direction: [f64; 2],
     jump: bool,
+    /// Run at the creature's run speed instead of walking.
+    sprint: bool,
     /// Fly instead of walk (only creatures with a fly speed); `rise` is 1 up, -1 down.
     fly: bool,
     rise: f64,
@@ -480,7 +486,7 @@ pub unsafe extern "C" fn vt_entity_step(
     let physics: Physics = world.physics;
     let blocks = CallbackBlocks { solid: &gameplay.solid, block_at, context };
     let state = Motion { position: motion.position, velocity: motion.velocity, on_ground: motion.on_ground };
-    let input = Input { direction: input.direction, jump: input.jump, fly: input.fly, rise: input.rise };
+    let input = Input { direction: input.direction, jump: input.jump, sprint: input.sprint, fly: input.fly, rise: input.rise };
     let next = movement::step(&entity.body, &entity.movement, &physics, state, input, &blocks);
     VtMotion { position: next.position, velocity: next.velocity, on_ground: next.on_ground }
 }

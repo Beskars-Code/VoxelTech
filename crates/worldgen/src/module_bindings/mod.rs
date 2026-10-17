@@ -14,10 +14,13 @@ pub mod bookmark_type;
 pub mod break_block_reducer;
 pub mod cancel_craft_reducer;
 pub mod cell_facing_type;
+pub mod cell_part_type;
 pub mod chat_message_table;
 pub mod chat_message_type;
 pub mod chat_reply_type;
 pub mod clear_sections_reducer;
+pub mod clearing_timer_type;
+pub mod column_section_type;
 pub mod container_kind_type;
 pub mod container_table;
 pub mod container_type;
@@ -26,6 +29,8 @@ pub mod craft_job_type;
 pub mod craft_timer_type;
 pub mod creative_clear_reducer;
 pub mod creative_take_reducer;
+pub mod creature_table;
+pub mod creature_type;
 pub mod definition_file_table;
 pub mod definition_file_type;
 pub mod empty_grid_reducer;
@@ -42,6 +47,8 @@ pub mod my_bookmark_table;
 pub mod my_chat_reply_table;
 pub mod my_craft_job_table;
 pub mod my_stat_table;
+pub mod new_map_table;
+pub mod new_map_type;
 pub mod operator_table;
 pub mod operator_type;
 pub mod place_block_reducer;
@@ -64,8 +71,9 @@ pub mod send_chat_reducer;
 pub mod server_owner_type;
 pub mod set_spawn_reducer;
 pub mod set_world_seed_reducer;
+pub mod spawn_creature_reducer;
 pub mod split_stack_reducer;
-pub mod submit_section_reducer;
+pub mod submit_sections_reducer;
 pub mod sync_content_reducer;
 pub mod weather_offset_table;
 pub mod weather_offset_type;
@@ -84,10 +92,13 @@ pub use bookmark_type::Bookmark;
 pub use break_block_reducer::break_block;
 pub use cancel_craft_reducer::cancel_craft;
 pub use cell_facing_type::CellFacing;
+pub use cell_part_type::CellPart;
 pub use chat_message_table::*;
 pub use chat_message_type::ChatMessage;
 pub use chat_reply_type::ChatReply;
 pub use clear_sections_reducer::clear_sections;
+pub use clearing_timer_type::ClearingTimer;
+pub use column_section_type::ColumnSection;
 pub use container_kind_type::ContainerKind;
 pub use container_table::*;
 pub use container_type::Container;
@@ -96,6 +107,8 @@ pub use craft_job_type::CraftJob;
 pub use craft_timer_type::CraftTimer;
 pub use creative_clear_reducer::creative_clear;
 pub use creative_take_reducer::creative_take;
+pub use creature_table::*;
+pub use creature_type::Creature;
 pub use definition_file_table::*;
 pub use definition_file_type::DefinitionFile;
 pub use empty_grid_reducer::empty_grid;
@@ -112,6 +125,8 @@ pub use my_bookmark_table::*;
 pub use my_chat_reply_table::*;
 pub use my_craft_job_table::*;
 pub use my_stat_table::*;
+pub use new_map_table::*;
+pub use new_map_type::NewMap;
 pub use operator_table::*;
 pub use operator_type::Operator;
 pub use place_block_reducer::place_block;
@@ -134,8 +149,9 @@ pub use send_chat_reducer::send_chat;
 pub use server_owner_type::ServerOwner;
 pub use set_spawn_reducer::set_spawn;
 pub use set_world_seed_reducer::set_world_seed;
+pub use spawn_creature_reducer::spawn_creature;
 pub use split_stack_reducer::split_stack;
-pub use submit_section_reducer::submit_section;
+pub use submit_sections_reducer::submit_sections;
 pub use sync_content_reducer::sync_content;
 pub use weather_offset_table::*;
 pub use weather_offset_type::WeatherOffset;
@@ -218,6 +234,7 @@ pub enum Reducer {
     },
     SetSpawn {
         world_id: u32,
+        seed: u64,
         x: i64,
         z: i64,
     },
@@ -225,16 +242,22 @@ pub enum Reducer {
         world_id: u32,
         seed: u64,
     },
+    SpawnCreature {
+        x: i64,
+        y: i64,
+        z: i64,
+        hotbar_slot: u32,
+    },
     SplitStack {
         container: u64,
         slot: u32,
     },
-    SubmitSection {
+    SubmitSections {
         world_id: u32,
+        seed: u64,
         chunk_x: i32,
         chunk_z: i32,
-        level: u8,
-        blocks: Vec<u16>,
+        sections: Vec<ColumnSection>,
     },
     SyncContent,
 }
@@ -263,8 +286,9 @@ impl __sdk::Reducer for Reducer {
             Reducer::SendChat { .. } => "send_chat",
             Reducer::SetSpawn { .. } => "set_spawn",
             Reducer::SetWorldSeed { .. } => "set_world_seed",
+            Reducer::SpawnCreature { .. } => "spawn_creature",
             Reducer::SplitStack { .. } => "split_stack",
-            Reducer::SubmitSection { .. } => "submit_section",
+            Reducer::SubmitSections { .. } => "submit_sections",
             Reducer::SyncContent => "sync_content",
             _ => unreachable!(),
         }
@@ -367,37 +391,52 @@ impl __sdk::Reducer for Reducer {
             Reducer::SendChat { text } => {
                 __sats::bsatn::to_vec(&send_chat_reducer::SendChatArgs { text: text.clone() })
             }
-            Reducer::SetSpawn { world_id, x, z } => {
-                __sats::bsatn::to_vec(&set_spawn_reducer::SetSpawnArgs {
-                    world_id: world_id.clone(),
-                    x: x.clone(),
-                    z: z.clone(),
-                })
-            }
+            Reducer::SetSpawn {
+                world_id,
+                seed,
+                x,
+                z,
+            } => __sats::bsatn::to_vec(&set_spawn_reducer::SetSpawnArgs {
+                world_id: world_id.clone(),
+                seed: seed.clone(),
+                x: x.clone(),
+                z: z.clone(),
+            }),
             Reducer::SetWorldSeed { world_id, seed } => {
                 __sats::bsatn::to_vec(&set_world_seed_reducer::SetWorldSeedArgs {
                     world_id: world_id.clone(),
                     seed: seed.clone(),
                 })
             }
+            Reducer::SpawnCreature {
+                x,
+                y,
+                z,
+                hotbar_slot,
+            } => __sats::bsatn::to_vec(&spawn_creature_reducer::SpawnCreatureArgs {
+                x: x.clone(),
+                y: y.clone(),
+                z: z.clone(),
+                hotbar_slot: hotbar_slot.clone(),
+            }),
             Reducer::SplitStack { container, slot } => {
                 __sats::bsatn::to_vec(&split_stack_reducer::SplitStackArgs {
                     container: container.clone(),
                     slot: slot.clone(),
                 })
             }
-            Reducer::SubmitSection {
+            Reducer::SubmitSections {
                 world_id,
+                seed,
                 chunk_x,
                 chunk_z,
-                level,
-                blocks,
-            } => __sats::bsatn::to_vec(&submit_section_reducer::SubmitSectionArgs {
+                sections,
+            } => __sats::bsatn::to_vec(&submit_sections_reducer::SubmitSectionsArgs {
                 world_id: world_id.clone(),
+                seed: seed.clone(),
                 chunk_x: chunk_x.clone(),
                 chunk_z: chunk_z.clone(),
-                level: level.clone(),
-                blocks: blocks.clone(),
+                sections: sections.clone(),
             }),
             Reducer::SyncContent => {
                 __sats::bsatn::to_vec(&sync_content_reducer::SyncContentArgs {})
@@ -414,6 +453,7 @@ pub struct DbUpdate {
     block_palette: __sdk::TableUpdate<BlockPalette>,
     chat_message: __sdk::TableUpdate<ChatMessage>,
     container: __sdk::TableUpdate<Container>,
+    creature: __sdk::TableUpdate<Creature>,
     definition_file: __sdk::TableUpdate<DefinitionFile>,
     forced_weather: __sdk::TableUpdate<ForcedWeather>,
     item_stack: __sdk::TableUpdate<ItemStack>,
@@ -421,6 +461,7 @@ pub struct DbUpdate {
     my_chat_reply: __sdk::TableUpdate<ChatReply>,
     my_craft_job: __sdk::TableUpdate<CraftJob>,
     my_stat: __sdk::TableUpdate<PlayerStat>,
+    new_map: __sdk::TableUpdate<NewMap>,
     operator: __sdk::TableUpdate<Operator>,
     player: __sdk::TableUpdate<Player>,
     player_abilities: __sdk::TableUpdate<PlayerAbilities>,
@@ -448,6 +489,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "container" => db_update
                     .container
                     .append(container_table::parse_table_update(table_update)?),
+                "creature" => db_update
+                    .creature
+                    .append(creature_table::parse_table_update(table_update)?),
                 "definition_file" => db_update
                     .definition_file
                     .append(definition_file_table::parse_table_update(table_update)?),
@@ -469,6 +513,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "my_stat" => db_update
                     .my_stat
                     .append(my_stat_table::parse_table_update(table_update)?),
+                "new_map" => db_update
+                    .new_map
+                    .append(new_map_table::parse_table_update(table_update)?),
                 "operator" => db_update
                     .operator
                     .append(operator_table::parse_table_update(table_update)?),
@@ -534,6 +581,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.container = cache
             .apply_diff_to_table::<Container>("container", &self.container)
             .with_updates_by_pk(|row| &row.id);
+        diff.creature = cache
+            .apply_diff_to_table::<Creature>("creature", &self.creature)
+            .with_updates_by_pk(|row| &row.id);
         diff.definition_file = cache
             .apply_diff_to_table::<DefinitionFile>("definition_file", &self.definition_file)
             .with_updates_by_pk(|row| &row.path);
@@ -543,6 +593,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.item_stack = cache
             .apply_diff_to_table::<ItemStack>("item_stack", &self.item_stack)
             .with_updates_by_pk(|row| &row.id);
+        diff.new_map = cache
+            .apply_diff_to_table::<NewMap>("new_map", &self.new_map)
+            .with_updates_by_pk(|row| &row.world_id);
         diff.operator = cache
             .apply_diff_to_table::<Operator>("operator", &self.operator)
             .with_updates_by_pk(|row| &row.identity);
@@ -595,6 +648,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "container" => db_update
                     .container
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "creature" => db_update
+                    .creature
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "definition_file" => db_update
                     .definition_file
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -615,6 +671,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "my_stat" => db_update
                     .my_stat
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "new_map" => db_update
+                    .new_map
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "operator" => db_update
                     .operator
@@ -668,6 +727,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "container" => db_update
                     .container
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "creature" => db_update
+                    .creature
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "definition_file" => db_update
                     .definition_file
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -688,6 +750,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "my_stat" => db_update
                     .my_stat
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "new_map" => db_update
+                    .new_map
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "operator" => db_update
                     .operator
@@ -737,6 +802,7 @@ pub struct AppliedDiff<'r> {
     block_palette: __sdk::TableAppliedDiff<'r, BlockPalette>,
     chat_message: __sdk::TableAppliedDiff<'r, ChatMessage>,
     container: __sdk::TableAppliedDiff<'r, Container>,
+    creature: __sdk::TableAppliedDiff<'r, Creature>,
     definition_file: __sdk::TableAppliedDiff<'r, DefinitionFile>,
     forced_weather: __sdk::TableAppliedDiff<'r, ForcedWeather>,
     item_stack: __sdk::TableAppliedDiff<'r, ItemStack>,
@@ -744,6 +810,7 @@ pub struct AppliedDiff<'r> {
     my_chat_reply: __sdk::TableAppliedDiff<'r, ChatReply>,
     my_craft_job: __sdk::TableAppliedDiff<'r, CraftJob>,
     my_stat: __sdk::TableAppliedDiff<'r, PlayerStat>,
+    new_map: __sdk::TableAppliedDiff<'r, NewMap>,
     operator: __sdk::TableAppliedDiff<'r, Operator>,
     player: __sdk::TableAppliedDiff<'r, Player>,
     player_abilities: __sdk::TableAppliedDiff<'r, PlayerAbilities>,
@@ -778,6 +845,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<Container>("container", &self.container, event);
+        callbacks.invoke_table_row_callbacks::<Creature>("creature", &self.creature, event);
         callbacks.invoke_table_row_callbacks::<DefinitionFile>(
             "definition_file",
             &self.definition_file,
@@ -797,6 +865,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         );
         callbacks.invoke_table_row_callbacks::<CraftJob>("my_craft_job", &self.my_craft_job, event);
         callbacks.invoke_table_row_callbacks::<PlayerStat>("my_stat", &self.my_stat, event);
+        callbacks.invoke_table_row_callbacks::<NewMap>("new_map", &self.new_map, event);
         callbacks.invoke_table_row_callbacks::<Operator>("operator", &self.operator, event);
         callbacks.invoke_table_row_callbacks::<Player>("player", &self.player, event);
         callbacks.invoke_table_row_callbacks::<PlayerAbilities>(
@@ -1482,6 +1551,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         block_palette_table::register_table(client_cache);
         chat_message_table::register_table(client_cache);
         container_table::register_table(client_cache);
+        creature_table::register_table(client_cache);
         definition_file_table::register_table(client_cache);
         forced_weather_table::register_table(client_cache);
         item_stack_table::register_table(client_cache);
@@ -1489,6 +1559,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         my_chat_reply_table::register_table(client_cache);
         my_craft_job_table::register_table(client_cache);
         my_stat_table::register_table(client_cache);
+        new_map_table::register_table(client_cache);
         operator_table::register_table(client_cache);
         player_table::register_table(client_cache);
         player_abilities_table::register_table(client_cache);
@@ -1504,6 +1575,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "block_palette",
         "chat_message",
         "container",
+        "creature",
         "definition_file",
         "forced_weather",
         "item_stack",
@@ -1511,6 +1583,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "my_chat_reply",
         "my_craft_job",
         "my_stat",
+        "new_map",
         "operator",
         "player",
         "player_abilities",

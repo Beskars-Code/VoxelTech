@@ -73,6 +73,17 @@ pub fn location_of(ctx: &ReducerContext, identity: Identity) -> Option<PlayerLoc
     ctx.db.player_location().identity().find(identity)
 }
 
+/// The saved location of every player in this world, online or not.
+pub fn locations_in(ctx: &ReducerContext, world_id: u32) -> Vec<PlayerLocation> {
+    ctx.db.player_location().iter().filter(|row| row.world_id == world_id).collect()
+}
+
+/// Moves a player to where they already are, like `move_player` but with no range to refuse (it
+/// is their own saved spot), so their game holds them still until the ground there loads.
+pub fn hold_player(ctx: &ReducerContext, location: &PlayerLocation) {
+    put(ctx, location.identity, location.world_id, [location.x, location.y, location.z]);
+}
+
 /// Puts a player somewhere, online or not; their game jumps there, or they arrive there next time.
 pub fn move_player(ctx: &ReducerContext, identity: Identity, world_id: u32, [x, y, z]: [f64; 3]) -> Result<(), String> {
     check_location(ctx, identity, world_id, [x, y, z])?;

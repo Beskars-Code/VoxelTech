@@ -1,0 +1,67 @@
+{
+  "id": "voxeltech:cherry_blossom_grove",
+  "name": "Cherry Blossom Grove",
+  "place": "land",
+  "temperature": 0.58,
+  "humidity": 0.55,
+  "variety": 0.85,
+  "surface": "voxeltech:grass_block",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 9,
+      "chance": 0.4,
+      "kinds": [
+        "voxeltech:cherry_tree"
+      ]
+    },
+    {
+      "spacing": 13,
+      "chance": 0.15,
+      "kinds": [
+        "voxeltech:cherry_bush",
+        "voxeltech:fallen_cherry_log"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:leaf_litter/pink"
+      ],
+      "chance": 0.25,
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:flower/tulip_red"
+      ],
+      "chance": 0.02,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:flower/dandelion"
+      ],
+      "chance": 0.02,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/short"
+      ],
+      "chance": 0.3,
+      "clumps": 0.5
+    }
+  ],
+  "relief": {"hills": 1.4, "cliffs": 6, "roughness": 1.5},
+  "map_color": "#f2a7c3",
+  "weather": {
+    "wind": 0.7,
+    "precipitation": 1.0
+  }
+}

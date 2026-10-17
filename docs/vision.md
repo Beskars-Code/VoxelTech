@@ -46,7 +46,7 @@ GregTech's voltage tiers (ULV, LV, MV, HV and up to MAX) sit inside these types.
 ## Worlds
 
 - Every world is procedurally generated from a seed.
-- Worlds are flat and 150,000 by 150,000 blocks by default. Each world's definition can set its own size and height. Terra is 510 blocks tall, with sea level at 180 and peaks up to about 290 blocks above the sea.
+- Worlds are flat and 150,000 by 150,000 blocks by default. Each world's definition can set its own size and height. Terra is 645 blocks tall, with sea level at 180 and peaks up to about 400 blocks above the sea.
 - At the world border the player gets a warning. Staying outside kills them. Terrain past the border is still drawn, so the world looks endless.
 - **Terra** has Minecraft-style biomes (forests, deserts, oceans, mountains, caves) and GregTech-style ores: large veins of mixed ores placed on a grid, not single scattered blocks.
 

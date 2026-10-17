@@ -161,7 +161,7 @@ FString FVoxelTerrainCore::HomeWorldType() const
 	return ToFString(Id);
 }
 
-FVoxelCachedSectionMeshes FVoxelTerrainCore::MeshSection(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings) const
+FVoxelCachedSectionMeshes FVoxelTerrainCore::MeshSection(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings, const TArray<uint16>& CellParts) const
 {
 	check(PaddedBlocks.Num() == PaddedSide * PaddedSide * PaddedSide);
 	const VtChunkMeshes Raw = vt_terrain_mesh(Terrain, PaddedBlocks.GetData());
@@ -175,19 +175,21 @@ FVoxelCachedSectionMeshes FVoxelTerrainCore::MeshSection(const TArray<uint16>& P
 	{
 		vt_mesh_free(Owned);
 	}
-	FindSpots(PaddedBlocks, Facings, Meshes);
+	FindSpots(PaddedBlocks, Facings, CellParts, Meshes);
 	return Meshes;
 }
 
-void FVoxelTerrainCore::FindSpots(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings, FVoxelSectionSpots& OutSpots) const
+void FVoxelTerrainCore::FindSpots(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings, const TArray<uint16>& CellParts, FVoxelSectionSpots& OutSpots) const
 {
 	// x fastest, then z, then y, like the blocks. Air (0) is in no map.
 	for (int32 Index = 0; Index < SectionBlocks * SectionBlocks * SectionBlocks; ++Index)
 	{
+		if (!CellParts.IsEmpty() && CellParts[Index] != 0) { continue; }
 		const FIntVector Block(Index % SectionBlocks, Index / (SectionBlocks * SectionBlocks), (Index / SectionBlocks) % SectionBlocks);
 		const int32 Padded = (Block.X + 1) + PaddedSide * ((Block.Z + 1) + PaddedSide * (Block.Y + 1));
 		const EFacingType Facing = Facings.IsEmpty() ? EFacingType::Up : Facings[Index];
-		AddSpot({PaddedBlocks[Padded], Block, Facing}, PaddedBlocks[Padded - PaddedSide * PaddedSide] == 0, OutSpots);
+		const uint16 Number = PaddedBlocks[Padded];
+		AddSpot({Number, Block, Facing, Parts(Number) == 1}, PaddedBlocks[Padded - PaddedSide * PaddedSide] == 0, OutSpots);
 	}
 }
 
@@ -212,11 +214,15 @@ bool FVoxelFacing::IsSide(EFacingType Facing)
 	return Facing != EFacingType::Up && Facing != EFacingType::Down;
 }
 
-int32 FVoxelFacing::PlantTurns(uint16 Number, const FIntVector& Block, EFacingType Facing)
+int32 FVoxelFacing::PlantTurns(uint16 Number, const FIntVector& Block, EFacingType Facing, bool bSingleCell)
 {
 	if (IsSide(Facing))
 	{
 		return static_cast<int32>(Facing) - static_cast<int32>(EFacingType::North);
+	}
+	if (!bSingleCell)
+	{
+		return 0;
 	}
 	constexpr int32 Side = FVoxelTerrainCore::SectionBlocks;
 	const FIntVector InColumn((Block.X % Side + Side) % Side, Block.Y, (Block.Z % Side + Side) % Side);
@@ -234,6 +240,18 @@ FBox FVoxelTerrainCore::AimBox(uint16 Number, EFacingType Facing, int32 Turns) c
 {
 	const VtBox Box = vt_terrain_aim_box(Terrain, Number, static_cast<uint8>(Facing), static_cast<uint8>(Turns));
 	return FBox(FVector(Box.low[0], Box.low[1], Box.low[2]), FVector(Box.high[0], Box.high[1], Box.high[2]));
+}
+
+FIntVector FVoxelTerrainCore::PartOffset(uint16 Number, EFacingType Facing, uint16 Part) const
+{
+	int32 Offset[3] = {0, 0, 0};
+	vt_terrain_part_offset(Terrain, Number, static_cast<uint8>(Facing), Part, Offset);
+	return FIntVector(Offset[0], Offset[1], Offset[2]);
+}
+
+uint16 FVoxelTerrainCore::Parts(uint16 Number) const
+{
+	return vt_terrain_parts(Terrain, Number);
 }
 
 bool FVoxelTerrainCore::IsLiquid(uint16 Number) const

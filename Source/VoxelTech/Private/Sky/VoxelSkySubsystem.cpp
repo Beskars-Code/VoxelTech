@@ -32,16 +32,21 @@ namespace
 		return World->GetGameInstance()->GetSubsystem<UVoxelConnectionSubsystem>()->GetConnection();
 	}
 
-	/** How far under rock a block (world blocks) is: 0 when the sky reaches it, else the share of the blocks around it the sky does not reach either. */
+	/** How far under rock a block (world blocks) is: 0 when the sky reaches it, else the share of the open blocks around it
+	 *  the sky does not reach either. Blocks inside rock (a cliff beside an overhang) do not count; with none left, 1. */
 	float UnderRockAt(const UVoxelTerrainSubsystem& Terrain, const FIntVector& Block)
 	{
 		if (Terrain.IsOpenSky(Block)) { return 0.f; }
+		int32 Counted = 0;
 		int32 Covered = 0;
 		for (const FIntPoint& Step : AroundBlock)
 		{
-			Covered += Terrain.IsOpenSky(Block + FIntVector(Step.X, 0, Step.Y)) ? 0 : 1;
+			const FIntVector Near = Block + FIntVector(Step.X, 0, Step.Y);
+			if (Terrain.IsOpaqueAt(Near)) { continue; }
+			++Counted;
+			Covered += Terrain.IsOpenSky(Near) ? 0 : 1;
 		}
-		return static_cast<float>(Covered) / static_cast<float>(UE_ARRAY_COUNT(AroundBlock));
+		return Counted > 0 ? static_cast<float>(Covered) / static_cast<float>(Counted) : 1.f;
 	}
 }
 

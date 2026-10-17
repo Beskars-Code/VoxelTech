@@ -40,7 +40,7 @@ struct FVoxelChunkLight
 	float Flicker = 0.f;
 };
 
-/** Draws one chunk column of terrain (all its sections merged) and gives it collision. Spawned and fed by UVoxelTerrainSubsystem. */
+/** Draws one chunk column of terrain (all its sections merged), with collision near the player. Spawned and fed by UVoxelTerrainSubsystem. */
 UCLASS()
 class VOXELTECH_API AVoxelChunkActor : public AActor
 {
@@ -49,9 +49,13 @@ class VOXELTECH_API AVoxelChunkActor : public AActor
 public:
 	AVoxelChunkActor();
 
-	/** Replaces the meshes: solid faces and faces of solid blocks giving light (with collision), see-through faces, details
-	 *  shells and liquid surfaces (without). */
-	void ShowMesh(const FVoxelSectionMeshes& Meshes, const FVoxelChunkMaterials& Materials);
+	/** Replaces the meshes: solid faces and faces of solid blocks giving light (with collision when bCollision), see-through
+	 *  faces, details shells and liquid surfaces (without). */
+	void ShowMesh(const FVoxelSectionMeshes& Meshes, const FVoxelChunkMaterials& Materials, bool bCollision);
+
+	/** Gives the solid and light-giving faces collision or takes it away, without uploading the meshes again. Collision
+	 *  cooks on worker threads and appears a few frames later. */
+	void SetCollision(bool bCollision);
 
 	/** Replaces the plants (grass, flowers): one instance per plant block, of its kind's mesh, without collision. A plant
 	 *  facing a side (a wall torch) shows its kind's wall mesh, when it has one, turned to its facing. */
@@ -82,10 +86,10 @@ private:
 	void RemoveLightsBut(const TMap<FIntVector, const FVoxelBlockSpot*>& Wanted);
 	/** A new point light, placed, colored and sized by ShowLights. */
 	UPointLightComponent* NewLightComponent();
-	void FinishSolidCollision();
 
+	/** Shows one section without collision (SetCollision gives it). */
 	void ShowSection(UProceduralMeshComponent& Target, int32 Section, const struct FVoxelSectionMesh& SectionMesh,
-		UMaterialInterface* Material, bool bCollision = false);
+		UMaterialInterface* Material);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UProceduralMeshComponent> Mesh;

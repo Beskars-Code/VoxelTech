@@ -80,8 +80,10 @@ private:
 	void Start();
 	void FollowEditedSections(UDbConnection* Net);
 	void BuildGenerator(uint64 Seed);
-	void FinishStart(TSharedPtr<FVoxelHorizonCore, ESPMode::ThreadSafe> Built, const FString& Error);
+	/** Takes the generator built for Seed, or drops it with its disk tiles when the world's seed changed meanwhile. */
+	void FinishStart(TSharedPtr<FVoxelHorizonCore, ESPMode::ThreadSafe> Built, const FString& Error, uint64 Seed);
 	bool RenderEnabled();
+	void ReleaseDetailView();
 	void HideMeshes();
 	void Unbind();
 	void UnbindTerrain();
@@ -185,6 +187,12 @@ private:
 	void Updated(const FEventContext& Context, const FSectionType& OldRow, const FSectionType& Row);
 	UFUNCTION()
 	void Deleted(const FEventContext& Context, const FSectionType& Row);
+	/**
+	 * A new seed for this world: drops every far tile of the old one, in memory and on disk, and builds the generator
+	 * again. Jobs still meshing for the old seed come back with an older revision, which Accept drops.
+	 */
+	UFUNCTION()
+	void WorldUpdated(const FEventContext& Context, const FWorldType& OldRow, const FWorldType& NewRow);
 
 	TSharedPtr<FVoxelHorizonCore, ESPMode::ThreadSafe> Core;
 	TMap<FIntVector, FNode> Nodes;
@@ -209,6 +217,8 @@ private:
 	int32 Jobs = 0;
 	int64 ResidentBytes = 0;
 	uint32 WorldId = 0;
+	/** The seed the latest generator build started for; a build for any other seed is stale. */
+	uint64 WorldSeed = 0;
 	bool bActive = false;
 	bool bRendering = true;
 	bool bVisibilityDirty = false;

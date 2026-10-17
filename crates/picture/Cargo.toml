@@ -8,4 +8,5 @@ version.workspace = true
 name = "picture"
 
 [dependencies]
+voxeltech-animation = { path = "../animation" }
 voxeltech-content = { path = "../content" }

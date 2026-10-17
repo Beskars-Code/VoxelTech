@@ -36,8 +36,8 @@ public:
 
 	/**
 	 * Subscribes the cells touching any square that are not subscribed yet or whose subscription failed, nearest a
-	 * square's center first, and ends the cells more than 8 columns away from every square, so going back and forth
-	 * does not churn them.
+	 * square's center first, while fewer than 2 wait for the server (later calls subscribe the rest), and ends the
+	 * cells more than 8 columns away from every square, so going back and forth does not churn them.
 	 */
 	void Follow(const TArray<FVoxelChunkSquare>& Squares);
 

@@ -1,0 +1,6 @@
+# Cheap on the GPU, to test while the owner uses it: 30 fps, lower quality, no far terrain or effect particles.
+# Looks differ from a normal game: never judge looks or frame times with it.
+t.MaxFPS 30
+scalability 1
+voxel.Horizon 0
+voxel.Effects.Draw 0

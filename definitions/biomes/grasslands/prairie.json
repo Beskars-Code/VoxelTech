@@ -1,0 +1,64 @@
+{
+  "id": "voxeltech:prairie",
+  "name": "Prairie",
+  "place": "land",
+  "temperature": 0.66,
+  "humidity": 0.28,
+  "variety": 0.85,
+  "surface": "voxeltech:grass_block",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 37,
+      "chance": 0.2,
+      "kinds": [
+        "voxeltech:giant_oak_tree",
+        "voxeltech:oak_tree"
+      ]
+    },
+    {
+      "spacing": 17,
+      "chance": 0.1,
+      "kinds": [
+        "voxeltech:oak_bush"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:prairie_grass"
+      ],
+      "chance": 0.35,
+      "height": [
+        2,
+        2
+      ],
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:flower/goldenrod"
+      ],
+      "chance": 0.04,
+      "clumps": 0.7
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/dry"
+      ],
+      "chance": 0.2,
+      "clumps": 0.5
+    }
+  ],
+  "relief": {"hills": 1.2, "cliffs": 6, "roughness": 1.2},
+  "map_color": "#c8b45a",
+  "weather": {
+    "wind": 1.3,
+    "precipitation": 0.7
+  }
+}

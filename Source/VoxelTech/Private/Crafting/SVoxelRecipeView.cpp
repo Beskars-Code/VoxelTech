@@ -7,7 +7,7 @@
 #include "Items/VoxelItemsSubsystem.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/SVoxelBevel.h"
-#include "UI/Widgets/SVoxelTab.h"
+#include "UI/Widgets/Controls/SVoxelTab.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
 #include "Widgets/SBoxPanel.h"

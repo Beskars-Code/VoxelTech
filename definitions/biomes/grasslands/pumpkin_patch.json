@@ -1,0 +1,61 @@
+{
+  "id": "voxeltech:pumpkin_patch",
+  "name": "Pumpkin Patch",
+  "place": "land",
+  "temperature": 0.48,
+  "humidity": 0.72,
+  "variety": 0.85,
+  "surface": "voxeltech:grass_block",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 13,
+      "chance": 0.2,
+      "kinds": [
+        "voxeltech:orange_maple_tree",
+        "voxeltech:yellow_maple_tree"
+      ]
+    },
+    {
+      "spacing": 11,
+      "chance": 0.2,
+      "kinds": [
+        "voxeltech:maple_bush",
+        "voxeltech:oak_bush"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:pumpkin"
+      ],
+      "chance": 0.05,
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:leaf_litter/orange"
+      ],
+      "chance": 0.1,
+      "clumps": 0.6
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/short"
+      ],
+      "chance": 0.25,
+      "clumps": 0.5
+    }
+  ],
+  "relief": {"hills": 0.9},
+  "map_color": "#e08a2a",
+  "weather": {
+    "wind": 0.7,
+    "precipitation": 1.0
+  }
+}

@@ -4,7 +4,8 @@
 use super::entity_type::{EntityType, Look};
 use super::wearable::Wearable;
 use crate::Content;
-use crate::model::{Step, VoxelModel, bake_layers};
+use crate::blocks::Glow;
+use crate::model::{Palette, Step, VoxelModel, bake_layers};
 
 /// Voxels store a color as one byte, so a look can use at most this many colors.
 const MOST_COLORS: usize = 255;
@@ -55,23 +56,38 @@ pub(crate) fn check_entity_defaults(entity: &EntityType, content: &Content) -> R
     check_look(entity, &content.starting_look(entity), content).map_err(|message| format!("starting look: {message}"))
 }
 
-/// Every part of the creature, in part order, with the look's wearables
-/// painted in slot order. The look must have passed `check_look`.
-pub(crate) fn bake_look(entity: &EntityType, look: &Look, content: &Content) -> Vec<VoxelModel> {
-    let worn: Vec<&Wearable> = entity
-        .slots()
-        .filter_map(|slot| look.get(slot))
-        .map(|id| content.wearable(id.as_str()).expect("look checked"))
-        .collect();
-    entity
-        .parts
+/// A creature's parts painted with a look, in part order, and the colors among them that glow.
+pub struct Painted {
+    pub parts: Vec<VoxelModel>,
+    pub glow: Vec<Glow>,
+}
+
+/// Every part of the creature numbered `seed` (its varying colors as written
+/// for `None`), with the look's wearables painted in slot order. Each paint box
+/// is painted whole, then a bent part's pieces take their rows of it. The look
+/// must have passed `check_look`.
+pub(crate) fn paint_look(entity: &EntityType, look: &Look, content: &Content, seed: Option<u32>) -> Painted {
+    let worn: Vec<&Wearable> = worn(entity, look, content).collect();
+    let palettes: Vec<Palette> = worn.iter().map(|wearable| wearable.palette_for(seed)).collect();
+    let painted: Vec<VoxelModel> = entity
+        .paint_boxes
         .iter()
-        .map(|part| {
+        .map(|paint| {
             let layers: Vec<_> = worn
                 .iter()
-                .map(|wearable| (&wearable.palette, wearable.parts.get(&part.name).map_or(&[] as &[Step], Vec::as_slice)))
+                .zip(&palettes)
+                .map(|(wearable, palette)| (palette, wearable.parts.get(&paint.name).map_or(&[] as &[Step], Vec::as_slice)))
                 .collect();
-            bake_layers(part.size, &layers)
+            bake_layers(paint.size, &layers)
         })
-        .collect()
+        .collect();
+    Painted {
+        parts: entity.parts.iter().map(|part| painted[part.paint].rows(part.paint_row, part.size[1])).collect(),
+        glow: worn.iter().zip(&palettes).flat_map(|(wearable, palette)| wearable.glow_in(palette)).collect(),
+    }
+}
+
+/// The look's wearables, in slot order.
+pub(crate) fn worn<'a>(entity: &'a EntityType, look: &'a Look, content: &'a Content) -> impl Iterator<Item = &'a Wearable> {
+    entity.slots().filter_map(|slot| look.get(slot)).map(|id| content.wearable(id.as_str()).expect("look checked"))
 }

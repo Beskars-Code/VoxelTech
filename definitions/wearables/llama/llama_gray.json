@@ -1,0 +1,865 @@
+{
+  "id": "voxeltech:llama_gray",
+  "name": "Gray llama",
+  "entity": "voxeltech:llama",
+  "slot": "skin",
+  "colors": {
+    "fur": "#8e8b86",
+    "dark": "#77746f",
+    "light": "#a7a49e",
+    "leg": "#6f6c68",
+    "muzzle": "#4f4c49",
+    "nose": "#2a1d18",
+    "eye": "#1a1412",
+    "shine": "#f6f2ea",
+    "hoof": "#3b2c24",
+    "inner": "#c48a7a"
+  },
+  "parts": {
+    "body": [
+      {
+        "box": {
+          "from": [
+            1,
+            1,
+            1
+          ],
+          "to": [
+            40,
+            16,
+            19
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "fur",
+            "fur",
+            "light"
+          ],
+          "scale": 2.5,
+          "seed": 401,
+          "only": [
+            "fur"
+          ]
+        }
+      },
+      {
+        "relief": {
+          "depth": 2,
+          "scale": 2,
+          "seed": 402
+        }
+      }
+    ],
+    "neck": [
+      {
+        "box": {
+          "from": [
+            1,
+            1,
+            1
+          ],
+          "to": [
+            8,
+            22,
+            9
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "fur",
+            "fur",
+            "light"
+          ],
+          "scale": 2.5,
+          "seed": 403,
+          "only": [
+            "fur"
+          ]
+        }
+      },
+      {
+        "relief": {
+          "depth": 2,
+          "scale": 2,
+          "seed": 404,
+          "faces": [
+            "north",
+            "south",
+            "east",
+            "west"
+          ]
+        }
+      }
+    ],
+    "head": [
+      {
+        "box": {
+          "from": [
+            1,
+            1,
+            1
+          ],
+          "to": [
+            10,
+            11,
+            11
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "fur",
+            "fur",
+            "light"
+          ],
+          "scale": 2.5,
+          "seed": 405,
+          "only": [
+            "fur"
+          ]
+        }
+      },
+      {
+        "relief": {
+          "depth": 1,
+          "scale": 2,
+          "seed": 406,
+          "faces": [
+            "top",
+            "west"
+          ]
+        }
+      },
+      {
+        "box": {
+          "from": [
+            11,
+            1,
+            3
+          ],
+          "to": [
+            16,
+            7,
+            9
+          ],
+          "color": "muzzle"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            10,
+            1,
+            2
+          ],
+          "to": [
+            10,
+            8,
+            10
+          ],
+          "color": "muzzle"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            16,
+            4,
+            4
+          ],
+          "to": [
+            16,
+            5,
+            4
+          ],
+          "color": "nose"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            16,
+            4,
+            8
+          ],
+          "to": [
+            16,
+            5,
+            8
+          ],
+          "color": "nose"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            16,
+            1,
+            6
+          ],
+          "to": [
+            16,
+            3,
+            6
+          ],
+          "color": "nose"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            14,
+            1,
+            3
+          ],
+          "to": [
+            16,
+            1,
+            9
+          ],
+          "color": "nose"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            7,
+            7,
+            1
+          ],
+          "to": [
+            8,
+            8,
+            1
+          ],
+          "color": "eye"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            8,
+            8,
+            1
+          ],
+          "to": [
+            8,
+            8,
+            1
+          ],
+          "color": "shine"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            7,
+            7,
+            11
+          ],
+          "to": [
+            8,
+            8,
+            11
+          ],
+          "color": "eye"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            8,
+            8,
+            11
+          ],
+          "to": [
+            8,
+            8,
+            11
+          ],
+          "color": "shine"
+        }
+      }
+    ],
+    "right_ear": [
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            1
+          ],
+          "to": [
+            2,
+            8,
+            2
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            1,
+            9,
+            0
+          ],
+          "to": [
+            2,
+            10,
+            1
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            2,
+            1
+          ],
+          "to": [
+            2,
+            8,
+            2
+          ],
+          "color": "inner"
+        }
+      }
+    ],
+    "left_ear": [
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            2
+          ],
+          "to": [
+            2,
+            8,
+            3
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            1,
+            9,
+            3
+          ],
+          "to": [
+            2,
+            10,
+            4
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            2,
+            2
+          ],
+          "to": [
+            2,
+            8,
+            3
+          ],
+          "color": "inner"
+        }
+      }
+    ],
+    "tail": [
+      {
+        "box": {
+          "from": [
+            1,
+            3,
+            1
+          ],
+          "to": [
+            4,
+            7,
+            3
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            3,
+            4,
+            4
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "fur",
+            "fur",
+            "light"
+          ],
+          "scale": 2.5,
+          "seed": 407,
+          "only": [
+            "fur"
+          ]
+        }
+      },
+      {
+        "relief": {
+          "depth": 1,
+          "scale": 1.5,
+          "seed": 408
+        }
+      }
+    ],
+    "front_right_leg": [
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            1
+          ],
+          "to": [
+            6,
+            22,
+            6
+          ],
+          "color": "leg"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            13,
+            0
+          ],
+          "to": [
+            7,
+            22,
+            7
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "fur",
+            "fur",
+            "light"
+          ],
+          "scale": 2.5,
+          "seed": 409,
+          "only": [
+            "fur"
+          ]
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "leg",
+            "leg",
+            "fur"
+          ],
+          "scale": 2,
+          "seed": 410,
+          "only": [
+            "leg"
+          ]
+        }
+      },
+      {
+        "relief": {
+          "depth": 1,
+          "scale": 2,
+          "seed": 411,
+          "faces": [
+            "north",
+            "south",
+            "east",
+            "west"
+          ]
+        }
+      },
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            1
+          ],
+          "to": [
+            6,
+            1,
+            6
+          ],
+          "color": "hoof"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            6,
+            0,
+            3
+          ],
+          "to": [
+            6,
+            1,
+            4
+          ],
+          "color": "leg"
+        }
+      }
+    ],
+    "front_left_leg": [
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            1
+          ],
+          "to": [
+            6,
+            22,
+            6
+          ],
+          "color": "leg"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            13,
+            0
+          ],
+          "to": [
+            7,
+            22,
+            7
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "fur",
+            "fur",
+            "light"
+          ],
+          "scale": 2.5,
+          "seed": 412,
+          "only": [
+            "fur"
+          ]
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "leg",
+            "leg",
+            "fur"
+          ],
+          "scale": 2,
+          "seed": 413,
+          "only": [
+            "leg"
+          ]
+        }
+      },
+      {
+        "relief": {
+          "depth": 1,
+          "scale": 2,
+          "seed": 414,
+          "faces": [
+            "north",
+            "south",
+            "east",
+            "west"
+          ]
+        }
+      },
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            1
+          ],
+          "to": [
+            6,
+            1,
+            6
+          ],
+          "color": "hoof"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            6,
+            0,
+            3
+          ],
+          "to": [
+            6,
+            1,
+            4
+          ],
+          "color": "leg"
+        }
+      }
+    ],
+    "back_right_leg": [
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            1
+          ],
+          "to": [
+            6,
+            22,
+            6
+          ],
+          "color": "leg"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            13,
+            0
+          ],
+          "to": [
+            7,
+            22,
+            7
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "fur",
+            "fur",
+            "light"
+          ],
+          "scale": 2.5,
+          "seed": 415,
+          "only": [
+            "fur"
+          ]
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "leg",
+            "leg",
+            "fur"
+          ],
+          "scale": 2,
+          "seed": 416,
+          "only": [
+            "leg"
+          ]
+        }
+      },
+      {
+        "relief": {
+          "depth": 1,
+          "scale": 2,
+          "seed": 417,
+          "faces": [
+            "north",
+            "south",
+            "east",
+            "west"
+          ]
+        }
+      },
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            1
+          ],
+          "to": [
+            6,
+            1,
+            6
+          ],
+          "color": "hoof"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            6,
+            0,
+            3
+          ],
+          "to": [
+            6,
+            1,
+            4
+          ],
+          "color": "leg"
+        }
+      }
+    ],
+    "back_left_leg": [
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            1
+          ],
+          "to": [
+            6,
+            22,
+            6
+          ],
+          "color": "leg"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            13,
+            0
+          ],
+          "to": [
+            7,
+            22,
+            7
+          ],
+          "color": "fur"
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "fur",
+            "fur",
+            "light"
+          ],
+          "scale": 2.5,
+          "seed": 418,
+          "only": [
+            "fur"
+          ]
+        }
+      },
+      {
+        "noise": {
+          "colors": [
+            "dark",
+            "leg",
+            "leg",
+            "fur"
+          ],
+          "scale": 2,
+          "seed": 419,
+          "only": [
+            "leg"
+          ]
+        }
+      },
+      {
+        "relief": {
+          "depth": 1,
+          "scale": 2,
+          "seed": 420,
+          "faces": [
+            "north",
+            "south",
+            "east",
+            "west"
+          ]
+        }
+      },
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            1
+          ],
+          "to": [
+            6,
+            1,
+            6
+          ],
+          "color": "hoof"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            6,
+            0,
+            3
+          ],
+          "to": [
+            6,
+            1,
+            4
+          ],
+          "color": "leg"
+        }
+      }
+    ]
+  }
+}

@@ -6,6 +6,7 @@
 use serde::Deserialize;
 
 use super::facing::Facing;
+use super::footprint::Footprint;
 use crate::model::{Step, VOXELS_PER_SIDE};
 
 #[derive(Deserialize)]
@@ -13,6 +14,10 @@ use crate::model::{Step, VOXELS_PER_SIDE};
 pub(crate) struct PlacementFile {
     /// The faces of a solid block it may hang on: "top" (it stands on it) and "side" (on a wall).
     hangs_on: Vec<HangsOn>,
+    /// How far its light and effects move from where a one-block model has them when it stands, in voxels
+    /// (x east, y up, z south): up to a tall torch's flame.
+    #[serde(default)]
+    shift: [i32; 3],
     /// How it looks on a wall, when that is not its own model.
     #[serde(default)]
     pub wall: Option<WallFile>,
@@ -40,12 +45,14 @@ pub(crate) struct WallFile {
 pub(crate) struct Placement {
     /// The ways it may face: up on a block's top, north to west on its sides.
     facings: Vec<Facing>,
+    /// How far its light and effects move standing, in blocks, facing north.
+    shift: [f32; 3],
     /// How far its light and effects move on a wall, in blocks, facing north.
     wall_shift: [f32; 3],
 }
 
 impl PlacementFile {
-    pub(crate) fn check(&self, plant: bool) -> Result<Placement, String> {
+    pub(crate) fn check(&self, plant: bool, footprint: Footprint) -> Result<Placement, String> {
         if self.hangs_on.is_empty() {
             return Err("'placement.hangs_on' names \"top\", \"side\" or both".to_string());
         }
@@ -53,7 +60,8 @@ impl PlacementFile {
             Some(wall) => wall.check(plant, self.hangs_on.contains(&HangsOn::Side))?,
             None => [0.0; 3],
         };
-        Ok(Placement { facings: self.facings(), wall_shift })
+        let shift = check_shift(self.shift, footprint.voxels()).map_err(|message| format!("'placement.shift' {message}"))?;
+        Ok(Placement { facings: self.facings(), shift, wall_shift })
     }
 
     fn facings(&self) -> Vec<Facing> {
@@ -80,12 +88,17 @@ impl WallFile {
         if self.steps.is_empty() {
             return Err("'placement.wall.steps' needs at least one step".to_string());
         }
-        let side = VOXELS_PER_SIDE as i32;
-        if self.shift.iter().any(|voxels| voxels.abs() >= side) {
-            return Err(format!("'placement.wall.shift' stays within one block: -{} to {} voxels", side - 1, side - 1));
-        }
-        Ok(self.shift.map(|voxels| voxels as f32 / VOXELS_PER_SIDE as f32))
+        check_shift(self.shift, [VOXELS_PER_SIDE; 3]).map_err(|message| format!("'placement.wall.shift' {message}"))
     }
+}
+
+/// A shift in blocks, once it stays within a model `size` voxels big.
+fn check_shift(shift: [i32; 3], size: [usize; 3]) -> Result<[f32; 3], String> {
+    if (0..3).any(|axis| shift[axis].unsigned_abs() as usize >= size[axis]) {
+        let last = size.map(|side| side - 1);
+        return Err(format!("stays within the model: up to {last:?} voxels either way, found {shift:?}"));
+    }
+    Ok(shift.map(|voxels| voxels as f32 / VOXELS_PER_SIDE as f32))
 }
 
 impl Placement {
@@ -93,7 +106,8 @@ impl Placement {
         self.facings.contains(&face).then_some(face)
     }
 
-    pub(crate) fn wall_shift(&self) -> [f32; 3] {
-        self.wall_shift
+    /// How far its light and effects move facing `facing`: on a wall, its wall shift.
+    pub(crate) fn shift(&self, facing: Facing) -> [f32; 3] {
+        if facing.is_side() { self.wall_shift } else { self.shift }
     }
 }

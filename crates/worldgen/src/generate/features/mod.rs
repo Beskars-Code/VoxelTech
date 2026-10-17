@@ -3,12 +3,14 @@
 //! cells with at most one feature per cell, and every layer with the same
 //! spacing shares one grid across biomes. A feature is decided from its cell's
 //! seed and the ground at its spot, so any chunk can draw the features that
-//! reach into it (Rule 4).
+//! reach into it (Rule 4). Where features of two grids would meet, the one on
+//! the narrower grid gives way (`room`).
 //!
 //! A new kind of feature is one `Shape` variant in `content`, one `FeatureKind`
 //! and one `Drawing` here, and one line in `FeatureEntry::new`.
 
 mod pool;
+mod room;
 mod shapes;
 mod tree;
 
@@ -21,7 +23,6 @@ use super::random::{FEATURE, between, pick_weighted, roll};
 /// Which part of a feature a block belongs to. Carved blocks (a pool's water,
 /// rim and the air cleared above it) go in first, over anything; soft ones
 /// (leaves) then only fill air; solid ones (logs, rock) go in last, over anything.
-/// So a tree standing in a pool keeps its trunk.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Part {
     Carve,
@@ -118,6 +119,8 @@ struct Grid {
 pub struct PlacedFeature {
     pub x: i64,
     pub z: i64,
+    /// How far it can reach sideways from its spot, in blocks.
+    reach: i64,
     seed: u64,
     drawing: Box<dyn Drawing>,
 }
@@ -163,24 +166,37 @@ impl FeaturePlan {
     }
 
     /// Every feature that can reach the square from `(x0, z0)` that is `width`
-    /// blocks wide, always in the same order. `site` tells where features may stand.
+    /// blocks wide, always in the same order, but those that give way to one on a
+    /// wider grid or to a `standing` one. `site` tells where features may stand.
     pub fn features_near<'a>(
         &self,
         seed: u64,
         height: i32,
         (x0, z0, width): (i64, i64, i64),
+        standing: &[PlacedFeature],
         site: impl Fn(i64, i64) -> Option<Site<'a>>,
     ) -> Vec<PlacedFeature> {
+        let mut rivals = room::Rivals::new(standing);
         let mut features = Vec::new();
-        for &Grid { spacing, reach } in &self.grids {
+        for (index, &Grid { spacing, reach }) in self.grids.iter().enumerate() {
             let cells = |from: i64| (from - reach).div_euclid(spacing)..=(from + width - 1 + reach).div_euclid(spacing);
             for cell_z in cells(z0) {
                 for cell_x in cells(x0) {
-                    features.extend(feature_in_cell(seed, height, spacing, (cell_x, cell_z), &site));
+                    let Some(feature) = feature_in_cell(seed, height, spacing, (cell_x, cell_z), &site) else { continue };
+                    if !rivals.crowd(&feature, &self.grids[index + 1..], (seed, height), &site) {
+                        features.push(feature);
+                    }
                 }
             }
         }
         features
+    }
+
+    /// How far around a square features from it can meet a standing one: a
+    /// feature reaching into it stands at most a cell and its reach outside, and
+    /// reaches as far again.
+    pub fn meeting_reach(&self) -> i64 {
+        self.grids.iter().map(|grid| grid.spacing + 2 * grid.reach).max().unwrap_or(0)
     }
 
     /// The tallest tree crown in the cell holding `(x, z)` on each grid.
@@ -216,14 +232,15 @@ fn feature_in_cell<'a>(
         return None;
     }
     let drawing = entry.kind.place(&|index| roll_at(10 + index), ground.top + 1);
-    (drawing.top() < height).then_some(PlacedFeature { x, z, seed, drawing })
+    (drawing.top() < height).then_some(PlacedFeature { x, z, reach: entry.reach, seed, drawing })
 }
 
 impl PlacedFeature {
     /// A rock of `blocks` with `accents` (ores) mixed in at `share`, standing on
     /// `base`, for a vein's outcrop.
     pub fn outcrop(seed: u64, (x, z, base): (i64, i64, i32), radius: f64, blocks: Vec<u16>, accents: Vec<u16>, share: f64) -> Self {
-        Self { x, z, seed, drawing: Box::new(shapes::Boulder::new(base, radius, blocks, accents, share)) }
+        let reach = radius.ceil() as i64 + 2;
+        Self { x, z, reach, seed, drawing: Box::new(shapes::Boulder::new(base, radius, blocks, accents, share)) }
     }
 
     /// The block that shows the feature on a map (leaves for a tree).

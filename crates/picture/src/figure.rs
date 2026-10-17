@@ -1,7 +1,7 @@
 //! A creature standing still: its parts baked with a look and placed in one
 //! box of voxels, trimmed to the voxels the look fills.
 
-use content::{Content, EntityType, Look, Part, Rgb};
+use content::{Content, EntityType, Look, Part, Rgb, VoxelModel};
 
 use crate::Voxels;
 
@@ -17,8 +17,19 @@ impl Figure {
 
     /// Only the parts `keep` picks, such as the head for a player's chat icon.
     pub fn with_parts(content: &Content, entity: &EntityType, look: &Look, keep: impl Fn(&Part) -> bool) -> Self {
+        Self::placed(entity, &content.bake_look(entity, look), keep)
+    }
+
+    /// The creature numbered `seed`, with its own colors where a wearable varies them.
+    pub fn numbered(content: &Content, entity: &EntityType, look: &Look, seed: u32) -> Self {
+        Self::placed(entity, &content.paint_creature(entity, look, Some(seed)).parts, |_| true)
+    }
+
+    fn placed(entity: &EntityType, models: &[VoxelModel], keep: impl Fn(&Part) -> bool) -> Self {
         let mut placed = Vec::new();
-        for (part, model) in entity.parts.iter().zip(content.bake_look(entity, look)).filter(|(part, _)| keep(part)) {
+        // At rest a joint filler only repeats the voxels around its bend, so it is left out.
+        let drawn = |part: &Part| part.fill.is_none() && keep(part);
+        for (part, model) in entity.parts.iter().zip(models).filter(|(part, _)| drawn(part)) {
             let [width, height, depth] = part.size;
             let voxels = (0..depth).flat_map(|z| (0..height).flat_map(move |y| (0..width).map(move |x| [x, y, z])));
             for voxel in voxels {

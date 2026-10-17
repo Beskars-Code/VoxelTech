@@ -17,7 +17,7 @@ const TOP_WOBBLE: f64 = 0.25;
 const TOP_WOBBLE_SIZE: f64 = 300.0;
 /// The lowest stack, as a share of the cliff top.
 const LOWEST_STACK: f64 = 0.55;
-/// Stacks stand only in water at most this deep, in blocks.
+/// Stacks stand only in water at most this deep, in blocks, shrinking from half as deep.
 const STACK_WATER: f64 = 14.0;
 /// Streams past the region's own noise: the cliff top's wobble and the stacks.
 const TOP: u64 = 8;
@@ -40,14 +40,16 @@ impl SeaCliffs {
 impl LandformKind for SeaCliffs {
     fn shape(&self, seed: u64, stream: u64, at: (f64, f64), ground: f64, strength: f64, _region: &Region) -> f64 {
         let wobble = 1.0 + TOP_WOBBLE * fractal_2d(seed, stream + TOP, at.0 / TOP_WOBBLE_SIZE, at.1 / TOP_WOBBLE_SIZE, 2);
-        let top = self.height * wobble * strength;
+        let top = self.height * wobble;
         if ground > 0.0 {
-            return ground + top * smoothstep(0.0, RISE, ground);
+            return ground + top * strength * smoothstep(0.0, RISE, ground);
         }
-        if ground < -STACK_WATER {
+        let shallow = smoothstep(-STACK_WATER, -STACK_WATER / 2.0, ground);
+        if shallow <= 0.0 {
             return ground;
         }
-        // A stack climbs from the sea floor to its own top.
-        ground + tallest_tower(seed, stream + STACKS, at, &self.stacks, |roll, _| (top * (LOWEST_STACK + (1.0 - LOWEST_STACK) * roll) - ground, 1.0)).rise
+        // A stack climbs from the sea floor to its own top, sinking with the region and in deeper water.
+        let stack = tallest_tower(seed, stream + STACKS, at, &self.stacks, |roll, _| (top * (LOWEST_STACK + (1.0 - LOWEST_STACK) * roll) - ground, 1.0)).rise;
+        ground + stack * strength * shallow
     }
 }

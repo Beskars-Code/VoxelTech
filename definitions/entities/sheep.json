@@ -1,0 +1,24 @@
+{
+  "id": "voxeltech:sheep",
+  "name": "Sheep",
+  "body": { "width": 1.0, "height": 1.25, "eye_height": 1.1 },
+  "movement": { "walk": { "speed": 2.3, "jump_speed": 8 } },
+  "appearance": {
+    "slots": ["skin", "wool"],
+    "default": { "skin": "voxeltech:sheep_white_face", "wool": "voxeltech:sheep_wool_white" }
+  },
+  "equipment": { "slots": [] },
+  "parts": [
+    { "name": "body", "size": [37, 24, 25], "at": [-18, 15, -12], "pivot": [0, 20, 0] },
+    { "name": "head", "size": [22, 18, 15], "at": [15, 25, -7], "pivot": [11, 28, 0], "parent": "body" },
+    { "name": "right_ear", "size": [5, 4, 7], "at": [22, 34, 6], "pivot": [24, 36, 7], "parent": "head" },
+    { "name": "left_ear", "size": [5, 4, 7], "at": [22, 34, -12], "pivot": [24, 36, -7], "parent": "head" },
+    { "name": "tail", "size": [5, 10, 5], "at": [-22, 20, -2], "pivot": [-19, 29.5, 0], "parent": "body", "bend": { "name": "tail_tip", "below": 4 } },
+    { "name": "front_right_leg", "size": [8, 17, 8], "at": [8, 0, 2], "pivot": [11.5, 15, 5.5] },
+    { "name": "front_left_leg", "size": [8, 17, 8], "at": [8, 0, -9], "pivot": [11.5, 15, -5.5] },
+    { "name": "back_right_leg", "size": [8, 17, 8], "at": [-16, 0, 2], "pivot": [-12.5, 15, 5.5] },
+    { "name": "back_left_leg", "size": [8, 17, 8], "at": [-16, 0, -9], "pivot": [-12.5, 15, -5.5] }
+  ],
+  "animation": "voxeltech:quadruped",
+  "stride": 1.08
+}

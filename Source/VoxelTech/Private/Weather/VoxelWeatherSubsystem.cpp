@@ -19,7 +19,7 @@
 #include "Sky/VoxelSkySubsystem.h"
 #include "Terrain/VoxelTerrainCore.h"
 #include "Terrain/VoxelTerrainSubsystem.h"
-#include "VoxelWeatherMap.h"
+#include "Maps/VoxelWeatherMap.h"
 #include "Weather/Effects/VoxelWeatherEffects.h"
 #include "Weather/VoxelWeatherActor.h"
 
@@ -93,8 +93,9 @@ void UVoxelWeatherSubsystem::Deinitialize()
 	if (Net)
 	{
 		Net->OnTablesReady.Remove(TablesHandle);
-		if (UDbConnection* Db = Net->GetConnection(); Db && Core)
+		if (UDbConnection* Db = Net->GetConnection())
 		{
+			Db->Db->World->OnUpdate.RemoveAll(this);
 			Db->Db->ForcedWeather->OnInsert.RemoveAll(this);
 			Db->Db->ForcedWeather->OnUpdate.RemoveAll(this);
 			Db->Db->ForcedWeather->OnDelete.RemoveAll(this);
@@ -125,37 +126,46 @@ void UVoxelWeatherSubsystem::Start()
 	}
 	WorldId = World->Id;
 	bStarting = true;
+	Db->Db->World->OnUpdate.AddDynamic(this, &UVoxelWeatherSubsystem::HandleWorldUpdate);
+	Build(*World);
+}
+
+void UVoxelWeatherSubsystem::Build(const FWorldType& World)
+{
+	WorldSeed = World.Seed;
+	UDbConnection* Db = Connection(GetWorld());
 	TWeakObjectPtr<UVoxelWeatherSubsystem> Weak(this);
-	Async(EAsyncExecution::ThreadPool, [Weak, Files = Db->Db->DefinitionFile->Iter(), Palette = Db->Db->BlockPalette->Iter(), Type, Seed = World->Seed]()
+	Async(EAsyncExecution::ThreadPool, [Weak, Files = Db->Db->DefinitionFile->Iter(), Palette = Db->Db->BlockPalette->Iter(), Type = World.WorldType, Seed = World.Seed]()
 	{
 		FString Error;
 		auto Built = FVoxelWeatherCore::Create(Files, Palette, Type, Seed, Error);
-		AsyncTask(ENamedThreads::GameThread, [Weak, Built = MoveTemp(Built), Error]()
+		AsyncTask(ENamedThreads::GameThread, [Weak, Built = MoveTemp(Built), Error, Seed]()
 		{
-			if (Weak.IsValid()) { Weak->FinishStart(Built, Error); }
+			if (Weak.IsValid()) { Weak->FinishStart(Built, Error, Seed); }
 		});
 	});
 }
 
-void UVoxelWeatherSubsystem::FinishStart(TSharedPtr<FVoxelWeatherCore, ESPMode::ThreadSafe> Built, const FString& Error)
+void UVoxelWeatherSubsystem::FinishStart(TSharedPtr<FVoxelWeatherCore, ESPMode::ThreadSafe> Built, const FString& Error, uint64 Seed)
 {
-	if (bEnded) { return; }
+	if (bEnded || Seed != WorldSeed) { return; }
 	if (!Built)
 	{
 		if (Error.IsEmpty()) { UE_LOG(LogVoxelWeather, Log, TEXT("Weather: this world has no weather.")); }
 		else { UE_LOG(LogVoxelWeather, Error, TEXT("Weather: %s"), *Error); }
 		return;
 	}
+	const bool bFirst = !Core;
 	Core = MoveTemp(Built);
+	CameraPlaceBlock.Reset();
+	MakeMap();
+	if (!bFirst)
+	{
+		UE_LOG(LogVoxelWeather, Log, TEXT("Weather follows the new seed %llu of world %u"), Seed, WorldId);
+		return;
+	}
 	ReadOverrides();
 	ListenToRows();
-	Collection = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Weather/MPC_Weather.MPC_Weather"));
-	UTextureRenderTarget2D* MapTarget = LoadObject<UTextureRenderTarget2D>(nullptr, TEXT("/Game/Weather/RT_WeatherMap.RT_WeatherMap"));
-	if (!Collection || !MapTarget)
-	{
-		UE_LOG(LogVoxelWeather, Error, TEXT("Weather: /Game/Weather assets are missing; run Tools/setup_weather_assets.py with the editor closed. Plants keep a light breeze."));
-	}
-	if (MapTarget) { Map = MakeShared<FVoxelWeatherMap>(Core.ToSharedRef(), MapTarget); }
 	FActorSpawnParameters Parameters;
 	Parameters.Name = TEXT("VoxelWeather");
 	Actor = GetWorld()->SpawnActor<AVoxelWeatherActor>(Parameters);
@@ -166,6 +176,17 @@ void UVoxelWeatherSubsystem::FinishStart(TSharedPtr<FVoxelWeatherCore, ESPMode::
 	PlayedUntil = FVoxelSkyCore::UtcNow();
 	UE_LOG(LogVoxelWeather, Log, TEXT("Weather ready: %d weather types (%s), %d precipitation kinds, %d effects"),
 		Core->TypeIds().Num(), *FString::Join(Core->TypeNames(), TEXT(", ")), Core->Precipitations().Num(), Core->Effects().Num());
+}
+
+void UVoxelWeatherSubsystem::MakeMap()
+{
+	Collection = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Weather/MPC_Weather.MPC_Weather"));
+	UTextureRenderTarget2D* MapTarget = LoadObject<UTextureRenderTarget2D>(nullptr, TEXT("/Game/Weather/RT_WeatherMap.RT_WeatherMap"));
+	if (!Collection || !MapTarget)
+	{
+		UE_LOG(LogVoxelWeather, Error, TEXT("Weather: /Game/Weather assets are missing; run Tools/assets/setup_weather_assets.py with the editor closed. Plants keep a light breeze."));
+	}
+	if (MapTarget) { Map = MakeShared<FVoxelWeatherMap>(Core.ToSharedRef(), MapTarget); }
 }
 
 void UVoxelWeatherSubsystem::ListenToRows()
@@ -216,7 +237,7 @@ void UVoxelWeatherSubsystem::Tick(float DeltaTime)
 	UpdateCollection(DeltaTime);
 	UVoxelSkySubsystem* Sky = GetWorld()->GetSubsystem<UVoxelSkySubsystem>();
 	Sky->SetWeather(FVoxelSkyWeather{Local->Darkness, FlashLevel});
-	Actor->Show(*Local, Camera, FlashLevel, Map ? Map->GetMostWet() : 0.f, Sky->GetDaylight());
+	Actor->Show(*Local, Camera, FlashLevel, Map ? Map->GetMostWet() : 0.f);
 	// Lightning sets it again every frame it shines.
 	FlashLevel = 0.f;
 	PlayEvents(Camera);
@@ -337,6 +358,11 @@ void UVoxelWeatherSubsystem::Thunder(const FVector& Location, float Strength)
 	if (!Actor || !CameraLocation(Camera)) { return; }
 	const float Distance = static_cast<float>(FVector::Dist(Camera, Location));
 	Actor->Thunder(Distance / SoundSpeed, Strength, Distance);
+}
+
+void UVoxelWeatherSubsystem::HandleWorldUpdate(const FEventContext& Context, const FWorldType& OldRow, const FWorldType& NewRow)
+{
+	if (NewRow.Id == WorldId && NewRow.Seed != WorldSeed) { Build(NewRow); }
 }
 
 void UVoxelWeatherSubsystem::HandleForcedInsert(const FEventContext& Context, const FForcedWeatherType& NewRow) { ReadOverrides(); }

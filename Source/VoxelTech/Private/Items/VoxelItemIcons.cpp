@@ -2,9 +2,9 @@
 
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
-#include "Gameplay/VoxelGameplayCore.h"
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "HAL/PlatformTime.h"
+#include "Items/VoxelIconDrawing.h"
 #include "UI/VoxelTheme.h"
 #include "UObject/Package.h"
 
@@ -14,6 +14,8 @@ namespace
 {
 	/** Texels per icon side: two per screen pixel of a 1080p slot, so linear filtering averages them into smooth edges. */
 	constexpr int32 IconSize = static_cast<int32>(FVoxelTheme::Px(FVoxelTheme::IconPixels)) * 2;
+	/** Finished frames the game thread turns into textures per frame: each is a small texture made or rewritten. */
+	constexpr int32 FramesPerTick = 4;
 
 	/** A texture of Pixels (IconSize by IconSize RGBA8), filtered linearly, with no mips. Each gets a name of its own. */
 	UTexture2D* MakeTexture(const TArray<uint8>& Pixels, const FString& Item)
@@ -50,72 +52,101 @@ void UVoxelItemIcons::Start(UWorld& World)
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UVoxelItemIcons::Tick));
 }
 
+void UVoxelItemIcons::Stop()
+{
+	FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
+	TickHandle.Reset();
+	if (Drawing)
+	{
+		Drawing->Cancel();
+		DrawingTask.Wait();
+	}
+}
+
 UTexture2D* UVoxelItemIcons::Find(const FString& Item)
 {
 	if (const TObjectPtr<UTexture2D>* Drawn = Textures.Find(Item))
 	{
 		return *Drawn;
 	}
-	Wanted.AddUnique(Item);
+	bool bAskedBefore = false;
+	Asked.Add(Item, &bAskedBefore);
+	if (Drawing && !bAskedBefore)
+	{
+		Drawing->Ask(Item);
+	}
 	return nullptr;
 }
 
 void UVoxelItemIcons::BeginDestroy()
 {
-	FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
+	Stop();
 	Super::BeginDestroy();
 }
 
 bool UVoxelItemIcons::Tick(float DeltaTime)
 {
-	const FVoxelGameplayCore* Core = Gameplay.IsValid() ? Gameplay->GetCore() : nullptr;
-	if (Core)
+	const double Started = FPlatformTime::Seconds();
+	if (!Drawing)
 	{
-		DrawNextFrame(*Core);
+		StartDrawing();
+	}
+	if (Drawing && !bReported)
+	{
+		TakeDrawn();
+		LongestSliceMs = FMath::Max(LongestSliceMs, (FPlatformTime::Seconds() - Started) * 1000.0);
 	}
 	Animate();
 	return true;
 }
 
-void UVoxelItemIcons::DrawNextFrame(const FVoxelGameplayCore& Core)
+void UVoxelItemIcons::StartDrawing()
 {
-	if (!bWantedAll)
+	const TSharedPtr<const FVoxelGameplayCore> Core = Gameplay.IsValid() ? Gameplay->GetSharedCore() : nullptr;
+	if (!Core)
 	{
-		// Every other item, after the ones screens already asked for.
-		TArray<FString> Others = Core.ItemIds();
-		Others.RemoveAll([this](const FString& Item) { return Wanted.Contains(Item); });
-		Wanted.Insert(Others, 0);
-		bWantedAll = true;
-	}
-	if (!Wanted.IsEmpty())
-	{
-		DrawFirstFrame(Core, Wanted.Pop());
-		UE_CLOG(Wanted.IsEmpty(), LogVoxelItems, Log, TEXT("Item icons drawn: %d, %d of them animated"), Textures.Num(), Animated.Num());
 		return;
 	}
-	FAnimatedIcon* Unfinished = Animated.FindByPredicate([](const FAnimatedIcon& Icon) { return Icon.Frames.Num() < Icon.FrameCount; });
-	if (Unfinished)
+	Drawing = MakeShared<FVoxelIconDrawing, ESPMode::ThreadSafe>(Core.ToSharedRef(), IconSize, FVoxelTheme::IconFrames);
+	for (const FString& Item : Asked)
 	{
-		Unfinished->Frames.Add(Core.DrawItemIcon(Unfinished->Item, IconSize, Unfinished->Frames.Num(), Unfinished->FrameCount));
+		Drawing->Ask(Item);
+	}
+	DrawingTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [Work = Drawing]() { Work->Run(); }, UE::Tasks::ETaskPriority::BackgroundNormal);
+}
+
+void UVoxelItemIcons::TakeDrawn()
+{
+	// Read before taking: once it is set, every frame is already waiting to be taken.
+	const double DrawMs = Drawing->DrawMilliseconds();
+	TArray<FVoxelDrawnFrame> Frames = Drawing->Take(FramesPerTick);
+	for (FVoxelDrawnFrame& Frame : Frames)
+	{
+		Keep(MoveTemp(Frame));
+	}
+	if (DrawMs > 0.0 && Frames.IsEmpty())
+	{
+		bReported = true;
+		UE_LOG(LogVoxelItems, Log, TEXT("Item icons drawn: %d, %d of them animated, in %.0f ms on a background task; longest game-thread slice %.2f ms"),
+			Textures.Num(), Animated.Num(), DrawMs, LongestSliceMs);
 	}
 }
 
-void UVoxelItemIcons::DrawFirstFrame(const FVoxelGameplayCore& Core, const FString& Item)
+void UVoxelItemIcons::Keep(FVoxelDrawnFrame&& Frame)
 {
-	const int32 FrameCount = Core.ItemIconFrames(Item, FVoxelTheme::IconFrames);
-	if (FrameCount == 0)
+	if (Frame.Frame > 0)
 	{
-		Textures.Add(Item, nullptr);
+		FAnimatedIcon* Icon = Animated.FindByPredicate([&Frame](const FAnimatedIcon& Each) { return Each.Item == Frame.Item; });
+		Icon->Frames.Add(MoveTemp(Frame.Pixels));
 		return;
 	}
-	TArray<uint8> Pixels = Core.DrawItemIcon(Item, IconSize, 0, FrameCount);
-	Textures.Add(Item, MakeTexture(Pixels, Item));
-	if (FrameCount > 1)
+	Textures.Add(Frame.Item, Frame.FrameCount > 0 ? MakeTexture(Frame.Pixels, Frame.Item) : nullptr);
+	if (Frame.FrameCount > 1)
 	{
 		FAnimatedIcon& Icon = Animated.AddDefaulted_GetRef();
-		Icon.Item = Item;
-		Icon.FrameCount = FrameCount;
-		Icon.Frames.Add(MoveTemp(Pixels));
+		Icon.Item = Frame.Item;
+		Icon.FrameCount = Frame.FrameCount;
+		Icon.Frames.Add(MoveTemp(Frame.Pixels));
 	}
 }
 

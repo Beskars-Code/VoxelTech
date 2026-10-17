@@ -1,0 +1,83 @@
+{
+  "id": "voxeltech:cypress_wetland",
+  "name": "Cypress Wetland",
+  "place": "land",
+  "temperature": 0.66,
+  "humidity": 0.9,
+  "variety": 0.15,
+  "surface": "voxeltech:grass_block",
+  "surface_patches": [
+    {
+      "block": "voxeltech:mud",
+      "amount": 0.35,
+      "size": 8
+    }
+  ],
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 9,
+      "chance": 0.35,
+      "kinds": [
+        "voxeltech:cypress_tree",
+        "voxeltech:giant_cypress_tree"
+      ]
+    },
+    {
+      "spacing": 17,
+      "chance": 0.15,
+      "kinds": [
+        "voxeltech:oak_bush"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:lily_pad"
+      ],
+      "chance": 0.1,
+      "clumps": 0.6,
+      "on": "water"
+    },
+    {
+      "plant": [
+        "voxeltech:cattail"
+      ],
+      "chance": 0.05,
+      "height": [
+        2,
+        2
+      ],
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:sugar_cane"
+      ],
+      "chance": 0.04,
+      "height": [
+        2,
+        3
+      ],
+      "clumps": 0.8
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/lush"
+      ],
+      "chance": 0.2,
+      "clumps": 0.5
+    }
+  ],
+  "relief": {"hills": 0.3, "roughness": 0.8},
+  "map_color": "#5a7a4a",
+  "weather": {
+    "wind": 0.5,
+    "precipitation": 1.25
+  }
+}

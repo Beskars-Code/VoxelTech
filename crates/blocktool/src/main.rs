@@ -1,13 +1,11 @@
 //! blocktool: checks definition files, renders PNG previews of block
-//! models, creatures, effects, icons and features (trees, rocks, pools), and hashes the baked block atlases.
+//! models, creatures, effects, icons and features (trees, rocks, pools), plays
+//! creature animations as looping PNGs, and hashes the baked block atlases.
 //! Run it from the repository root (see `docs/blocks.md` and `docs/entities.md`).
 
 mod atlas_hashes;
-mod detailed;
-mod effect_preview;
-mod feature_preview;
-mod icon_sheet;
-mod preview;
+
+mod previews;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -22,6 +20,10 @@ const USAGE: &str = "usage:
                                   starting look), wearables (worn on that look), effects
                                   (a strip of frames), icons (scaled up) and features (three
                                   samples on a plate of ground); all of them when no ID is given
+  blocktool animate [ENTITY...]   play each creature's animation in clips (idle, walk, start_stop,
+                                  jump, run_jump, look, swing, fly), each saved as a looping
+                                  animated PNG, animate_<entity>_<clip>.png; every creature
+                                  when no ID is given
   blocktool item-icons [ID...]    render item icons as a 1080p slot shows them (enlarged, on a dark
                                   slot and a light background) to item_icons.png, and the frames
                                   of animated ones; every item when no ID is given
@@ -30,9 +32,11 @@ const USAGE: &str = "usage:
 
 options:
   --definitions <dir>   definitions folder (default: definitions)
-  --out <dir>           preview folder (default: Saved/BlockPreviews)
+  --out <dir>           exact output folder (default: Saved/Previews by kind)
   --compare <png>       item-icons: put an earlier item_icons.png on the left, into
-                        icons_before_after.png";
+                        icons_before_after.png
+  --before <dir>        animate: play the same clips from this older copy of the
+                        definitions on the left";
 
 fn main() -> ExitCode {
     match run(std::env::args().skip(1).collect()) {
@@ -46,8 +50,9 @@ fn main() -> ExitCode {
 
 struct Options {
     definitions_dir: PathBuf,
-    out_dir: PathBuf,
+    out_dir: Option<PathBuf>,
     compare: Option<PathBuf>,
+    before: Option<PathBuf>,
     words: Vec<String>,
 }
 
@@ -63,15 +68,16 @@ fn run(args: Vec<String>) -> Result<(), String> {
             atlas_hashes::print_atlas_hashes(&content);
             Ok(())
         }
-        Some(("preview", ids)) => preview(&content, ids, &options.out_dir),
-        Some(("item-icons", ids)) => icon_sheet::write_icon_sheet(&content, ids, &options.out_dir, options.compare.as_deref()),
+        Some(("preview", ids)) => preview(&content, ids, options.out_dir.as_deref()),
+        Some(("item-icons", ids)) => previews::icon_sheet::write_icon_sheet(&content, ids, options.out_dir.as_deref().unwrap_or(Path::new("Saved/Previews/ItemIcons")), options.compare.as_deref()),
+        Some(("animate", ids)) => animate(&content, ids, options.before.as_deref(), options.out_dir.as_deref()),
         _ => Err(USAGE.to_string()),
     }
 }
 
 fn print_counts(content: &Content) {
     println!(
-        "OK: {} block types ({} variants), {} veins, {} features, {} landforms, {} biomes, {} precipitation kinds, {} weather types, {} weather effects, {} world types, {} entities, {} wearables, {} items, {} recipes, {} effects, {} icons",
+        "OK: {} block types ({} variants), {} veins, {} features, {} landforms, {} biomes, {} precipitation kinds, {} weather types, {} weather effects, {} world types, {} animations, {} entities, {} wearables, {} items, {} recipes, {} effects, {} icons",
         content.blocks().count(),
         content.variants().count(),
         content.veins().count(),
@@ -82,6 +88,7 @@ fn print_counts(content: &Content) {
         content.weather_types().count(),
         content.weather_effects().count(),
         content.world_types().count(),
+        content.animation_count(),
         content.entities().count(),
         content.wearables().count(),
         content.items().count(),
@@ -93,17 +100,34 @@ fn print_counts(content: &Content) {
 
 fn parse_options(args: Vec<String>) -> Result<Options, String> {
     let mut options =
-        Options { definitions_dir: "definitions".into(), out_dir: "Saved/BlockPreviews".into(), compare: None, words: Vec::new() };
+        Options { definitions_dir: "definitions".into(), out_dir: None, compare: None, before: None, words: Vec::new() };
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--definitions" => options.definitions_dir = args.next().ok_or(USAGE)?.into(),
-            "--out" => options.out_dir = args.next().ok_or(USAGE)?.into(),
+            "--out" => options.out_dir = Some(args.next().ok_or(USAGE)?.into()),
             "--compare" => options.compare = Some(args.next().ok_or(USAGE)?.into()),
+            "--before" => options.before = Some(args.next().ok_or(USAGE)?.into()),
             _ => options.words.push(arg),
         }
     }
     Ok(options)
+}
+
+/// Every clip of each creature named (all of them when none is), optionally beside an older version.
+fn animate(content: &Content, ids: &[String], before: Option<&Path>, out_dir: Option<&Path>) -> Result<(), String> {
+    let before = before.map(|dir| content::load_content(dir).map_err(|err| format!("--before: {err}"))).transpose()?;
+    let entities: Vec<&EntityType> = if ids.is_empty() {
+        content.entities().collect()
+    } else {
+        ids.iter().map(|id| content.entity(id).ok_or_else(|| format!("no creature '{id}'"))).collect::<Result<_, _>>()?
+    };
+    for entity in entities {
+        let directory = out_dir.map(Path::to_path_buf).unwrap_or_else(|| Path::new("Saved/Previews/Animations").join(entity.id.as_str().replace([':', '/'], "_")));
+        std::fs::create_dir_all(&directory).map_err(|err| format!("{}: {err}", directory.display()))?;
+        previews::animate::write_clips(content, entity, before.as_ref(), &directory)?;
+    }
+    Ok(())
 }
 
 /// One picture to render.
@@ -115,7 +139,7 @@ enum Subject<'a> {
     Creature { name: String, entity: &'a EntityType, look: Look },
 }
 
-fn preview(content: &Content, ids: &[String], out_dir: &Path) -> Result<(), String> {
+fn preview(content: &Content, ids: &[String], out_dir: Option<&Path>) -> Result<(), String> {
     let subjects: Vec<Subject> = if ids.is_empty() {
         let blocks = content.variants().map(Subject::Block);
         let creatures = content.entities().map(|entity| Subject::Creature { name: entity.id.to_string(), entity, look: content.starting_look(entity) });
@@ -129,22 +153,23 @@ fn preview(content: &Content, ids: &[String], out_dir: &Path) -> Result<(), Stri
         }
         chosen
     };
-    std::fs::create_dir_all(out_dir).map_err(|err| format!("{}: {err}", out_dir.display()))?;
     for subject in subjects {
-        let name = match &subject {
-            Subject::Block(variant) => variant.id.to_string(),
-            Subject::Effect(effect) => format!("effect_{}", effect.id),
-            Subject::Icon(icon) => format!("icon_{}", icon.id),
-            Subject::Feature(feature) => format!("feature_{}", feature.id),
-            Subject::Creature { name, .. } => name.clone(),
+        let (name, kind) = match &subject {
+            Subject::Block(variant) => (variant.id.to_string(), "Blocks"),
+            Subject::Effect(effect) => (format!("effect_{}", effect.id), "Effects"),
+            Subject::Icon(icon) => (format!("icon_{}", icon.id), "Icons"),
+            Subject::Feature(feature) => (format!("feature_{}", feature.id), "Features"),
+            Subject::Creature { name, .. } => (name.clone(), "Creatures"),
         };
-        let path = out_dir.join(format!("{}.png", name.replace([':', '/'], "_")));
+        let directory = out_dir.map(Path::to_path_buf).unwrap_or_else(|| Path::new("Saved/Previews").join(kind));
+        std::fs::create_dir_all(&directory).map_err(|err| format!("{}: {err}", directory.display()))?;
+        let path = directory.join(format!("{}.png", name.replace([':', '/'], "_")));
         match &subject {
             Subject::Block(variant) => write_block_preview(variant, &path)?,
-            Subject::Effect(effect) => effect_preview::write_effect_png(content, effect, &path)?,
-            Subject::Icon(icon) => preview::write_icon_png(icon, &path)?,
-            Subject::Feature(feature) => feature_preview::write_feature_png(content, feature.id.as_str(), &path)?,
-            Subject::Creature { entity, look, .. } => preview::write_figure_png(&Figure::new(content, entity, look), &path)?,
+            Subject::Effect(effect) => previews::effect_preview::write_effect_png(content, effect, &path)?,
+            Subject::Icon(icon) => previews::write_icon_png(icon, &path)?,
+            Subject::Feature(feature) => previews::feature_preview::write_feature_png(content, feature.id.as_str(), &path)?,
+            Subject::Creature { entity, look, .. } => write_creature_preview(content, entity, look, &path)?,
         }
         println!("{}", path.display());
     }
@@ -188,12 +213,25 @@ fn find_subjects<'a>(content: &'a Content, id: &str) -> Result<Vec<Subject<'a>>,
     Err(format!("no block, variant, entity, wearable, effect, icon or feature '{id}', known: {}", known.join(", ")))
 }
 
+/// A creature's preview and, when its look's colors vary from one creature to the next, a row of them (`_colors.png`).
+fn write_creature_preview(content: &Content, entity: &EntityType, look: &Look, path: &Path) -> Result<(), String> {
+    previews::write_figure_png(&Figure::new(content, entity, look), path)?;
+    if !content.look_varies(entity, look) {
+        return Ok(());
+    }
+    let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or("creature");
+    let colors_path = path.with_file_name(format!("{stem}_colors.png"));
+    previews::write_numbered_figures_png(content, entity, look, &colors_path)?;
+    println!("{}", colors_path.display());
+    Ok(())
+}
+
 /// A block's preview, with its raised details when it has any.
 fn write_block_preview(variant: &Variant, path: &Path) -> Result<(), String> {
     let base = variant.model.bake();
     match variant.details.as_ref().map(|details| details.bake(&base)) {
-        Some(details) => preview::write_detailed_block_png(&detailed::DetailedBlock { base: &base, details: &details }, path)?,
-        None => preview::write_block_png(&base, path)?,
+        Some(details) => previews::write_detailed_block_png(&previews::DetailedBlock { base: &base, details: &details }, path)?,
+        None => previews::write_block_png(&base, path)?,
     }
     write_wall_preview(variant, path)
 }
@@ -203,7 +241,7 @@ fn write_wall_preview(variant: &Variant, path: &Path) -> Result<(), String> {
     let Some(wall) = &variant.wall else { return Ok(()) };
     let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or("block");
     let wall_path = path.with_file_name(format!("{stem}_wall.png"));
-    preview::write_block_png(&wall.bake(), &wall_path)?;
+    previews::write_block_png(&wall.bake(), &wall_path)?;
     println!("{}", wall_path.display());
     Ok(())
 }

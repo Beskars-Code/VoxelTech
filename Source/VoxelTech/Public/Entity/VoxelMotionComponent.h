@@ -30,6 +30,9 @@ public:
 	void HoldAt(const FVector& Location);
 
 	void SetJumpHeld(bool bHeld) { bJumpHeld = bHeld; }
+	/** Runs at the creature's run speed instead of walking. */
+	void SetSprinting(bool bInSprinting) { bSprinting = bInSprinting; }
+	bool IsSprinting() const { return bSprinting; }
 	/** Flies instead of walking (only when the creature has a fly speed). */
 	void SetFlying(bool bInFlying) { bFlying = bInFlying; }
 	bool IsFlying() const { return bFlying; }
@@ -45,6 +48,7 @@ private:
 	TOptional<uint32> Entity;
 	bool bPlaced = false;
 	bool bJumpHeld = false;
+	bool bSprinting = false;
 	bool bFlying = false;
 	float Rise = 0.f;
 	/** Movement input since the last step: frames between steps still count. */

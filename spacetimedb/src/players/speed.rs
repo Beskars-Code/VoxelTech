@@ -84,7 +84,7 @@ pub fn at_spawn(ctx: &ReducerContext, world_id: u32, [x, _, z]: [f64; 3]) -> boo
 /// The fastest the player can go across and up, in blocks per second.
 fn top_speeds(ctx: &ReducerContext, identity: Identity) -> (f64, f64) {
     let Movement::Walk(walk) = content().player_entity().movement;
-    let (speed, jump) = (f64::from(walk.speed), f64::from(walk.jump_speed));
+    let (speed, jump) = (f64::from(walk.speed.max(walk.ground_speed(true))), f64::from(walk.jump_speed));
     match walk.fly_speed.filter(|_| abilities_of(ctx, identity).can_fly) {
         Some(fly) => (speed.max(f64::from(fly)), jump.max(f64::from(fly))),
         None => (speed, jump),

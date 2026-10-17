@@ -1,0 +1,68 @@
+{
+  "id": "voxeltech:moonlit_grove",
+  "name": "Moonlit Grove",
+  "place": "land",
+  "temperature": 0.6,
+  "humidity": 0.8,
+  "variety": 0.9,
+  "surface": "voxeltech:moonlit_grass",
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 9,
+      "chance": 0.4,
+      "kinds": [
+        "voxeltech:moonlit_tree",
+        "voxeltech:giant_moonlit_tree"
+      ]
+    },
+    {
+      "spacing": 17,
+      "chance": 0.15,
+      "kinds": [
+        "voxeltech:giant_red_mushroom",
+        "voxeltech:moonlit_bush"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:flower/hydrangea"
+      ],
+      "chance": 0.06,
+      "clumps": 0.7
+    },
+    {
+      "plant": [
+        "voxeltech:mushroom/glowcap"
+      ],
+      "chance": 0.03,
+      "clumps": 0.7
+    },
+    {
+      "plant": [
+        "voxeltech:fern"
+      ],
+      "chance": 0.05,
+      "clumps": 0.5
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/lush"
+      ],
+      "chance": 0.2,
+      "clumps": 0.5
+    }
+  ],
+  "relief": {"hills": 1.4, "cliffs": 4, "crags": 7, "roughness": 2},
+  "map_color": "#3fc0c8",
+  "weather": {
+    "wind": 0.5,
+    "precipitation": 1.1
+  }
+}

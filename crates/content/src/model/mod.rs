@@ -2,33 +2,24 @@
 //! ordered steps that shape it, inside a box of a given size.
 //! A new kind of step is one new file and one new `Step` variant.
 
-mod box_step;
-mod coat_step;
 mod details;
-mod noise_step;
 mod palette;
-mod pattern_step;
 mod ray;
-mod relief_step;
 mod space;
-mod spots_step;
+mod steps;
 mod voxel_model;
 
 use serde::Deserialize;
 
-use box_step::BoxStep;
-use coat_step::CoatStep;
+use steps::{BoxStep, CoatStep, NoiseStep, PatternStep, ReliefStep, SpotsStep};
+
 pub(crate) use details::DetailsFile;
 pub use details::{DETAIL_PATTERN_BLOCKS, DETAIL_VOXELS, Details, DetailsDefinition};
-use noise_step::NoiseStep;
 pub(crate) use palette::Palette;
-use pattern_step::PatternStep;
 pub use palette::Rgb;
 pub(crate) use palette::parse_hex;
-use relief_step::ReliefStep;
 pub(crate) use space::{BLOCK_SIZE, LARGEST_SIDE, Size};
 pub use space::VOXELS_PER_SIDE;
-use spots_step::SpotsStep;
 pub use voxel_model::VoxelModel;
 
 /// A checked model, ready to bake.

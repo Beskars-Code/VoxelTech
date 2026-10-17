@@ -12,6 +12,7 @@ mod landforms;
 pub mod noise;
 mod palette;
 pub mod random;
+mod relief;
 mod rivers;
 mod surface;
 mod terrain;
@@ -25,6 +26,7 @@ use caves::{CaveColumn, CavePlan};
 pub use climate::{ClimatePlan, ClimatePoint};
 pub use features::{CanopySpan, Part, PlacedFeature, sample_feature};
 use features::{FeaturePlan, Site};
+pub use cover::Stack;
 pub use palette::Palette;
 use noise::smoothstep;
 use random::{SOIL, between, roll};
@@ -88,6 +90,39 @@ pub struct Column {
     floor_top: i32,
 }
 
+/// A plant taking several cells (tall grass) while a chunk column is built: its block and its cells' indexes in the
+/// column's blocks, bottom up, part 0 first.
+struct GrownPlant {
+    number: u16,
+    cells: Vec<usize>,
+}
+
+/// A cell of a generated section holding a later part of a block taking several cells (tall grass's upper half).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SectionPart {
+    /// Its index in the section's blocks.
+    pub cell: u16,
+    pub part: u16,
+}
+
+/// The later parts of the plants taking several cells, as (index in the column's blocks, part), once every plant a
+/// feature cut into (a rock over tall grass's lower half) is gone whole, so no half of one is left.
+fn whole_plants(blocks: &mut [u16], plants: &[GrownPlant]) -> Vec<(usize, u16)> {
+    let mut parts = Vec::new();
+    for plant in plants {
+        if plant.cells.iter().all(|&at| blocks[at] == plant.number) {
+            parts.extend(plant.cells.iter().enumerate().skip(1).map(|(part, &at)| (at, part as u16)));
+            continue;
+        }
+        for &at in &plant.cells {
+            if blocks[at] == plant.number {
+                blocks[at] = AIR;
+            }
+        }
+    }
+    parts
+}
+
 /// One generated section that is not all air.
 pub struct GeneratedSection {
     pub chunk_x: i32,
@@ -95,6 +130,9 @@ pub struct GeneratedSection {
     pub level: u8,
     /// Palette numbers, x fastest, then z, then y.
     pub blocks: Vec<u16>,
+    /// Which part of its block each later cell of a block taking several cells holds (tall grass's upper half);
+    /// part 0 has no entry.
+    pub parts: Vec<SectionPart>,
 }
 
 impl WorldPlan {
@@ -228,7 +266,7 @@ impl WorldPlan {
 
     /// The plant stack growing on a column (grass, flowers, bamboo, lily pads), as
     /// the y of its lowest block and its blocks bottom up.
-    pub fn ground_cover(&self, column: &Column, x: i64, z: i64) -> Option<(i32, Vec<u16>)> {
+    pub fn ground_cover(&self, column: &Column, x: i64, z: i64) -> Option<(i32, Stack)> {
         let (base, on) = self.cover_spot(column)?;
         let kinds = &self.biomes.kinds[column.biome].cover;
         let stack = cover::grow(self.seed, (x, z), kinds, on, |vein| self.vein_under(x, z, vein))?;
@@ -261,15 +299,27 @@ impl WorldPlan {
     }
 
     /// Every feature (trees, rocks, vein outcrops) reaching into the square
-    /// from `(x0, z0)` that is `width` blocks wide.
+    /// from `(x0, z0)` that is `width` blocks wide. Trees and rocks make room
+    /// for the vein outcrops, so those around the square count too.
     pub fn features_near(&self, x0: i64, z0: i64, width: i64) -> Vec<PlacedFeature> {
-        let mut features = self.features.features_near(self.seed, self.height, (x0, z0, width), |x, z| self.feature_site(x, z));
-        for rock in self.veins.outcrops_near(self.seed, x0, z0, width) {
-            let Some(top) = self.dry_top(&self.column(rock.x, rock.z)) else { continue };
-            let spot = (rock.x, rock.z, top + 1);
-            features.push(PlacedFeature::outcrop(self.seed, spot, rock.radius, vec![self.terrain.stone], rock.ores, rock.share));
-        }
+        let margin = self.features.meeting_reach();
+        let mut outcrops = self.outcrops_near(x0 - margin, z0 - margin, width + 2 * margin);
+        let reaching: Vec<(i64, i64)> = self.veins.outcrops_near(self.seed, x0, z0, width).iter().map(|rock| (rock.x, rock.z)).collect();
+        let mut features = self.features.features_near(self.seed, self.height, (x0, z0, width), &outcrops, |x, z| self.feature_site(x, z));
+        outcrops.retain(|rock| reaching.contains(&(rock.x, rock.z)));
+        features.append(&mut outcrops);
         features
+    }
+
+    fn outcrops_near(&self, x0: i64, z0: i64, width: i64) -> Vec<PlacedFeature> {
+        let rocks = self.veins.outcrops_near(self.seed, x0, z0, width).into_iter();
+        rocks
+            .filter_map(|rock| {
+                let top = self.dry_top(&self.column(rock.x, rock.z))?;
+                let spot = (rock.x, rock.z, top + 1);
+                Some(PlacedFeature::outcrop(self.seed, spot, rock.radius, vec![self.terrain.stone], rock.ores, rock.share))
+            })
+            .collect()
     }
 
     /// A cheap crown-only summary, checking one cell per feature grid.
@@ -279,13 +329,24 @@ impl WorldPlan {
 
     /// Every section of one chunk column that holds at least one block.
     pub fn generate_chunk(&self, chunk_x: i32, chunk_z: i32) -> Vec<GeneratedSection> {
-        let mut blocks = self.ground(chunk_x, chunk_z);
+        let (mut blocks, plants) = self.ground(chunk_x, chunk_z);
         self.add_features(chunk_x, chunk_z, &mut blocks);
+        let parts = whole_plants(&mut blocks, &plants);
         blocks
             .chunks(BLOCKS_PER_SECTION)
             .enumerate()
             .filter(|(_, section)| section.iter().any(|&block| block != AIR))
-            .map(|(level, section)| GeneratedSection { chunk_x, chunk_z, level: level as u8, blocks: section.to_vec() })
+            .map(|(level, section)| GeneratedSection {
+                chunk_x,
+                chunk_z,
+                level: level as u8,
+                blocks: section.to_vec(),
+                parts: parts
+                    .iter()
+                    .filter(|&&(index, _)| index / BLOCKS_PER_SECTION == level)
+                    .map(|&(index, part)| SectionPart { cell: (index % BLOCKS_PER_SECTION) as u16, part })
+                    .collect(),
+            })
             .collect()
     }
 
@@ -304,15 +365,8 @@ impl WorldPlan {
             _ => elevation,
         };
         let mut line = WaterLine { ground: elevation, water: (elevation < 0.0).then_some(0.0), nearest_water: 0.0 };
-        // Under the sea a river's last stretch is the sea itself: its banks would build a strip of land out into the water.
-        if let Some(river) = river.filter(|_| elevation >= 0.0) {
-            let (ground, river_water) = carve_river(line.ground, &river);
-            line.ground = ground;
-            // Only the river's own edge is shore, not the whole valley around it.
-            if river.distance <= river.half_width + RIVER_SHORE {
-                line.nearest_water = river.level;
-            }
-            line.water = higher(line.water, river_water);
+        if let Some(river) = river {
+            line.carve_river(&river);
         }
         if let Some(lake) = lake {
             line.nearest_water = lake;
@@ -376,10 +430,12 @@ impl WorldPlan {
     }
 
     /// The whole column of terrain, water, caves, ore and ground cover, laid out
-    /// like stacked sections: x fastest, then z, then y.
-    fn ground(&self, chunk_x: i32, chunk_z: i32) -> Vec<u16> {
+    /// like stacked sections: x fastest, then z, then y, with the plants taking
+    /// several cells (tall grass) it grew.
+    fn ground(&self, chunk_x: i32, chunk_z: i32) -> (Vec<u16>, Vec<GrownPlant>) {
         let (x0, z0) = origin(chunk_x, chunk_z);
         let mut blocks = vec![AIR; SIDE * SIDE * self.height as usize];
+        let mut plants = Vec::new();
         for local_z in 0..SIDE {
             for local_x in 0..SIDE {
                 let (x, z) = (x0 + local_x as i64, z0 + local_z as i64);
@@ -387,13 +443,24 @@ impl WorldPlan {
                 for y in 0..=column.top.max(column.water.unwrap_or(0)).min(self.height - 1) {
                     blocks[index(local_x, y as usize, local_z)] = self.block_at(&column, x, y, z);
                 }
-                let Some((base, plants)) = self.ground_cover(&column, x, z) else { continue };
-                for (y, plant) in (base..self.height).zip(plants) {
-                    blocks[index(local_x, y as usize, local_z)] = plant;
-                }
+                plants.extend(self.grow_cover(&column, (x, z), (local_x, local_z), &mut blocks));
             }
         }
-        blocks
+        (blocks, plants)
+    }
+
+    /// Writes the plant stack growing on a column into its blocks, and gives it back when it is one plant taking
+    /// several cells (tall grass), which grows whole or not at all.
+    fn grow_cover(&self, column: &Column, (x, z): (i64, i64), (local_x, local_z): (usize, usize), blocks: &mut [u16]) -> Option<GrownPlant> {
+        let (base, stack) = self.ground_cover(column, x, z)?;
+        if stack.whole && base + stack.blocks.len() as i32 > self.height {
+            return None;
+        }
+        let cells: Vec<usize> = (base..self.height).take(stack.blocks.len()).map(|y| index(local_x, y as usize, local_z)).collect();
+        for (&at, &plant) in cells.iter().zip(&stack.blocks) {
+            blocks[at] = plant;
+        }
+        stack.whole.then(|| GrownPlant { number: stack.blocks[0], cells })
     }
 
     /// Carved blocks (pools) go in first, then soft ones (leaves) fill only air,
@@ -441,6 +508,25 @@ struct WaterLine {
     water: Option<f64>,
     /// The closest water surface (river, lake, or the sea), for telling shores from dry land.
     nearest_water: f64,
+}
+
+impl WaterLine {
+    /// Carves a river's bed and banks into the ground; its own edge is shore,
+    /// not the whole valley around it. Under the sea its bed runs on into the
+    /// sea floor, but its banks and water never raise it: they would build a
+    /// strip of land, or a step of water, out into the sea.
+    fn carve_river(&mut self, river: &RiverSample) {
+        let (carved, river_water) = carve_river(self.ground, river);
+        if self.ground < 0.0 {
+            self.ground = carved.min(self.ground);
+        } else {
+            self.ground = carved;
+            self.water = higher(self.water, river_water);
+        }
+        if river.distance <= river.half_width + RIVER_SHORE {
+            self.nearest_water = river.level;
+        }
+    }
 }
 
 /// How much room the rolling hills have at a column, from 0 to 1: none on a

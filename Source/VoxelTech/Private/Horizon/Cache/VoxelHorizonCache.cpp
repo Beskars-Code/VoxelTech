@@ -1,5 +1,6 @@
 #include "Horizon/Cache/VoxelHorizonCache.h"
 
+#include "Async/Async.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
@@ -8,6 +9,7 @@
 #include "Misc/SecureHash.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
+#include "voxeltech_bridge.h"
 
 namespace
 {
@@ -32,8 +34,10 @@ namespace
 		TArray<uint8> Bytes;
 		FMemoryWriter Archive(Bytes);
 		uint32 Format = Version;
+		// The code that makes the tiles, hashed when the bridge is built: a generator change starts a fresh folder.
+		uint64 Generator = vt_horizon_generator_hash();
 		int32 FileCount = Files.Num(), PaletteCount = Palette.Num();
-		Archive << Format << Seed << FileCount << PaletteCount;
+		Archive << Format << Generator << Seed << FileCount << PaletteCount;
 		for (auto& File : Files) { Archive << File.Path << File.Text; }
 		for (auto& Entry : Palette) { Archive << Entry.Number << Entry.Variant; }
 		return Digest(Bytes);
@@ -147,6 +151,12 @@ FVoxelHorizonCache::FVoxelHorizonCache(const TArray<FDefinitionFileType>& Files,
 	IFileManager::Get().MakeDirectory(*World, true);
 	FSystemWideCriticalSection Turn(TEXT("VoxelTechHorizonDiskCache"), FTimespan::FromMilliseconds(250));
 	if (Turn.IsValid()) { Index(); MakeRoom(0); }
+}
+
+FVoxelHorizonCache::~FVoxelHorizonCache()
+{
+	if (!bDiscard) { return; }
+	Async(EAsyncExecution::ThreadPool, [Folder = World]() { IFileManager::Get().DeleteDirectory(*Folder, false, true); });
 }
 
 void FVoxelHorizonCache::Index()

@@ -49,6 +49,10 @@ void UVoxelItemsSubsystem::Deinitialize()
 			Db->Reducers->OnSplitStack.RemoveAll(this);
 		}
 	}
+	if (Icons)
+	{
+		Icons->Stop();
+	}
 	Super::Deinitialize();
 }
 

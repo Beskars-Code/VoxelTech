@@ -15,6 +15,8 @@ use super::landforms::LandformAt;
 const TEMPERATURE: u64 = 300;
 const HUMIDITY: u64 = 320;
 const JITTER: u64 = 340;
+/// How far the climate wanders up or down over a few tens of blocks, on top of its broad fields.
+pub const CLIMATE_JITTER: f64 = 0.04;
 const BLEND: u64 = 360;
 const VARIETY: u64 = 380;
 
@@ -82,7 +84,7 @@ impl BiomePlan {
         for id in ids {
             let biome = content.biome(id.as_str()).ok_or_else(|| format!("no biome '{id}'"))?;
             let features = biome.features.iter().map(|layer| LayerKind::new(layer, content, palette)).collect::<Result<_, _>>()?;
-            let cover = biome.ground_cover.iter().map(|cover| CoverKind::new(cover, palette)).collect::<Result<_, _>>()?;
+            let cover = biome.ground_cover.iter().map(|cover| CoverKind::new(cover, content, palette)).collect::<Result<_, _>>()?;
             let landform = biome.landform.as_ref().map(|landform| landforms.iter().position(|id| id == landform).ok_or("checked at load"));
             kinds.push(BiomeKind {
                 name: biome.name.clone(),
@@ -109,7 +111,7 @@ impl BiomePlan {
     /// Climate at a column whose ground sits `elevation` blocks above sea level.
     pub fn climate(&self, seed: u64, x: f64, z: f64, elevation: f64) -> ClimateSample {
         let (temperature, humidity) = sea_level_climate(seed, self.scale, x, z);
-        let variety = 0.5 + VARIETY_SPREAD * fractal_2d(seed, VARIETY, x / (self.scale * VARIETY_SCALE), z / (self.scale * VARIETY_SCALE), 3);
+        let variety = variety_at(seed, self.scale, x, z);
         let temperature = temperature - self.cooling_per_block * elevation.max(0.0);
         ClimateSample { temperature: temperature.clamp(0.0, 1.0), humidity: humidity.clamp(0.0, 1.0), variety: variety.clamp(0.0, 1.0) }
     }
@@ -140,10 +142,7 @@ impl BiomePlan {
     /// The closest biome among the candidates, or near a border the second
     /// closest where `dither` (0 to 1, in clumps) falls under its share.
     fn blended(&self, candidates: Candidates, climate: ClimateSample, dither: f64) -> Option<usize> {
-        let distance = |kind: &BiomeKind| {
-            let variety = VARIETY_WEIGHT * (kind.variety - climate.variety);
-            ((kind.temperature - climate.temperature).powi(2) + (kind.humidity - climate.humidity).powi(2) + variety * variety).sqrt()
-        };
+        let distance = |kind: &BiomeKind| climate_distance((kind.temperature, kind.humidity, kind.variety), climate);
         let mut best: Option<(usize, f64)> = None;
         let mut second: Option<(usize, f64)> = None;
         for (index, kind) in self.kinds.iter().enumerate().filter(|(_, kind)| candidates.admit(kind, dither)) {
@@ -178,10 +177,21 @@ impl Candidates {
     }
 }
 
+/// How far a biome's climate (`temperature`, `humidity`, `variety`) is from a place's.
+pub fn climate_distance((temperature, humidity, variety): (f64, f64, f64), climate: ClimateSample) -> f64 {
+    let variety = VARIETY_WEIGHT * (variety - climate.variety);
+    ((temperature - climate.temperature).powi(2) + (humidity - climate.humidity).powi(2) + variety * variety).sqrt()
+}
+
+/// The variety map at a column, about 0 to 1 but not clamped yet.
+pub fn variety_at(seed: u64, scale: f64, x: f64, z: f64) -> f64 {
+    0.5 + VARIETY_SPREAD * fractal_2d(seed, VARIETY, x / (scale * VARIETY_SCALE), z / (scale * VARIETY_SCALE), 3)
+}
+
 /// Temperature and humidity at sea level (before the cold of height), about 0
 /// to 1 but not clamped yet, so cooling starts from the true value.
 pub fn sea_level_climate(seed: u64, scale: f64, x: f64, z: f64) -> (f64, f64) {
-    let jitter = 0.04 * fractal_2d(seed, JITTER, x / 40.0, z / 40.0, 2);
+    let jitter = CLIMATE_JITTER * fractal_2d(seed, JITTER, x / 40.0, z / 40.0, 2);
     let field = |stream: u64| 0.5 + CLIMATE_SPREAD * fractal_2d(seed, stream, x / scale, z / scale, 4) + jitter;
     (field(TEMPERATURE), field(HUMIDITY))
 }

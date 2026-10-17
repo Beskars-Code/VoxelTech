@@ -1,0 +1,53 @@
+{
+  "id": "voxeltech:volcanic_plains",
+  "name": "Volcanic Plains",
+  "place": "land",
+  "temperature": 0.82,
+  "humidity": 0.5,
+  "variety": 0.95,
+  "surface": "voxeltech:black_sand",
+  "surface_patches": [
+    {
+      "block": "voxeltech:basalt",
+      "amount": 0.3,
+      "size": 9
+    }
+  ],
+  "soil": "voxeltech:black_sand",
+  "soil_depth": [
+    2,
+    4
+  ],
+  "features": [
+    {
+      "spacing": 31,
+      "chance": 0.2,
+      "kinds": [
+        "voxeltech:basalt_boulder",
+        "voxeltech:magma_boulder"
+      ]
+    },
+    {
+      "spacing": 23,
+      "chance": 0.08,
+      "kinds": [
+        "voxeltech:dead_tree"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:grass_tuft/ember"
+      ],
+      "chance": 0.12,
+      "clumps": 0.7
+    }
+  ],
+  "relief": {"hills": 0.9, "cliffs": 6, "crags": 6, "roughness": 2},
+  "map_color": "#3a3a3e",
+  "weather": {
+    "wind": 1.1,
+    "precipitation": 0.7
+  }
+}

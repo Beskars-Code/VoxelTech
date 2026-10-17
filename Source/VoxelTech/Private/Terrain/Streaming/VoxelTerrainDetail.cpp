@@ -84,10 +84,27 @@ void UVoxelTerrainSubsystem::AddCollisionColumns(TSet<FIntPoint>& Out) const
 	}
 }
 
+void UVoxelTerrainSubsystem::RefreshCollision()
+{
+	TSet<FIntPoint> Next;
+	AddCollisionColumns(Next);
+	const TSet<FIntPoint> Previous = MoveTemp(CollisionColumns);
+	CollisionColumns = MoveTemp(Next);
+	// A column with no actor yet gets its collision when it is first drawn (RebuildChunk).
+	const auto SetCollision = [this](const FIntPoint& Column, bool bCollision)
+	{
+		const TObjectPtr<AVoxelChunkActor>* Actor = ChunkActors.Find(Column);
+		if (Actor && *Actor) { (*Actor)->SetCollision(bCollision); }
+	};
+	for (const auto& Column : Previous.Difference(CollisionColumns)) { SetCollision(Column, false); }
+	for (const auto& Column : CollisionColumns.Difference(Previous)) { SetCollision(Column, true); }
+}
+
 void UVoxelTerrainSubsystem::RefreshDetailWork()
 {
 	if (!Core || !SectionCells) { return; }
 	SectionCells->Follow(SquaresToReceive());
+	RefreshCollision();
 	const TSet<FIntPoint> Previous = MoveTemp(WantedMeshColumns);
 	WantedMeshColumns = BuildWantedColumns();
 	for (const auto& Column : Previous.Difference(WantedMeshColumns)) { RetireDetailColumn(Column); }

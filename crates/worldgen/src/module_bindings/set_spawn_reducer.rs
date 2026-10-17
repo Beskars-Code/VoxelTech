@@ -8,6 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct SetSpawnArgs {
     pub world_id: u32,
+    pub seed: u64,
     pub x: i64,
     pub z: i64,
 }
@@ -16,6 +17,7 @@ impl From<SetSpawnArgs> for super::Reducer {
     fn from(args: SetSpawnArgs) -> Self {
         Self::SetSpawn {
             world_id: args.world_id,
+            seed: args.seed,
             x: args.x,
             z: args.z,
         }
@@ -37,8 +39,8 @@ pub trait set_spawn {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`set_spawn:set_spawn_then`] to run a callback after the reducer completes.
-    fn set_spawn(&self, world_id: u32, x: i64, z: i64) -> __sdk::Result<()> {
-        self.set_spawn_then(world_id, x, z, |_, _| {})
+    fn set_spawn(&self, world_id: u32, seed: u64, x: i64, z: i64) -> __sdk::Result<()> {
+        self.set_spawn_then(world_id, seed, x, z, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `set_spawn` to run as soon as possible,
@@ -50,6 +52,7 @@ pub trait set_spawn {
     fn set_spawn_then(
         &self,
         world_id: u32,
+        seed: u64,
         x: i64,
         z: i64,
 
@@ -63,6 +66,7 @@ impl set_spawn for super::RemoteReducers {
     fn set_spawn_then(
         &self,
         world_id: u32,
+        seed: u64,
         x: i64,
         z: i64,
 
@@ -70,7 +74,14 @@ impl set_spawn for super::RemoteReducers {
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp
-            .invoke_reducer_with_callback(SetSpawnArgs { world_id, x, z }, callback)
+        self.imp.invoke_reducer_with_callback(
+            SetSpawnArgs {
+                world_id,
+                seed,
+                x,
+                z,
+            },
+            callback,
+        )
     }
 }

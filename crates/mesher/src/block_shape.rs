@@ -1,7 +1,7 @@
 //! What the mesher needs to know about one palette entry, worked out once
 //! from its baked voxel model.
 
-use content::{BlockId, BlockLight, BlockType, Details, Facing, Glow, VOXELS_PER_SIDE, Variant, VoxelModel};
+use content::{BlockId, BlockLight, BlockType, Details, Facing, Footprint, Glow, VOXELS_PER_SIDE, Variant, VoxelModel};
 
 use crate::direction::{DIRECTIONS, Direction};
 
@@ -20,6 +20,8 @@ pub struct BlockShape {
     pub plant: Option<PlantForm>,
     /// A plant's baked model on a wall (a wall torch), facing north, when it has one.
     pub wall: Option<PlantForm>,
+    /// The cells the block takes: its model, drawn from its first, covers them all.
+    pub footprint: Footprint,
     /// Raised details drawn on top of the faces, when the block has any.
     pub details: Option<ShapeDetails>,
     /// Whether the top and bottom faces' texture turns a random quarter turn per block.
@@ -79,6 +81,7 @@ impl BlockShape {
             liquid: block.liquid,
             plant,
             wall: variant.wall.as_ref().map(|wall| PlantForm::new(wall.bake())),
+            footprint: block.footprint,
             details,
             random_rotation: block.random_rotation,
             light: block.light.clone(),

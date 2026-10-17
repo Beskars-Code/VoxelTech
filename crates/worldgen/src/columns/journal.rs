@@ -6,12 +6,12 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use crate::{module_bindings::DbConnection, server};
-use worldgen::generate::GeneratedSection;
+use worldgen::generate::{GeneratedSection, SectionPart};
 
 const DIRECTORY: &str = "Saved/Worldgen";
 const PENDING: &str = "Saved/Worldgen/pending-column.bin";
 const TEMPORARY: &str = "Saved/Worldgen/pending-column.tmp";
-const MAGIC: &[u8; 8] = b"VTWGEXT1";
+const MAGIC: &[u8; 8] = b"VTWGEXT2";
 const MAX_BYTES: usize = 512 * 1024;
 const BLOCKS_PER_SECTION: usize = (content::SECTION_BLOCKS * content::SECTION_BLOCKS * content::SECTION_BLOCKS) as usize;
 
@@ -27,6 +27,11 @@ struct PendingColumn {
 pub fn resume(conn: &DbConnection, world: &server::PublishedWorld, dry_run: bool) -> Result<(), String> {
     let Some(pending) = load()? else { return Ok(()); };
     println!("pending journal {PENDING}: column {:?}, {} sections", pending.position, pending.sections.len());
+    if pending.world_id == world.world_id && pending.seed != world.seed {
+        let action = if dry_run { "a real run drops it" } else { "dropping it" };
+        println!("the pending column is land of seed {}, but the map was replaced (seed {}) and the server refuses old land: {action}", pending.seed, world.seed);
+        return if dry_run { Ok(()) } else { clear() };
+    }
     pending.check_identity(world)?;
     if dry_run {
         println!("dry run: pending column retained without resuming or writing the journal");
@@ -36,7 +41,7 @@ pub fn resume(conn: &DbConnection, world: &server::PublishedWorld, dry_run: bool
     let existing = server::column_sections(conn, world.world_id, pending.position)?;
     let missing = pending.missing_sections(existing)?;
     println!("resuming {} missing section levels", missing.len());
-    server::submit_sections(conn, world.world_id, missing)?;
+    server::submit_sections(conn, world.world_id, world.seed, missing)?;
     clear()
 }
 
@@ -65,7 +70,7 @@ pub(super) fn submit(
         clear()?;
         return Ok(false);
     }
-    server::submit_sections(conn, world.world_id, pending.sections)?;
+    server::submit_sections(conn, world.world_id, world.seed, pending.sections)?;
     clear()?;
     Ok(true)
 }
@@ -86,7 +91,7 @@ impl PendingColumn {
             }
             let planned = self.sections.iter().find(|planned| planned.level == section.level)
                 .ok_or_else(|| format!("{PENDING}: unplanned stored level {} in column {:?}; journal retained", section.level, self.position))?;
-            if section.blocks != planned.blocks {
+            if section.blocks != planned.blocks || sorted(&section.parts) != sorted(&planned.parts) {
                 return Err(format!("{PENDING}: stored level {} in column {:?} differs from the pending payload; journal retained without world writes", section.level, self.position));
             }
         }
@@ -106,13 +111,21 @@ impl PendingColumn {
     }
 
     fn check_size(&self) -> Result<(), String> {
-        let payload = self.sections.len().saturating_mul(1 + BLOCKS_PER_SECTION * 2);
+        let parts: usize = self.sections.iter().map(|section| 4 + section.parts.len() * 4).sum();
+        let payload = self.sections.len().saturating_mul(1 + BLOCKS_PER_SECTION * 2).saturating_add(parts);
         let palette = self.palette.iter().fold(0usize, |size, (_, variant)| size.saturating_add(6).saturating_add(variant.len()));
         if 36usize.saturating_add(payload).saturating_add(palette) > MAX_BYTES {
             return Err(format!("pending column exceeds the {MAX_BYTES}-byte journal limit; no column submitted"));
         }
         Ok(())
     }
+}
+
+/// A section's parts in cell order, so two lists holding the same parts compare equal.
+fn sorted(parts: &[SectionPart]) -> Vec<SectionPart> {
+    let mut parts = parts.to_vec();
+    parts.sort_unstable();
+    parts
 }
 
 fn check_section(section: &GeneratedSection, position: (i32, i32)) -> Result<(), String> {
@@ -173,6 +186,11 @@ fn encode(pending: &PendingColumn) -> Result<Vec<u8>, String> {
     for section in &pending.sections {
         bytes.push(section.level);
         bytes.extend(section.blocks.iter().flat_map(|block| block.to_le_bytes()));
+        write_length(&mut bytes, section.parts.len())?;
+        for part in &section.parts {
+            bytes.extend_from_slice(&part.cell.to_le_bytes());
+            bytes.extend_from_slice(&part.part.to_le_bytes());
+        }
     }
     Ok(bytes)
 }
@@ -229,6 +247,10 @@ impl<'a> Decoder<'a> {
         let level = self.bytes(1)?[0];
         let blocks = self.bytes(BLOCKS_PER_SECTION * 2)?.as_chunks::<2>().0.iter()
             .copied().map(u16::from_le_bytes).collect();
-        Ok(GeneratedSection { chunk_x, chunk_z, level, blocks })
+        let count = u32::from_le_bytes(self.number()?);
+        let parts = (0..count)
+            .map(|_| Ok(SectionPart { cell: u16::from_le_bytes(self.number()?), part: u16::from_le_bytes(self.number()?) }))
+            .collect::<Result<_, String>>()?;
+        Ok(GeneratedSection { chunk_x, chunk_z, level, blocks, parts })
     }
 }

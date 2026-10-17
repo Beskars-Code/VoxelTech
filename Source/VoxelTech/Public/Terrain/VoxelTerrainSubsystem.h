@@ -58,6 +58,8 @@ struct FVoxelBlockState
 {
 	/** Up, unless it hangs on a wall (a wall torch). */
 	EFacingType Facing = EFacingType::Up;
+	/** Which part of its block the cell holds: 0 for the cell it was placed in (and every block taking one cell). */
+	uint16 Part = 0;
 	/** Whether players edited its section; unset where no section is loaded. */
 	TOptional<bool> bEdited;
 };
@@ -115,8 +117,8 @@ public:
 	TOptional<FVector> GetSpawnLocation() const { return bFirstLoadDone ? SpawnLocation : TOptional<FVector>(); }
 
 	/**
-	 * Whether the ground around a spot (feet, in blocks: x east, y up, z south) has arrived and has
-	 * collision: the server sent the sections of the columns around it, the chunk column under it is stored,
+	 * Whether the ground around a spot (feet, in blocks: x east, y up, z south) has arrived and is drawn:
+	 * the server sent the sections of the columns around it, the chunk column under it is stored,
 	 * and it and the stored columns around it are meshed.
 	 * Land not generated yet is not ready; columns past the world's edge never exist and do not hold it up.
 	 */
@@ -137,14 +139,24 @@ public:
 	/** The way the block at Block (world blocks) faces: up unless it was placed facing a side (a wall torch). */
 	EFacingType FacingAt(const FIntVector& Block) const;
 
+	/** Which part of its block the block at Block (world blocks) holds: 0 for the cell it was placed in, and for every
+	 *  block taking one cell. */
+	uint16 PartAt(const FIntVector& Block) const;
+
+	/** The cell the block at Block (world blocks) was placed in: Block itself unless it holds a later part of a block
+	 *  taking several cells (a tall torch's upper half). */
+	FIntVector OriginOf(const FIntVector& Block) const;
+
 	/** Whether a ray from Start along Direction (world blocks: x east, y up, z south) hits the block at Block where it
-	 *  has something: anywhere in a full block's cube, only on a plant's voxels (a torch's stick, not the air beside it). */
+	 *  has something: anywhere in a full block's cube, only on a plant's voxels (a torch's stick, not the air beside it).
+	 *  A block taking several cells is tested whole from any of them. */
 	bool IsAimedAt(const FIntVector& Block, const FVector& Start, const FVector& Direction) const;
 
-	/** The box around what IsAimedAt can hit in the block at Block, in world blocks (x east, y up, z south). */
+	/** The box around what IsAimedAt can hit in the block at Block, in world blocks (x east, y up, z south): all of a
+	 *  block taking several cells. */
 	FBox AimBox(const FIntVector& Block) const;
 
-	/** The way a block faces and whether players edited its section (world blocks). */
+	/** The way a block faces, which part of it the cell holds and whether players edited its section (world blocks). */
 	FVoxelBlockState ReadBlockState(const FIntVector& Block) const;
 
 	/** The sky and block light at a cell (world blocks), from the loaded sections and the blocks giving light in them. */
@@ -152,6 +164,9 @@ public:
 
 	/** Whether no opaque block is loaded above a cell (world blocks), so the sky lights it: its light passes leaves and other see-through blocks. Cheap enough for every frame. */
 	bool IsOpenSky(const FIntVector& Cell) const;
+
+	/** Whether the block at Block (world blocks) is solid and not see-through (not air, a plant, a liquid or leaves); false where nothing is loaded. */
+	bool IsOpaqueAt(const FIntVector& Block) const;
 
 	/** The world type shown, such as "voxeltech:terra" (empty until the terrain starts). Its physics moves creatures. */
 	FString GetWorldType() const;
@@ -196,6 +211,7 @@ private:
 	void LoadMaterials();
 	void StoreSection(const FSectionType& Row);
 	void StoreFacings(const FSectionKey& Key, const FSectionType& Row);
+	void StoreParts(const FSectionKey& Key, const FSectionType& Row);
 	/** A plant kind's material: lit models (a torch) flicker with their light. */
 	UMaterialInterface* PlantKindMaterial(uint16 Number, UMaterialInterface* Plant, UMaterialInterface* GlowModel);
 	void RequestMesh(const FSectionKey& Key);
@@ -220,6 +236,8 @@ private:
 	void AddViewColumns(TSet<FIntPoint>& Out, const FVector& Center, double Radius) const;
 	void AddGroundColumns(TSet<FIntPoint>& Out, const FIntPoint& Center) const;
 	void AddCollisionColumns(TSet<FIntPoint>& Out) const;
+	/** Gives the columns entering CollisionColumns collision and takes it from those leaving, without meshing them again. */
+	void RefreshCollision();
 	void ResumeColumn(const FIntPoint& Column);
 	void RetireDetailColumn(const FIntPoint& Column);
 	bool HasReadyDirtyColumn() const;
@@ -302,6 +320,9 @@ private:
 	/** The way each block of a section faces, as Sections orders its blocks; only for sections with a block that
 	 *  does not face up (a wall torch). */
 	TMap<FSectionKey, TArray<EFacingType>> SectionFacings;
+	/** Which part of its block each block of a section holds, as Sections orders its blocks; only for sections with a
+	 *  later part of a block taking several cells (a tall torch's upper half). */
+	TMap<FSectionKey, TArray<uint16>> SectionParts;
 	/** The stored sections players edited (the server's `edited`). */
 	TSet<FSectionKey> EditedSections;
 	/** Bumped on every mesh request, so a slow older mesh never replaces a newer one. */
@@ -311,6 +332,8 @@ private:
 	TSet<FSectionKey> QueuedMeshes;
 	TMap<FIntPoint, TSet<int32>> StoredLevelsByColumn;
 	TSet<FIntPoint> WantedMeshColumns;
+	/** The columns with collision (AddCollisionColumns): walking reads blocks, so only the third-person camera hits it. */
+	TSet<FIntPoint> CollisionColumns;
 	TArray<FSectionKey> MeshQueue;
 	FIntPoint MeshQueueOrigin = FIntPoint::ZeroValue;
 	bool bMeshDispatchQueued = false;

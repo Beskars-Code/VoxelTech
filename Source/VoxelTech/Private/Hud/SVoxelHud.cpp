@@ -17,7 +17,7 @@
 #include "UI/VoxelScreenSubsystem.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/SVoxelBevel.h"
-#include "UI/Widgets/SVoxelItemSlot.h"
+#include "UI/Widgets/Items/SVoxelItemSlot.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBackgroundBlur.h"
 #include "Widgets/Layout/SBox.h"
@@ -84,7 +84,7 @@ void SVoxelHud::Construct(const FArguments& InArgs)
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(Margin)
 		[
-			SNew(SVoxelChatBox).World(World).Player(Player)
+			SNew(SVoxelChatBox).World(World).Player(Player).Visibility(UnlessHidden())
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, Gap)
 		[
@@ -227,13 +227,24 @@ TAttribute<EVisibility> SVoxelHud::UnlessCovered() const
 	});
 }
 
+TAttribute<EVisibility> SVoxelHud::UnlessHidden() const
+{
+	const TWeakObjectPtr<ULocalPlayer> WeakPlayer = Player;
+	return TAttribute<EVisibility>::CreateLambda([WeakPlayer]()
+	{
+		const bool bHidden = WeakPlayer.IsValid() && WeakPlayer->GetSubsystem<UVoxelScreenSubsystem>()->IsHudHidden();
+		return bHidden ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible;
+	});
+}
+
 TAttribute<EVisibility> SVoxelHud::WhileAiming() const
 {
 	const TWeakObjectPtr<ULocalPlayer> WeakPlayer = Player;
 	return TAttribute<EVisibility>::CreateLambda([WeakPlayer]()
 	{
-		const bool bScreenOpen = WeakPlayer.IsValid() && WeakPlayer->GetSubsystem<UVoxelScreenSubsystem>()->IsOpen();
-		return bScreenOpen ? EVisibility::Hidden : EVisibility::HitTestInvisible;
+		const UVoxelScreenSubsystem* Screens = WeakPlayer.IsValid() ? WeakPlayer->GetSubsystem<UVoxelScreenSubsystem>() : nullptr;
+		const bool bHidden = Screens && (Screens->IsOpen() || Screens->IsHudCovered());
+		return bHidden ? EVisibility::Hidden : EVisibility::HitTestInvisible;
 	});
 }
 

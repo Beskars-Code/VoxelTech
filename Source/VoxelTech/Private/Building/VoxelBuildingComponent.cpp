@@ -4,6 +4,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "Items/VoxelItemsSubsystem.h"
 #include "Gameplay/VoxelGameplayCore.h"
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "Materials/MaterialInterface.h"
@@ -24,6 +25,37 @@ namespace
 	constexpr float OutlineThickness = 1.5f;
 	/** Shares the creatures' vertex-color material: the outline is black voxels. */
 	const TCHAR* OutlineMaterialPath = TEXT("/Game/Entities/M_VoxelEntity.M_VoxelEntity");
+
+	/** The first slot of a container holding Item, or holding nothing when Item is empty; unset when none does. */
+	TOptional<int32> FindSlot(const UVoxelItemsSubsystem& Items, uint64 Container, const FString& Item)
+	{
+		for (int32 Slot = 0; Slot < Items.ContainerSize(Container); ++Slot)
+		{
+			const FItemStackType* Stack = Items.StackAt(Container, Slot);
+			if ((Stack ? Stack->Item : FString()) == Item)
+			{
+				return Slot;
+			}
+		}
+		return {};
+	}
+
+	/** Asks the server to put Item in hotbar slot To: a full stack in creative, the backpack's stack in survival. Whether it asked. */
+	bool BringToHotbar(UVoxelItemsSubsystem& Items, uint64 Hotbar, const FString& Item, int32 To, bool bCreative)
+	{
+		if (bCreative)
+		{
+			Items.CreativeTake(Item, To);
+			return true;
+		}
+		const TOptional<uint64> Backpack = Items.FindContainer(EContainerKindType::Backpack);
+		const TOptional<int32> From = Backpack ? FindSlot(Items, *Backpack, Item) : TOptional<int32>();
+		if (From)
+		{
+			Items.MoveStack(*Backpack, *From, Hotbar, To);
+		}
+		return From.IsSet();
+	}
 
 	/**
 	 * Walks a ray block by block (Amanatides and Woo): Cell is the block it is in,
@@ -136,6 +168,38 @@ void UVoxelBuildingComponent::CycleSlot(int32 Delta)
 	SelectedSlot = ((SelectedSlot + Delta) % HotbarSlots + HotbarSlots) % HotbarSlots;
 }
 
+void UVoxelBuildingComponent::PickBlock()
+{
+	UVoxelItemsSubsystem* Items = GetWorld()->GetSubsystem<UVoxelItemsSubsystem>();
+	const TOptional<uint64> Hotbar = Items->FindContainer(EContainerKindType::Hotbar);
+	const FString Item = AimedItem();
+	if (!Hotbar || Item.IsEmpty())
+	{
+		return;
+	}
+	if (const TOptional<int32> Held = FindSlot(*Items, *Hotbar, Item))
+	{
+		SelectSlot(*Held);
+		return;
+	}
+	const int32 To = Items->StackAt(*Hotbar, SelectedSlot) ? FindSlot(*Items, *Hotbar, FString()).Get(SelectedSlot) : SelectedSlot;
+	if (BringToHotbar(*Items, *Hotbar, Item, To, GetWorld()->GetSubsystem<UVoxelAbilitiesSubsystem>()->IsCreative()))
+	{
+		SelectSlot(To);
+	}
+}
+
+FString UVoxelBuildingComponent::AimedItem() const
+{
+	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
+	if (!Aimed || !Core)
+	{
+		return FString();
+	}
+	// Every block variant is its own item, of the same ID (docs/blocks.md).
+	return Core->Variant(GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->BlockAt(Aimed->Block));
+}
+
 void UVoxelBuildingComponent::SetBreakHeld(bool bHeld)
 {
 	bBreakHeld = bHeld;
@@ -214,6 +278,7 @@ TOptional<UVoxelBuildingComponent::FTarget> UVoxelBuildingComponent::AimAlong(co
 
 void UVoxelBuildingComponent::Break(const FTarget& Target, float DeltaTime)
 {
+	bPlacedLast = false;
 	if (BreakCooldown > 0.f)
 	{
 		return;
@@ -250,16 +315,35 @@ void UVoxelBuildingComponent::AskToBreak(const FIntVector& Block)
 	BreakCooldown = RepeatSeconds;
 }
 
+bool UVoxelBuildingComponent::HoldsSpawnEgg() const
+{
+	const UVoxelItemsSubsystem* Items = GetWorld()->GetSubsystem<UVoxelItemsSubsystem>();
+	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
+	const TOptional<uint64> Hotbar = Items ? Items->FindContainer(EContainerKindType::Hotbar) : TOptional<uint64>();
+	const FItemStackType* Stack = Hotbar && Core ? Items->StackAt(*Hotbar, static_cast<uint32>(SelectedSlot)) : nullptr;
+	const TOptional<FVoxelItemInfo> Item = Stack ? Core->Item(Stack->Item) : TOptional<FVoxelItemInfo>();
+	return Item && Item->SpawnsEntity != INDEX_NONE;
+}
+
 void UVoxelBuildingComponent::Place(const FTarget& Target, float DeltaTime)
 {
 	if (PlaceCooldown > 0.f || Target.Face == FIntVector::ZeroValue)
 	{
 		return;
 	}
-	// The new block goes against the face the player aims at; the server decides whether it may (a torch never hangs under a block).
+	// The new block (or creature, from a spawn egg) goes against the face the player aims at; the server decides
+	// whether it may (a torch never hangs under a block, a creature needs ground and creative mode).
 	const FIntVector At = Target.Block + Target.Face;
-	ConnectionOf(GetWorld())->Reducers->PlaceBlock(At.X, At.Y, At.Z, FacingOf(Target.Face), static_cast<uint32>(SelectedSlot));
+	if (HoldsSpawnEgg())
+	{
+		ConnectionOf(GetWorld())->Reducers->SpawnCreature(At.X, At.Y, At.Z, static_cast<uint32>(SelectedSlot));
+	}
+	else
+	{
+		ConnectionOf(GetWorld())->Reducers->PlaceBlock(At.X, At.Y, At.Z, FacingOf(Target.Face), static_cast<uint32>(SelectedSlot));
+	}
 	PlaceCooldown = RepeatSeconds;
+	bPlacedLast = true;
 }
 
 void UVoxelBuildingComponent::ShowOutline(const TOptional<FTarget>& Target)

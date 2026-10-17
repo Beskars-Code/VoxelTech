@@ -3,6 +3,7 @@
 //! blocks with exactly the code blocktool and the server use. A panic here
 //! aborts the game instead of unwinding into C++.
 
+mod animation;
 mod effects;
 mod gameplay;
 mod horizon;
@@ -16,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{CString, c_char};
 use std::ptr;
 
-use content::{Content, Facing};
+use content::{BlockType, Content, Facing};
 use mesher::{DETAIL_TILE_TEXELS, MeshData, Mesher, PADDED_SIDE, RELIEF_VOXELS, TILE_TEXELS};
 
 /// UTF-8 text that is not null-terminated.
@@ -61,13 +62,22 @@ pub struct VtTerrain {
     /// Palette numbers of blocks that play ambient effects (a torch, leaves).
     ambient_effects: HashSet<u16>,
     /// Where the light of each block giving light shines from when it faces each way (`Facing::ALL` order), by
-    /// palette number: a wall torch's at its tip.
+    /// palette number: a wall torch's at its flame's height.
     light_spots: HashMap<u16, [[f32; 3]; 6]>,
 }
 
 /// Where a block's light shines from in its model (blocks from its lowest corner): a little above its middle,
 /// where a torch's flame is.
 const LIGHT_POINT: [f32; 3] = [0.5, 0.6, 0.5];
+
+/// Where a block's light shines from when it faces `facing`: moved with its shift (up to a tall torch's flame), but
+/// on a wall only raised, kept in the middle of its cell, so a wall torch's light stays half a block from the wall
+/// it hangs on instead of glaring on it.
+fn light_spot(block: &BlockType, facing: Facing) -> [f32; 3] {
+    let [x, rise, z] = block.shift(facing);
+    let shift = if facing.is_side() { [0.0, rise, 0.0] } else { [x, rise, z] };
+    facing.place(LIGHT_POINT, shift)
+}
 
 /// # Safety
 /// The arrays must hold `file_count` and `palette_count` valid entries, and
@@ -113,7 +123,7 @@ fn terrain(content: &Content, palette: &[VtPaletteEntry]) -> VtTerrain {
     let light_spots = entries
         .iter()
         .filter_map(|(number, variant)| content.block_of(variant).filter(|block| block.light.is_some()).map(|block| (*number, block)))
-        .map(|(number, block)| (number, Facing::ALL.map(|facing| facing.place(LIGHT_POINT, block.shift(facing)))))
+        .map(|(number, block)| (number, Facing::ALL.map(|facing| light_spot(block, facing))))
         .collect();
     VtTerrain {
         mesher: Mesher::new(content, entries),
@@ -278,6 +288,31 @@ pub unsafe extern "C" fn vt_terrain_aim_box(terrain: *const VtTerrain, number: u
     let facing = Facing::from_number(facing).unwrap_or(Facing::Up);
     let (low, high) = unsafe { (*terrain).mesher.aim_box(number, facing, turns) };
     VtBox { low, high }
+}
+
+/// Where part `part` of a block of this palette number facing `facing` is from its first part, in blocks (x east,
+/// y up, z south), into `out_offset`. False, leaving it alone, for a part the block does not have (and for air).
+///
+/// # Safety
+/// `terrain` must be live and `out_offset` must point to 3 writable values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_terrain_part_offset(terrain: *const VtTerrain, number: u16, facing: u8, part: u16, out_offset: *mut i32) -> bool {
+    let facing = Facing::from_number(facing).unwrap_or(Facing::Up);
+    let Some(offset) = unsafe { &*terrain }.mesher.part_offset(number, facing, part) else { return false };
+    let out = unsafe { std::slice::from_raw_parts_mut(out_offset, 3) };
+    for (slot, cells) in out.iter_mut().zip(offset) {
+        *slot = cells as i32;
+    }
+    true
+}
+
+/// How many cells a block of this palette number takes: 1 for most blocks (and air), 2 for a tall torch.
+///
+/// # Safety
+/// `terrain` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_terrain_parts(terrain: *const VtTerrain, number: u16) -> u16 {
+    unsafe { &*terrain }.mesher.parts(number)
 }
 
 /// Whether blocks of this palette number play ambient effects (a torch's

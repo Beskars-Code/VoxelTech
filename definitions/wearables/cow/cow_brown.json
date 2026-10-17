@@ -1,0 +1,124 @@
+{
+  "id": "voxeltech:cow_brown",
+  "name": "Brown cow",
+  "entity": "voxeltech:cow",
+  "slot": "skin",
+  "colors": {
+    "muzzle": "#c99086",
+    "muzzle_dark": "#a87166",
+    "nostril": "#5e3036",
+    "eye": "#f2eee6",
+    "pupil": "#1a1414",
+    "horn": "#e6dcc2",
+    "horn_tip": "#4f463c",
+    "hoof": "#3b3431",
+    "hoof_dark": "#26201e",
+    "udder": "#e9a9a5",
+    "udder_dark": "#cc8584",
+    "fur": "#7a4a2b",
+    "fur_dark": "#663c22",
+    "fur_light": "#8c5835",
+    "belly": "#9a6a48",
+    "ear_fur": "#6c4126",
+    "ear_inner": "#b77c6c",
+    "tail": "#6c4126",
+    "tuft": "#2e1e15",
+    "tuft_dark": "#22160f"
+  },
+  "parts": {
+    "body": [
+      { "box": { "from": [1, 6, 1], "to": [44, 28, 25], "color": "fur" } },
+      { "box": { "from": [1, 28, 1], "to": [44, 28, 1], "color": "empty" } },
+      { "box": { "from": [1, 28, 25], "to": [44, 28, 25], "color": "empty" } },
+      { "box": { "from": [44, 6, 1], "to": [44, 28, 1], "color": "empty" } },
+      { "box": { "from": [44, 6, 25], "to": [44, 28, 25], "color": "empty" } },
+      { "box": { "from": [1, 6, 1], "to": [1, 28, 1], "color": "empty" } },
+      { "box": { "from": [1, 6, 25], "to": [1, 28, 25], "color": "empty" } },
+      { "noise": { "colors": ["fur_dark", "fur", "fur", "fur_light"], "scale": 3, "seed": 501, "only": ["fur"] } },
+      { "noise": { "colors": ["fur_dark", "fur", "fur_light"], "scale": 8, "seed": 505, "only": ["fur", "fur_dark", "fur_light"] } },
+      { "box": { "from": [5, 6, 4], "to": [40, 7, 22], "color": "belly" } },
+      { "box": { "from": [8, 2, 11], "to": [15, 5, 15], "color": "udder" } },
+      { "noise": { "colors": ["udder_dark", "udder", "udder"], "scale": 2, "seed": 502, "only": ["udder"] } },
+      { "box": { "from": [9, 0, 11], "to": [9, 1, 11], "color": "udder_dark" } },
+      { "box": { "from": [9, 0, 15], "to": [9, 1, 15], "color": "udder_dark" } },
+      { "box": { "from": [14, 0, 11], "to": [14, 1, 11], "color": "udder_dark" } },
+      { "box": { "from": [14, 0, 15], "to": [14, 1, 15], "color": "udder_dark" } }
+    ],
+    "head": [
+      { "box": { "from": [1, 4, 5], "to": [15, 16, 17], "color": "fur" } },
+      { "box": { "from": [9, 2, 8], "to": [15, 3, 14], "color": "fur" } },
+      { "box": { "from": [13, 6, 3], "to": [25, 23, 19], "color": "fur" } },
+      { "box": { "from": [25, 23, 3], "to": [25, 23, 19], "color": "empty" } },
+      { "box": { "from": [13, 23, 3], "to": [25, 23, 3], "color": "empty" } },
+      { "box": { "from": [13, 23, 19], "to": [25, 23, 19], "color": "empty" } },
+      { "box": { "from": [25, 6, 3], "to": [25, 23, 3], "color": "empty" } },
+      { "box": { "from": [25, 6, 19], "to": [25, 23, 19], "color": "empty" } },
+      { "noise": { "colors": ["fur_dark", "fur", "fur", "fur_light"], "scale": 3, "seed": 503, "only": ["fur"] } },
+      { "box": { "from": [25, 18, 5], "to": [25, 22, 17], "color": "fur_light" } },
+      { "box": { "from": [23, 1, 5], "to": [28, 10, 17], "color": "muzzle" } },
+      { "box": { "from": [28, 10, 5], "to": [28, 10, 17], "color": "empty" } },
+      { "box": { "from": [23, 1, 5], "to": [28, 1, 5], "color": "empty" } },
+      { "box": { "from": [23, 1, 17], "to": [28, 1, 17], "color": "empty" } },
+      { "noise": { "colors": ["muzzle_dark", "muzzle", "muzzle", "muzzle"], "scale": 2, "seed": 504, "only": ["muzzle"] } },
+      { "box": { "from": [28, 6, 8], "to": [28, 7, 9], "color": "nostril" } },
+      { "box": { "from": [28, 6, 13], "to": [28, 7, 14], "color": "nostril" } },
+      { "box": { "from": [28, 3, 7], "to": [28, 3, 15], "color": "muzzle_dark" } },
+      { "box": { "from": [23, 16, 18], "to": [25, 17, 19], "color": "eye" } },
+      { "box": { "from": [24, 16, 19], "to": [25, 17, 19], "color": "pupil" } },
+      { "box": { "from": [23, 16, 3], "to": [25, 17, 4], "color": "eye" } },
+      { "box": { "from": [24, 16, 3], "to": [25, 17, 3], "color": "pupil" } },
+      { "box": { "from": [18, 21, 20], "to": [19, 22, 21], "color": "horn" } },
+      { "box": { "from": [18, 22, 21], "to": [19, 25, 22], "color": "horn" } },
+      { "box": { "from": [18, 25, 21], "to": [19, 25, 22], "color": "horn_tip" } },
+      { "box": { "from": [18, 21, 1], "to": [19, 22, 2], "color": "horn" } },
+      { "box": { "from": [18, 22, 0], "to": [19, 25, 1], "color": "horn" } },
+      { "box": { "from": [18, 25, 0], "to": [19, 25, 1], "color": "horn_tip" } }
+    ],
+    "right_ear": [
+      { "box": { "from": [1, 1, 1], "to": [3, 2, 5], "color": "ear_fur" } },
+      { "box": { "from": [3, 1, 2], "to": [3, 2, 4], "color": "ear_inner" } }
+    ],
+    "left_ear": [
+      { "box": { "from": [1, 1, 1], "to": [3, 2, 5], "color": "ear_fur" } },
+      { "box": { "from": [3, 1, 2], "to": [3, 2, 4], "color": "ear_inner" } }
+    ],
+    "tail": [
+      { "box": { "from": [2, 8, 2], "to": [3, 25, 4], "color": "tail" } },
+      { "noise": { "colors": ["fur_dark", "tail", "tail"], "scale": 2, "seed": 506, "only": ["tail"] } },
+      { "box": { "from": [1, 1, 1], "to": [3, 7, 5], "color": "tuft" } },
+      { "box": { "from": [2, 0, 2], "to": [3, 0, 4], "color": "tuft" } },
+      { "box": { "from": [1, 7, 1], "to": [1, 7, 5], "color": "empty" } },
+      { "box": { "from": [1, 1, 1], "to": [1, 1, 1], "color": "empty" } },
+      { "box": { "from": [1, 1, 5], "to": [1, 1, 5], "color": "empty" } },
+      { "noise": { "colors": ["tuft_dark", "tuft", "tuft"], "scale": 1.5, "seed": 507, "only": ["tuft"] } }
+    ],
+    "front_right_leg": [
+      { "box": { "from": [1, 0, 1], "to": [7, 19, 7], "color": "fur" } },
+      { "noise": { "colors": ["fur_dark", "fur", "fur", "fur_light"], "scale": 2, "seed": 510, "only": ["fur"] } },
+      { "box": { "from": [1, 3, 1], "to": [7, 5, 7], "color": "fur_dark" } },
+      { "box": { "from": [1, 0, 1], "to": [7, 2, 7], "color": "hoof" } },
+      { "box": { "from": [7, 0, 4], "to": [7, 1, 4], "color": "hoof_dark" } }
+    ],
+    "front_left_leg": [
+      { "box": { "from": [1, 0, 1], "to": [7, 19, 7], "color": "fur" } },
+      { "noise": { "colors": ["fur_dark", "fur", "fur", "fur_light"], "scale": 2, "seed": 511, "only": ["fur"] } },
+      { "box": { "from": [1, 3, 1], "to": [7, 5, 7], "color": "fur_dark" } },
+      { "box": { "from": [1, 0, 1], "to": [7, 2, 7], "color": "hoof" } },
+      { "box": { "from": [7, 0, 4], "to": [7, 1, 4], "color": "hoof_dark" } }
+    ],
+    "back_right_leg": [
+      { "box": { "from": [1, 0, 1], "to": [7, 19, 7], "color": "fur" } },
+      { "noise": { "colors": ["fur_dark", "fur", "fur", "fur_light"], "scale": 2, "seed": 512, "only": ["fur"] } },
+      { "box": { "from": [1, 3, 1], "to": [7, 5, 7], "color": "fur_dark" } },
+      { "box": { "from": [1, 0, 1], "to": [7, 2, 7], "color": "hoof" } },
+      { "box": { "from": [7, 0, 4], "to": [7, 1, 4], "color": "hoof_dark" } }
+    ],
+    "back_left_leg": [
+      { "box": { "from": [1, 0, 1], "to": [7, 19, 7], "color": "fur" } },
+      { "noise": { "colors": ["fur_dark", "fur", "fur", "fur_light"], "scale": 2, "seed": 513, "only": ["fur"] } },
+      { "box": { "from": [1, 3, 1], "to": [7, 5, 7], "color": "fur_dark" } },
+      { "box": { "from": [1, 0, 1], "to": [7, 2, 7], "color": "hoof" } },
+      { "box": { "from": [7, 0, 4], "to": [7, 1, 4], "color": "hoof_dark" } }
+    ]
+  }
+}

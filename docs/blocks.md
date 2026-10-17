@@ -2,9 +2,13 @@
 
 How to add a block to VoxelTech. Every block type is one JSON file in `definitions/blocks/`. Nothing else changes: the server, the world generator and `blocktool` pick the file up by themselves.
 
+Blocks are grouped into concern folders such as `rocks/`, `ground/`, `plants/`, `wood/`, `lights/` and `ice/`. Their IDs stay the same when files move. The content loader reads these folders recursively.
+
+Preview output is grouped under `Saved/Previews/`: `Blocks`, `Creatures`, `Effects`, `Icons` and `Features`. Animation clips go under `Animations/<entity>/`, and item icon sheets under `ItemIcons/`. Passing `--out <directory>` writes directly to that directory without adding these groups.
+
 ## The loop
 
-1. If the new block is the same as an existing one plus a layer (a new ore, a new kind of wood), add a variant to that block instead. Otherwise, copy the closest existing block in `definitions/blocks/` to a new file, such as `definitions/blocks/sand.json`.
+1. If the new block is the same as an existing one plus a layer (a new ore, a new kind of wood), add a variant to that block instead. Otherwise, copy the closest existing block into its concern folder under `definitions/blocks/`, such as `definitions/blocks/ground/sand.json`.
 2. Give it a new `id` and `name`, then change its colors and steps.
 3. Check it, and render a preview (from the repository root):
 
@@ -15,7 +19,7 @@ How to add a block to VoxelTech. Every block type is one JSON file in `definitio
 
    A block ID previews all its variants. A variant ID (`voxeltech:log/birch`) previews just that one.
 
-4. Open `Saved/BlockPreviews/voxeltech_sand.png` (a variant's file is `voxeltech_log_birch.png`). It shows three views: from above (top, east and south faces), from below (bottom, west and north faces), and straight at the south face.
+4. Open `Saved/Previews/Blocks/voxeltech_sand.png` (a variant's file is `voxeltech_log_birch.png`). It shows three views: from above (top, east and south faces), from below (bottom, west and north faces), and straight at the south face.
 5. Adjust and repeat until it looks right.
 
 A broken file stops loading with the file name and the reason, for example `step 2 (noise): unknown color 'drak'`.
@@ -50,6 +54,7 @@ A broken file stops loading with the file name and the reason, for example `step
 | `liquid` | Optional, `false` by default. Set `true` for liquids such as water: the game draws them as one surface with the liquid material, and you move through them. Liquids must also set `"opaque": false`. |
 | `plant` | Optional, `false` by default. Set `true` for plants such as grass, flowers or bamboo: the game draws the block as its own voxel model (many copies at once, swaying in the wind) instead of block faces, and it never hides the blocks behind it. Leave most of the cube empty and let stems touch `y = 0`, since the plant stands on the block below. Biomes place plants with `ground_cover`. |
 | `passable` | Plants only. Optional, `true` by default: you walk through the plant. Set `false` for a plant that blocks you, such as cactus. |
+| `size` | Plants only for now. Optional, `[1, 1, 1]` by default: how many cells the block takes along x, y and z (1 to 8 each), facing north. Its model is that many blocks big (`[1, 2, 1]` is 31 by 62 by 31 voxels, coordinates up to `[30, 61, 30]`), drawn from the cell it was placed in. See [Blocks taking several cells](#blocks-taking-several-cells). |
 | `model.base` | Optional. Start from another block's model (its colors and steps), such as `"voxeltech:stone"` for ores. A block with no `details` of its own also takes the base's details, so ores keep stone's bumps. The base must have no base and no variants of its own. |
 | `model.colors` | Named colors as `#rrggbb`. Steps refer to colors by name. A model uses at most 255 colors, counting its base and variant. The name `empty` is reserved: painting with it removes voxels. |
 | `model.steps` | Shape steps, run in order on an empty cube. Later steps change what earlier steps made. |
@@ -83,14 +88,14 @@ When blocks differ only by a layer, write one block with variants instead of sev
 ```
 
 - Each variant runs the shared model's steps first, then its own. Its colors add to the shared ones, and the names must not repeat.
-- A variant may also have its own `details` (steps that run after the block's, with colors added to the details colors) and its own `glow` (naming its own or the shared colors). Ores use both: see `definitions/blocks/ore.json`.
+- A variant may also have its own `details` (steps that run after the block's, with colors added to the details colors) and its own `glow` (naming its own or the shared colors). Ores use both: see `definitions/blocks/rocks/ore.json`.
 - Variant names use lowercase letters, digits and underscores. The variant's ID is `block_id/name`, such as `voxeltech:log/birch`.
 - The world places and saves variants. A block without `variants` has one variant whose ID is the block ID.
-- A useful pattern: the shared model paints regions with neutral marker colors (`bark`, `wood`), and each variant recolors them with `only`. See `definitions/blocks/log.json`.
+- A useful pattern: the shared model paints regions with neutral marker colors (`bark`, `wood`), and each variant recolors them with `only`. See `definitions/blocks/wood/log.json`.
 
 ## The cube
 
-A block is 31 by 31 by 31 voxels. Coordinates go from 0 to 30 on each axis, and 15 is the center voxel.
+A block is 31 by 31 by 31 voxels. Coordinates go from 0 to 30 on each axis, and 15 is the center voxel. A block with a `size` has a model as many blocks big: a tall torch's goes up to y = 61.
 
 - `x` grows east, `y` grows up, `z` grows south.
 - Faces are `top` (y = 30), `bottom` (y = 0), `north` (z = 0), `south` (z = 30), `west` (x = 0) and `east` (x = 30).
@@ -156,7 +161,7 @@ Repaints solid voxels with a grid that repeats: plaid, checks, stripes or tiles.
 | `size` | Voxels per grid cell, at least 1. |
 | `only` | Optional color names. When given, only voxels that currently have one of these colors change. |
 
-For a plaid, cross bands of colors both ways: where a red band crosses a white one, use a pink. See `definitions/wearables/flannel_shirt.json`.
+For a plaid, cross bands of colors both ways: where a red band crosses a white one, use a pink. See `definitions/wearables/player/flannel_shirt.json`.
 
 ### `relief`: carve real bumps into the faces
 
@@ -210,7 +215,7 @@ The game shows the glow on the block's faces and its raised details alike. Up cl
 
 ## Light
 
-A block with `light` shines and lights the blocks around it (`definitions/blocks/torch.json`, `lamp.json`):
+A block with `light` shines and lights the blocks around it (`definitions/blocks/lights/torch.json`, `lamp.json`):
 
 ```json
 "light": { "level": 14, "color": "#ffb565", "glow": ["flame_core", "flame", "flame_edge", "ember"] }
@@ -223,11 +228,11 @@ A block with `light` shines and lights the blocks around it (`definitions/blocks
 | `glow` | Optional color names from the block's shared `model.colors`: voxels of those colors shine (the flame, not the stick). Solid blocks and plants only. |
 | `flicker` | Optional, 0 by default: how much the light and the glowing voxels flicker together, like a flame, from 0 (steady) to 1 (dips to dark). A torch is 0.18. |
 
-The game gives each placed block with light a point light at a little above its middle (moved with a wall model's `shift`, see [Placement](#placement)), with shadows, and switches it off past 50 m. A solid block with light (a lamp) casts no shadows itself, or its own faces would hold its light in; other blocks still stop it. A light-giving plant (a torch) does not sway in the wind. Previews do not show the glow; see it in the game, for example with `/setblock 67 252 64 torch`.
+The game gives each placed block with light a point light at a little above its middle (raised with a wall model's `shift` but kept in the middle of the block, half a block from the wall, so the wall is not blown out; see [Placement](#placement)), with shadows, and switches it off past 50 m. A solid block with light (a lamp) casts no shadows itself, or its own faces would hold its light in; other blocks still stop it. A light-giving plant (a torch) does not sway in the wind. Previews do not show the glow; see it in the game, for example with `/setblock 67 271 64 torch`.
 
 ## Placement
 
-By default a player can put a block against any face of a solid block, and it stays when its neighbors go. A block with `placement` hangs on the block it is put against instead, like a torch (`definitions/blocks/torch.json`):
+By default a player can put a block against any face of a solid block, and it stays when its neighbors go. A block with `placement` hangs on the block it is put against instead, like a torch (`definitions/blocks/lights/torch.json`):
 
 ```json
 "placement": {
@@ -236,13 +241,32 @@ By default a player can put a block against any face of a solid block, and it st
 }
 ```
 
+A tall torch (`definitions/blocks/lights/tall_torch.json`) only stands on tops, and its flame is a block higher than a torch's:
+
+```json
+"placement": { "hangs_on": ["top"], "shift": [0, 31, 0] }
+```
+
 | Field | Meaning |
 | --- | --- |
 | `hangs_on` | The faces of a solid block it may be put against: `"top"` (it stands on the block) and `"side"` (it hangs on a wall). Never under a block. Put against any other face, or against a block that is not solid (grass, water), it is not placed and nothing is spent. |
+| `shift` | Optional, `[0, 0, 0]` by default: how far the block's light and ambient effects move when it stands, in voxels (x east, y up, z south), from where they are in a one-block model. A tall torch's flame is 31 voxels above a torch's, so `torch_fire` plays at its tip. It stays within the model. |
 | `wall` | Optional; plants only. How it looks on a wall: `steps` run instead of `model.steps`, with the same colors, drawn hanging on a south wall (its back against the cube's `z = 30` side) and facing north. The game turns it for the other walls. A variant's own steps run after them. Without `wall`, a block on a wall shows its own model, turned to face away from the wall. |
-| `wall.shift` | Optional, `[0, 0, 0]` by default: how far the block's light and ambient effects move on a wall, in voxels (x east, y up, z south), so they follow what moved, like a wall torch's flame. |
+| `wall.shift` | Optional, `[0, 0, 0]` by default: how far the block's ambient effects move on a wall, in voxels (x east, y up, z south), so they follow what moved, like a wall torch's flame. Its light only rises by the `y` part and stays half a block from the wall. |
 
-A placed block that hangs faces away from the block it hangs on: up on a top, north, east, south or west on a side. The world stores that facing beside the block. When the block it hangs on is broken, or `/setblock` replaces it with something that is not solid, it breaks too (and whatever hung on it), and in survival the player who broke the block gets it back. Operators set a facing with `/setblock 67 252 64 torch north` (no hanging rules for cheats). `blocktool preview` draws the wall model beside the block (`<id>_wall.png`). A block is never placed into a cell holding a block that hangs, so holding the button never swaps one torch for another; grass and water still give way.
+A placed block that hangs faces away from the block it hangs on: up on a top, north, east, south or west on a side. The world stores that facing beside the block. When the block it hangs on is broken, or `/setblock` replaces it with something that is not solid, it breaks too (and whatever hung on it), and in survival the player who broke the block gets it back. Operators set a facing with `/setblock 67 271 64 torch north` (no hanging rules for cheats). `blocktool preview` draws the wall model beside the block (`<id>_wall.png`). A block is never placed into a cell holding a block that hangs, so holding the button never swaps one torch for another; grass and water still give way.
+
+### Blocks taking several cells
+
+A block with a `size` above one cell (a tall torch, tall grass, prairie grass and cattails take `[1, 2, 1]`, later a bed `[1, 1, 2]` or a flagpole `[3, 7, 3]`) takes every one of its cells. Biomes grow the tall plants whole ([biomes.md](biomes.md)):
+
+- **Placing.** It goes in the cell the player aims at, like any block, and spreads from there toward its model's far corner, turned with its facing. Every cell must be inside the world, on generated land, and free (air, water or a plant without placing rules, which give way: tall grass goes whole), or nothing is placed and nothing is spent. Any block placed into a cell of tall grass removes all of it the same way. A block that hangs checks only the block behind the cell it was placed in.
+- **Storing.** Every cell holds the block's palette number and facing. Each section lists in `parts` which part of its block each later cell holds (part 0, the cell it was placed in, has no entry, like a block facing up). Parts count from the placed cell, x fastest, then z, then y, before turning (`Footprint` in `crates/content`).
+- **Breaking.** Breaking any of its cells breaks all of them, and in survival gives one item. It hangs by the cell it was placed in: when the block under a tall torch goes, the whole torch goes. `/setblock` on any of its cells removes all of them first.
+- **Drawing.** Only the cell it was placed in draws the model, gives the light and plays the effects. A block taking several cells is never turned at random like grass.
+- **Aiming.** Aiming at any of its cells tests the whole model from the cell it was placed in, and the outline covers all of it. The look panel shows `part N` on later cells.
+
+Only plants take several cells for now: solid blocks are drawn as one cube's faces. A bed or flagpole will need a solid big block (collision and faces), and a facing that follows the way the player looks.
 
 One limit: a block that hangs on a block in the next section (across a chunk or level border) does not keep that section from being regenerated, so after `worldgen --rebuild` it can float if the new land has air there.
 
@@ -258,7 +282,7 @@ A block can animate its icon:
 
 | `animation` | Meaning |
 | --- | --- |
-| `"flicker"` | The light's `glow` colors brighten and dim like the block's flame in the world, by its light's `flicker` (twice as far, as no light flickers around an icon). Needs a `light` with `glow` colors and a `flicker` above 0 (`definitions/blocks/torch.json`). |
+| `"flicker"` | The light's `glow` colors brighten and dim like the block's flame in the world, by its light's `flicker` (twice as far, as no light flickers around an icon). Needs a `light` with `glow` colors and a `flicker` above 0 (`definitions/blocks/lights/torch.json`). |
 
 An animated icon loops through the UI theme's frames (12, shown 10 a second) in every slot and list at once. Look at icons with (from the repository root):
 
@@ -266,15 +290,15 @@ An animated icon loops through the UI theme's frames (12, shown 10 a second) in 
 cargo run -q --release --manifest-path crates/Cargo.toml -p blocktool -- item-icons voxeltech:torch voxeltech:stone
 ```
 
-It writes `Saved/BlockPreviews/item_icons.png` (each icon as a 1080p slot shows it, enlarged, on a dark slot and a light background, one row per item) and, for an animated icon, the strip of its frames (`item_icon_voxeltech_torch_frames.png`).
+It writes `Saved/Previews/ItemIcons/item_icons.png` (each icon as a 1080p slot shows it, enlarged, on a dark slot and a light background, one row per item) and, for an animated icon, the strip of its frames (`item_icon_voxeltech_torch_frames.png`).
 
 ## Aiming
 
-Players aim at a plant (a block drawn as its own model: grass, flowers, a torch) only where it has voxels: aiming beside a torch's stick, or between a tuft's blades, reaches the block behind, to break it or place against it. A wall torch is aimed at as drawn, leaning and turned. Every other block, leaves and glass included, is aimed at as its whole cube, the same as what you bump into. The outline around the aimed block fits the plant's voxels.
+Players aim at a plant (a block drawn as its own model: grass, flowers, a torch) only where it has voxels (all of them, for a block taking several cells): aiming beside a torch's stick, or between a tuft's blades, reaches the block behind, to break it or place against it. A wall torch is aimed at as drawn, leaning and turned. Every other block, leaves and glass included, is aimed at as its whole cube, the same as what you bump into. The outline around the aimed block fits the plant's voxels.
 
 ## Recipes
 
 - **Stone-like:** full box, a `noise` with 4 or 5 grays, `details` with `bumps` of height 2.
-- **Ores:** no new block. Add a variant to `definitions/blocks/ore.json` with a `spots` step in the ore's colors, a `raise` detail step on those colors (height `[3, 5]`), and a `glow` on them (strength about 0.12; a dark ore glows only on a lighter glint, about 0.3).
+- **Ores:** no new block. Add a variant to `definitions/blocks/rocks/ore.json` with a `spots` step in the ore's colors, a `raise` detail step on those colors (height `[3, 5]`), and a `glow` on them (strength about 0.12; a dark ore glows only on a lighter glint, about 0.3).
 - **Two materials on top of each other** (grass over dirt): full box of the bottom material, `noise` on it, `coat` from `top` with the top material, then `noise` with `only` set to the top color, so the top layer gets its own shades.
 - **Rough natural blocks:** taller `bumps` with a small `scale`, plus `patches` (moss, pebbles, tufts). Machines and smooth surfaces: no `details`.

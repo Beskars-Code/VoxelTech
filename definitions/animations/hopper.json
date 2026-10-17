@@ -1,0 +1,124 @@
+{
+  "id": "voxeltech:hopper",
+  "stride": 1.0,
+  "let": [
+    "ahead = sqrt(1 - side * side)",
+    "grounded = (1 - air) * (1 - fly)",
+    "moving = smooth(walk * 2.5)",
+    "hopping = moving * grounded",
+    "standing = (1 - moving) * grounded",
+    "nibbling = eat * standing",
+    "hop_voxels = 31",
+    "planted_share = 0.3",
+    "u = frac(stride)",
+    "s = clamp(u / planted_share, 0, 1)",
+    "f = clamp((u - planted_share) / (1 - planted_share), 0, 1)",
+    "arc = 4 * f * (1 - f)",
+    "push = 6.75 * f * (1 - f) * (1 - f)",
+    "gather = 6.75 * f * f * (1 - f)",
+    "squat = sin(pi * s)",
+    "trail = f * f + (1 - s) * (1 - s)",
+    "lock = hop_voxels * planted_share * (0.5 - s + smooth(f))",
+    "breath = wave(time / 1.3 + seed)",
+    "sniff = max(0, wave(time / 2.3 + seed * 5) * 3 - 2) * wave(time * 9)",
+    "swivel = wave(time / 4.1 + seed * 3)",
+    "flick = max(0, wave(time / 3.3 + seed * 7) * 6 - 5)",
+    "droop = max(0, wave(time / 7.7 + seed * 2))",
+    "sit = smooth((wave(time / 13 + seed * 3 + 0.12) - 0.7) * 5) * (1 - eat)",
+    "chew = wave(time * 5)",
+    "boing = land * wave(land * 2.5)"
+  ],
+  "layers": [
+    {
+      "name": "look",
+      "weight": "1 - nibbling",
+      "parts": {
+        "head": { "pitch": "0.6 * look_pitch", "yaw": "0.8 * look_yaw" }
+      }
+    },
+    {
+      "name": "idle",
+      "weight": "standing * (1 - eat)",
+      "parts": {
+        "body": { "pitch": "30 * sit", "offset": [0, "0.25 * breath", 0] },
+        "head": { "pitch": "-24 * sit + 2 * sniff", "roll": "3 * wave(time / 5.9 + seed)", "offset": ["0.3 * sniff", 0, 0] },
+        "right_ear": { "yaw": "18 * swivel", "roll": "12 * droop", "pitch": "-6 * sit + 30 * flick" },
+        "left_ear": { "yaw": "-18 * wave(time / 4.1 + seed * 3 + 0.3)", "roll": "-12 * droop", "pitch": "-6 * sit" },
+        "front_right_leg": { "pitch": "-48 * sit" },
+        "front_left_leg": { "pitch": "-48 * sit" },
+        "back_right_foot": { "pitch": "-30 * sit" },
+        "back_left_foot": { "pitch": "-30 * sit" },
+        "tail": { "pitch": "-6 * max(0, wave(time / 1.7 + seed))", "yaw": "8 * wave(time / 2.9 + seed)" }
+      }
+    },
+    {
+      "name": "eat",
+      "weight": "nibbling",
+      "parts": {
+        "body": { "pitch": -6, "offset": [0.5, "-0.4 + 0.15 * breath", 0] },
+        "head": { "pitch": "-32 + 6 * max(0, chew)", "yaw": "5 * wave(time / 1.9 + seed)", "offset": [0, "-0.4 * abs(chew)", 0] },
+        "right_ear": { "pitch": 18, "roll": "16 + 4 * flick" },
+        "left_ear": { "pitch": 18, "roll": "-16 - 4 * flick" },
+        "front_right_leg": { "pitch": 6 },
+        "front_left_leg": { "pitch": 6 },
+        "back_right_leg": { "pitch": 6 },
+        "back_left_leg": { "pitch": 6 },
+        "tail": { "pitch": "-8 * max(0, wave(time / 0.8 + seed))" }
+      }
+    },
+    {
+      "name": "hop",
+      "weight": "hopping",
+      "parts": {
+        "body": { "pitch": "(10 * push - 9 * gather) * ahead", "offset": ["lock * ahead", "6 * arc - 1.2 * squat", "lock * side"] },
+        "head": { "pitch": "-6 * push + 6 * gather" },
+        "right_ear": { "pitch": "50 * trail - 15 * squat", "roll": "6 * arc" },
+        "left_ear": { "pitch": "50 * trail - 15 * squat", "roll": "-6 * arc" },
+        "front_right_leg": { "pitch": "(40 * push + 25 * gather) * ahead", "roll": "-(40 * push + 25 * gather) * side", "offset": [0, "1.2 * squat", 0] },
+        "front_left_leg": { "pitch": "(40 * push + 25 * gather) * ahead", "roll": "-(40 * push + 25 * gather) * side", "offset": [0, "1.2 * squat", 0] },
+        "back_right_leg": { "pitch": "(-50 * push + 25 * gather) * ahead", "roll": "(50 * push - 25 * gather) * side", "offset": [0, "1.2 * squat", 0] },
+        "back_left_leg": { "pitch": "(-50 * push + 25 * gather) * ahead", "roll": "(50 * push - 25 * gather) * side", "offset": [0, "1.2 * squat", 0] },
+        "back_right_foot": { "pitch": "(30 * push - 25 * gather) * ahead" },
+        "back_left_foot": { "pitch": "(30 * push - 25 * gather) * ahead" },
+        "tail": { "pitch": "-30 * trail + 15 * squat", "offset": [0, "0.6 * arc", 0] }
+      }
+    },
+    {
+      "name": "air",
+      "weight": "air * (1 - fly)",
+      "parts": {
+        "body": { "pitch": "8 * clamp(rise / 6, -1, 1)" },
+        "head": { "pitch": "-5 * clamp(rise / 6, -1, 1)" },
+        "right_ear": { "pitch": 45, "roll": 8 },
+        "left_ear": { "pitch": 45, "roll": -8 },
+        "front_right_leg": { "pitch": 35 },
+        "front_left_leg": { "pitch": 35 },
+        "back_right_leg": { "pitch": -50 },
+        "back_left_leg": { "pitch": -50 },
+        "back_right_foot": { "pitch": 25 },
+        "back_left_foot": { "pitch": 25 },
+        "tail": { "pitch": "-20 * clamp(rise / 6, -1, 1)" }
+      }
+    },
+    {
+      "name": "land",
+      "weight": "land",
+      "parts": {
+        "body": { "offset": [0, -1.5, 0] },
+        "head": { "pitch": -6 },
+        "right_ear": { "pitch": -20, "roll": 10 },
+        "left_ear": { "pitch": -20, "roll": -10 },
+        "front_right_leg": { "offset": [0, 1.5, 0] },
+        "front_left_leg": { "offset": [0, 1.5, 0] },
+        "back_right_leg": { "offset": [0, 1.5, 0] },
+        "back_left_leg": { "offset": [0, 1.5, 0] }
+      }
+    },
+    {
+      "name": "spring",
+      "parts": {
+        "tail": { "pitch": "18 * boing", "offset": [0, "-1 * boing", 0] }
+      }
+    }
+  ]
+}

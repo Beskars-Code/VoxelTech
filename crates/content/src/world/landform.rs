@@ -128,7 +128,8 @@ pub struct VolcanoShape {
 pub struct DuneShape {
     /// Height of the tallest ridges, in blocks.
     pub height: f32,
-    /// Distance between ridges, in blocks (at least three heights, so lee sides stay sand, not cliff).
+    /// Distance between ridges, in blocks (at least three heights). A lee side can still be
+    /// steeper than the biome's cliffs, so give the biome `strata` of sand to keep it sand.
     pub spacing: f32,
 }
 

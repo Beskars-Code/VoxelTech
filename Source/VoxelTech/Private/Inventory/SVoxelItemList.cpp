@@ -8,7 +8,7 @@
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "History/VoxelHistorySubsystem.h"
 #include "UI/VoxelTheme.h"
-#include "UI/Widgets/SVoxelTab.h"
+#include "UI/Widgets/Controls/SVoxelTab.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"

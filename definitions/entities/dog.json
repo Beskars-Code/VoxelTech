@@ -1,0 +1,26 @@
+{
+  "id": "voxeltech:dog",
+  "name": "Dog",
+  "body": { "width": 0.6, "height": 0.8, "eye_height": 0.72 },
+  "movement": { "walk": { "speed": 3.5, "jump_speed": 8 } },
+  "appearance": {
+    "slots": ["skin", "collar"],
+    "default": { "skin": "voxeltech:dog_golden" }
+  },
+  "equipment": { "slots": [] },
+  "parts": [
+    { "name": "body", "size": [28, 12, 11], "at": [-14, 9, -5], "pivot": [0, 14, 0.5] },
+    { "name": "head", "size": [17, 12, 11], "at": [11, 14, -5], "pivot": [13, 20, 0.5], "parent": "body" },
+    { "name": "jaw", "size": [6, 5, 5], "at": [20, 14, -2], "pivot": [21, 18.5, 0.5], "parent": "head" },
+    { "name": "right_ear", "size": [4, 14, 4], "at": [13, 18, 3], "pivot": [14.5, 25.5, 4.5], "parent": "head" },
+    { "name": "left_ear", "size": [4, 14, 4], "at": [13, 18, -6], "pivot": [14.5, 25.5, -3.5], "parent": "head" },
+    { "name": "tail", "size": [10, 9, 5], "at": [-22, 16, -2], "pivot": [-13.5, 18.5, 0.5], "parent": "body" },
+    { "name": "tail_tip", "size": [8, 9, 5], "at": [-28, 18, -2], "pivot": [-20.5, 21.5, 0.5], "parent": "tail" },
+    { "name": "front_right_leg", "size": [4, 13, 3], "at": [7, 0, 2], "pivot": [9, 11, 3.5], "bend": { "name": "front_right_shin", "below": 6 } },
+    { "name": "front_left_leg", "size": [4, 13, 3], "at": [7, 0, -4], "pivot": [9, 11, -2.5], "bend": { "name": "front_left_shin", "below": 6 } },
+    { "name": "back_right_leg", "size": [4, 13, 3], "at": [-12, 0, 2], "pivot": [-10, 11, 3.5], "bend": { "name": "back_right_shin", "below": 6 } },
+    { "name": "back_left_leg", "size": [4, 13, 3], "at": [-12, 0, -4], "pivot": [-10, 11, -2.5], "bend": { "name": "back_left_shin", "below": 6 } }
+  ],
+  "animation": "voxeltech:canine",
+  "stride": 0.79
+}

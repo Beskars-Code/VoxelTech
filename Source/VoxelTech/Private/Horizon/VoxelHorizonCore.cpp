@@ -36,6 +36,8 @@ FVoxelHorizonCore::FVoxelHorizonCore(VtHorizon* InHorizon, int32 InHalfSize, int
 
 FString FVoxelHorizonCore::CacheStats() const { return Cache->Stats(); }
 
+void FVoxelHorizonCore::DiscardCache() { Cache->Discard(); }
+
 FVoxelHorizonCore::~FVoxelHorizonCore()
 {
 	vt_horizon_free(Horizon);

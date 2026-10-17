@@ -35,6 +35,8 @@ pub struct Input {
     /// The direction to move in, along x and z. Longer than 1 counts as 1.
     pub direction: [f64; 2],
     pub jump: bool,
+    /// Run instead of walk on the ground, at the creature's run speed (its walk speed when it has none).
+    pub sprint: bool,
     /// Fly instead of walk: no gravity, `rise` moves up and down. Only for creatures with a fly speed.
     pub fly: bool,
     /// While flying: 1 to rise, -1 to sink, 0 to hover.

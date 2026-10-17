@@ -35,8 +35,10 @@ private:
 	TSharedRef<SWidget> BuildHotbar() const;
 	/** The minimap at the top right, and the world strip under it with no glass (the values' shadows keep them readable). */
 	TSharedRef<SWidget> BuildWorldCorner() const;
-	/** Shown, except while a screen that shows the same thing itself (the inventory) covers the HUD. */
+	/** Shown, except while a screen that shows the same thing itself (the inventory) covers the HUD, or the player hides it (F1). */
 	TAttribute<EVisibility> UnlessCovered() const;
+	/** Shown, except while the player hides the HUD (F1). */
+	TAttribute<EVisibility> UnlessHidden() const;
 	/** Shown, except while a screen has the pointer: aiming means nothing then. */
 	TAttribute<EVisibility> WhileAiming() const;
 

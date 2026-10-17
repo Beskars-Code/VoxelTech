@@ -66,6 +66,8 @@ public:
 	~FVoxelHorizonCore();
 	FVoxelHorizonMeshes Mesh(const FIntVector& Tile, const TArray<FVoxelHorizonStrip>& Strips, const TArray<float>& ParentHeights = {}) const;
 	FString CacheStats() const;
+	/** Deletes this seed's tiles from disk once no tile job uses this generator any more. */
+	void DiscardCache();
 	int32 HalfSize() const { return WorldHalfSize; }
 	int32 Height() const { return WorldHeight; }
 	static int32 Span(const FIntVector& Tile) { return 15 * (1 << Tile.Z); }

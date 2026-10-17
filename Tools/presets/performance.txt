@@ -1,0 +1,5 @@
+# Measure frame rate at full quality (the 144 fps target): no frame cap, frame rate and per-thread times on screen.
+r.VSync 0
+t.MaxFPS 0
+stat fps
+stat unit

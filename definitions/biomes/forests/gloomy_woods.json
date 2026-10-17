@@ -1,0 +1,69 @@
+{
+  "id": "voxeltech:gloomy_woods",
+  "name": "Gloomy Woods",
+  "place": "land",
+  "temperature": 0.48,
+  "humidity": 0.55,
+  "variety": 0.08,
+  "surface": "voxeltech:podzol",
+  "surface_patches": [
+    {
+      "block": "voxeltech:coarse_dirt",
+      "amount": 0.3,
+      "size": 9
+    }
+  ],
+  "soil": "voxeltech:dirt",
+  "soil_depth": [
+    3,
+    5
+  ],
+  "features": [
+    {
+      "spacing": 7,
+      "chance": 0.4,
+      "kinds": [
+        "voxeltech:gloom_tree",
+        "voxeltech:dead_tree"
+      ]
+    },
+    {
+      "spacing": 13,
+      "chance": 0.2,
+      "kinds": [
+        "voxeltech:gloom_bush",
+        "voxeltech:fallen_dark_oak_log",
+        "voxeltech:giant_brown_mushroom"
+      ]
+    }
+  ],
+  "ground_cover": [
+    {
+      "plant": [
+        "voxeltech:mushroom/brown"
+      ],
+      "chance": 0.03,
+      "clumps": 0.7
+    },
+    {
+      "plant": [
+        "voxeltech:dead_bush"
+      ],
+      "chance": 0.03,
+      "clumps": 0.6
+    },
+    {
+      "plant": [
+        "voxeltech:grass_tuft/dry"
+      ],
+      "chance": 0.15,
+      "clumps": 0.5
+    }
+  ],
+  "relief": {"hills": 1.4, "cliffs": 5, "crags": 7, "roughness": 2.5},
+  "map_color": "#4a3a5a",
+  "weather": {
+    "wind": 0.4,
+    "precipitation": 1.05
+  }
+}

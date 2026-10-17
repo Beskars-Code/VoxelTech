@@ -3,11 +3,12 @@
 #include "Components/DecalComponent.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "Sky/VoxelSkySubsystem.h"
 #include "Terrain/VoxelTerrainSubsystem.h"
-#include "VoxelShelterMap.h"
-#include "Weather/VoxelFogAndCloudsComponent.h"
-#include "Weather/VoxelPrecipitationComponent.h"
-#include "Weather/VoxelWeatherAudioComponent.h"
+#include "Maps/VoxelShelterMap.h"
+#include "Weather/Components/VoxelFogAndCloudsComponent.h"
+#include "Weather/Components/VoxelPrecipitationComponent.h"
+#include "Weather/Components/VoxelWeatherAudioComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVoxelWeather, Log, All);
 
@@ -43,7 +44,7 @@ void AVoxelWeatherActor::Setup(const FVoxelWeatherCore& Core)
 	UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Weather/M_VoxelPrecipitation.M_VoxelPrecipitation"));
 	if (!Material)
 	{
-		UE_LOG(LogVoxelWeather, Error, TEXT("Weather: /Game/Weather/M_VoxelPrecipitation is missing; run Tools/setup_weather_assets.py with the editor closed. Nothing falls."));
+		UE_LOG(LogVoxelWeather, Error, TEXT("Weather: /Game/Weather/M_VoxelPrecipitation is missing; run Tools/assets/setup_weather_assets.py with the editor closed. Nothing falls."));
 		return;
 	}
 	for (const FVoxelPrecipitationLook& Look : Core.Precipitations())
@@ -57,7 +58,7 @@ void AVoxelWeatherActor::Setup(const FVoxelWeatherCore& Core)
 	}
 }
 
-void AVoxelWeatherActor::Show(const FVoxelWeatherSample& Weather, const FVector& Camera, float Flash, float MostWet, float Daylight)
+void AVoxelWeatherActor::Show(const FVoxelWeatherSample& Weather, const FVector& Camera, float Flash, float MostWet)
 {
 	SetActorLocation(Camera);
 	WetGround->SetVisibility(MostWet > 0.01f && WetGround->GetDecalMaterial() != nullptr);
@@ -65,6 +66,7 @@ void AVoxelWeatherActor::Show(const FVoxelWeatherSample& Weather, const FVector&
 	if (Shelter) { Shelter->Update(*GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>(), Camera); }
 	const FVector4f ShelterArea = Shelter ? Shelter->Area(Camera) : FVector4f::Zero();
 	// Drops and flakes glow by themselves, so they dim with storms and the night like everything the sky lights.
+	const float Daylight = GetWorld()->GetSubsystem<UVoxelSkySubsystem>()->GetDaylight();
 	const float Brightness = FMath::Lerp(1.f, 0.3f, Weather.Darkness) * Daylight + 2.f * Flash;
 	float Rain = 0.f;
 	for (int32 Index = 0; Index < Precipitation.Num(); ++Index)

@@ -32,6 +32,9 @@ pub(crate) struct BlockFile {
     /// Seconds to break by hand in survival, or "unbreakable". Plants 0, other blocks 1 by default.
     #[serde(default)]
     pub hardness: Option<Hardness>,
+    /// How many cells it takes along x, y and z, facing north (a tall torch is [1, 2, 1]); one by default.
+    #[serde(default)]
+    pub size: Option<[u32; 3]>,
     pub model: ModelFile,
     /// Raised details drawn on top of the full-cube model (bumps, moss, pebbles). A block with a
     /// base and none of its own takes the base's.

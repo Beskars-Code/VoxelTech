@@ -4,6 +4,7 @@
 #include "ModuleBindings/Types/BlockPaletteType.g.h"
 #include "ModuleBindings/Types/DefinitionFileType.g.h"
 
+struct VtAnimator;
 struct VtGameplay;
 class UTexture2D;
 
@@ -51,24 +52,58 @@ struct FVoxelEntityInfo
 	int32 EquipmentSlotCount = 0;
 };
 
-enum class EVoxelPartAnimation : uint8
-{
-	Still,
-	/** Tilts up and down with where the creature looks. */
-	Look,
-	/** Swings forward and back while walking. */
-	Swing,
-};
-
 struct FVoxelPartInfo
 {
 	FName Name;
 	/** The joint, in centimeters from the point between the feet (X forward, Y right, Z up). */
 	FVector Pivot = FVector::ZeroVector;
-	EVoxelPartAnimation Animation = EVoxelPartAnimation::Still;
-	/** Degrees from hanging straight, and where in the stride it starts (0 to 1). */
-	float SwingAngle = 0.f;
-	float SwingPhase = 0.f;
+};
+
+/** What else a creature does that its animation shows: bits of FVoxelCreatureState::Actions, in the order of crates/content ACTIONS. */
+namespace EVoxelAction
+{
+	enum : uint32
+	{
+		Crouch = 1u << 0,
+		Eat = 1u << 1,
+		/** Its arm swings place a block instead of striking. */
+		Place = 1u << 2,
+	};
+}
+
+/** What a creature is doing this frame, which its animation plays from. */
+struct FVoxelCreatureState
+{
+	/** Blocks per second, in the server's axes (x east, y up, z south). */
+	FVector Velocity = FVector::ZeroVector;
+	bool bOnGround = true;
+	bool bFlying = false;
+	/** Breaking, placing or attacking: its arm swings again and again while this holds. */
+	bool bSwinging = false;
+	/** Where it looks, in degrees: Unreal's yaw (from east toward south) and pitch (up). */
+	float LookYaw = 0.f;
+	float LookPitch = 0.f;
+	/** EVoxelAction bits for what else it does: crouching, eating, placing. */
+	uint32 Actions = 0;
+};
+
+/**
+ * One creature's animation (crates/animation through the bridge): its formulas' inputs, eased from frame to
+ * frame, and which way its body faces. FVoxelGameplayCore::Animate moves it on; any core can, since it holds no
+ * definitions.
+ */
+class VOXELTECH_API FVoxelAnimator
+{
+public:
+	/** Seed tells creatures apart, so a herd does not move in step. */
+	explicit FVoxelAnimator(uint32 Seed);
+	~FVoxelAnimator();
+	FVoxelAnimator(const FVoxelAnimator&) = delete;
+	FVoxelAnimator& operator=(const FVoxelAnimator&) = delete;
+
+private:
+	friend class FVoxelGameplayCore;
+	VtAnimator* Animator;
 };
 
 /** One part's real voxel geometry, in centimeters from its joint, with its colors in the vertex colors (sRGB). */
@@ -90,6 +125,8 @@ struct FVoxelItemInfo
 	int32 WornSlot = INDEX_NONE;
 	/** Whether it places a block. */
 	bool bBlock = false;
+	/** The creature it spawns (a spawn egg), or INDEX_NONE. */
+	int32 SpawnsEntity = INDEX_NONE;
 };
 
 /** What aiming and breaking need to know about a block. */
@@ -107,6 +144,8 @@ struct FVoxelMoveInput
 	/** Along the server's x (east) and z (south); longer than 1 counts as 1. */
 	FVector2D Direction = FVector2D::ZeroVector;
 	bool bJump = false;
+	/** Run at the creature's run speed instead of walking. */
+	bool bSprint = false;
 	/** Fly instead of walk (creatures with a fly speed). */
 	bool bFly = false;
 	/** While flying: 1 up, -1 down, 0 hover. */
@@ -181,6 +220,8 @@ public:
 
 	/** The creature players are. */
 	uint32 PlayerEntity() const;
+	/** The entity number of a creature ID such as "voxeltech:pig". */
+	TOptional<uint32> EntityIndex(const FString& Id) const;
 	FVoxelEntityInfo EntityInfo(uint32 Entity) const;
 	FVoxelPartInfo Part(uint32 Entity, int32 PartIndex) const;
 	/** The name of equipment slot N, such as "shirt". It is slot N of the server's equipment container. */
@@ -197,8 +238,16 @@ public:
 	/** The name of a world type's biome by index (FVoxelWeatherPlace::Biome), such as "Forest"; empty when there is none. */
 	FString BiomeName(const FString& WorldType, int32 Biome) const;
 
-	/** Every part in the default appearance wearing these item IDs (ones it cannot wear are skipped), in part order. */
-	TArray<FVoxelPartMesh> MeshEntity(uint32 Entity, const TArray<FString>& WornItems) const;
+	/** Every part in the default appearance wearing these item IDs (ones it cannot wear are skipped; a wearable ID, such as a
+	 * creature's variant, shows that wearable), in part order, as
+	 * the creature numbered Seed (colors a wearable varies stay the same for the same number). Vertex alpha is 255 minus how
+	 * brightly the voxel glows. */
+	TArray<FVoxelPartMesh> MeshEntity(uint32 Entity, const TArray<FString>& WornItems, uint32 Seed) const;
+	/**
+	 * Plays a creature's animation on by Seconds of it doing State. Fills OutParts with where each part's mesh goes
+	 * (relative to the feet, facing the body's way; part order) and returns the yaw its body faces (Unreal degrees).
+	 */
+	float Animate(FVoxelAnimator& Animator, uint32 Entity, float Seconds, const FVoxelCreatureState& State, TArray<FTransform>& OutParts) const;
 
 	TOptional<FVoxelItemInfo> Item(const FString& Id) const;
 	/** Every item ID (files and placeable blocks), in ID order. */

@@ -18,6 +18,9 @@ public class VoxelTech : ModuleRules
 		// Weather: the weather map upload (render commands), the generated weather sound, and effect settings (JSON).
 		PrivateDependencyModuleNames.AddRange(new string[] { "RenderCore", "RHI", "AudioExtensions", "Json" });
 
+		// Dev control: the web server agents send actions to (Dev/Control/, off unless -VoxelDevControl).
+		PrivateDependencyModuleNames.Add("HTTPServer");
+
 		// Sky: the star catalog's rows and sky maths of Unreal's CelestialVault plugin (its moon, stars and Milky Way are drawn with its content).
 		PrivateDependencyModuleNames.Add("CelestialVault");
 

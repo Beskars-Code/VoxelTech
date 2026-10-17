@@ -1,5 +1,6 @@
 //! Keeps generating the missing columns around every online player, nearest first, so the
 //! world grows wherever players go. Runs until stopped; known columns are never regenerated.
+//! When the world gets a new map (`/newworld`), it starts over on it from its spawn area.
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -8,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use spacetimedb_sdk::{DbContext, SubscriptionHandle as _};
 
-use crate::{USAGE, columns, module_bindings::{DbConnection, SubscriptionHandle}, server};
+use crate::{USAGE, columns, module_bindings::{DbConnection, SubscriptionHandle}, server, spawn};
 use worldgen::generate::WorldPlan;
 
 /// How long to wait before looking again when every player is covered.
@@ -22,13 +23,17 @@ struct Player {
     chunk: Chunk,
 }
 
+/// Follows players map after map, on a new connection for each, so nothing cached about an old
+/// map (its sections, the columns known) carries over to the next.
 pub fn run(args: Vec<String>) -> Result<(), String> {
     let radius = parse_options(args)?;
     let (uri, database) = server::server_address()?;
-    let conn = server::connect(&uri, &database, server::owner_token()?)?;
-    let outcome = follow(&conn, radius);
-    let disconnected = conn.disconnect().map_err(|err| err.to_string());
-    outcome.and(disconnected)
+    loop {
+        let conn = server::connect(&uri, &database, server::owner_token()?)?;
+        let outcome = follow(&conn, radius);
+        let disconnected = conn.disconnect().map_err(|err| err.to_string());
+        outcome.and(disconnected)?;
+    }
 }
 
 fn parse_options(args: Vec<String>) -> Result<i32, String> {
@@ -44,22 +49,54 @@ fn parse_options(args: Vec<String>) -> Result<i32, String> {
     Ok(radius)
 }
 
-/// Returns only when the connection or a write fails.
+/// Follows players on the world's current map. Returns when the map is replaced, which includes a
+/// write the server refused because it was replaced meanwhile, or once the server has removed an
+/// old map; fails when the connection or a write fails.
 fn follow(conn: &DbConnection, radius: i32) -> Result<(), String> {
-    let world = server::published_world(conn)?;
-    columns::journal::resume(conn, &world, false)?;
+    let mut world = server::published_world(conn)?;
+    if server::is_clearing(conn, world.world_id) {
+        return wait_for_clearing(conn, world.world_id);
+    }
+    match follow_map(conn, &mut world, radius) {
+        Err(_) if server::map_replaced(conn, &world) => Ok(()),
+        outcome => outcome,
+    }
+}
+
+/// Waits while the server removes the world's old map in batches; then `run` starts over on the new one.
+fn wait_for_clearing(conn: &DbConnection, world_id: u32) -> Result<(), String> {
+    println!("world {world_id} is removing its old map; the new one is built once that is done");
+    while server::is_clearing(conn, world_id) {
+        if !conn.is_active() {
+            return Err("lost the connection to the server".into());
+        }
+        thread::sleep(IDLE);
+    }
+    Ok(())
+}
+
+fn follow_map(conn: &DbConnection, world: &mut server::PublishedWorld, radius: i32) -> Result<(), String> {
+    columns::journal::resume(conn, world, false)?;
     let plan = WorldPlan::new(&world.content, world.content.home_world_type(), world.seed, &world.palette)?;
+    if world.spawn.is_none() {
+        println!("world {} has no spawn yet (a new map, seed {}): storing its spawn area first", world.world_id, world.seed);
+        world.spawn = Some(spawn::store_area(conn, &plan, (world.world_id, world.seed), spawn::RADIUS)?);
+    }
     server::watch_players(conn)?;
     println!("following online players in world {} (seed {}), radius {radius} chunks; stop with Ctrl+C", world.world_id, world.seed);
     println!("no other worldgen run or module publish may run while this one does");
     let mut windows = HashMap::new();
     let mut reported = None;
     while conn.is_active() {
+        if server::map_replaced(conn, world) {
+            println!("world {} has a new map: starting over", world.world_id);
+            return Ok(());
+        }
         let players = players_in(conn, world.world_id);
-        watch_windows(conn, &world, &mut windows, &players, radius)?;
-        let batch = nearest_missing(&world, &players, radius);
+        watch_windows(conn, world, &mut windows, &players, radius)?;
+        let batch = nearest_missing(world, &players, radius);
         if !batch.is_empty() {
-            store(conn, &plan, &world, &batch)?;
+            store(conn, &plan, world, &batch)?;
             reported = None;
             continue;
         }

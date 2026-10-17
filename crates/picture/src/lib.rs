@@ -1,15 +1,18 @@
 //! Draws voxels into pixels with an orthographic view, tracing each voxel
 //! exactly: blocktool's previews, the game's pictures of creatures, and item
-//! icons (`item_icon`). A creature is drawn as a `Figure`, its parts placed in one box.
+//! icons (`item_icon`). A creature is drawn as a `Figure`, its parts placed in one box,
+//! or as a `PosedFigure`, its parts turned the way its animation places them.
 
 mod figure;
 mod icon;
+mod posed;
 mod view;
 
 use content::{Rgb, VoxelModel};
 
 pub use figure::Figure;
 pub use icon::{item_icon, item_icon_frames};
+pub use posed::{Ground, PosedFigure};
 
 use view::{Hit, Vec3, View};
 
@@ -41,7 +44,13 @@ pub fn render(voxels: &impl Voxels, direction: Vec3, half_extent: f32, pixels: u
 
 /// Simple light from above, so each face reads at a different brightness.
 fn shade(hit: Hit) -> Rgb {
-    let facing = LIGHT[hit.axis] * hit.sign as f32;
-    let brightness = 0.7 + 0.3 * facing.max(-0.5);
-    hit.color.map(|channel| (channel as f32 * brightness).clamp(0.0, 255.0) as u8)
+    let mut normal = [0.0; 3];
+    normal[hit.axis] = hit.sign as f32;
+    shade_facing(hit.color, normal)
+}
+
+/// `color` on a face whose outward normal is `normal` (a unit vector).
+fn shade_facing(color: Rgb, normal: Vec3) -> Rgb {
+    let brightness = 0.7 + 0.3 * view::dot(LIGHT, normal).max(-0.5);
+    color.map(|channel| (channel as f32 * brightness).clamp(0.0, 255.0) as u8)
 }

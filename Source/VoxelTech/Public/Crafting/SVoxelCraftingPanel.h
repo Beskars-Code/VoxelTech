@@ -1,8 +1,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UI/Widgets/SVoxelItemEntry.h"
-#include "UI/Widgets/SVoxelSlotGrid.h"
+#include "UI/Widgets/Items/SVoxelItemEntry.h"
+#include "UI/Widgets/Items/SVoxelSlotGrid.h"
 #include "Widgets/SCompoundWidget.h"
 
 class UVoxelCraftingSubsystem;

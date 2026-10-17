@@ -30,9 +30,9 @@ public:
 
 	/**
 	 * Shows the weather at the camera; Flash (0 to 1) is lightning's light, MostWet the wettest
-	 * ground nearby (0 hides the wet-ground decal), Daylight how bright the sky lights things (UVoxelSkySubsystem).
+	 * ground nearby (0 hides the wet-ground decal). How bright the sky lights things comes from UVoxelSkySubsystem.
 	 */
-	void Show(const FVoxelWeatherSample& Weather, const FVector& Camera, float Flash, float MostWet, float Daylight);
+	void Show(const FVoxelWeatherSample& Weather, const FVector& Camera, float Flash, float MostWet);
 
 	/** Thunder heard after Delay seconds, from a strike Distance centimeters away. */
 	void Thunder(float Delay, float Strength, float Distance);

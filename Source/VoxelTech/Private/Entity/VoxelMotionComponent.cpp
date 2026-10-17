@@ -64,6 +64,7 @@ void UVoxelMotionComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	FVoxelMoveInput Input;
 	Input.Direction = FVector2D(Held.X, Held.Y);
 	Input.bJump = bJumpHeld;
+	Input.bSprint = bSprinting;
 	Input.bFly = bFlying;
 	Input.Rise = Rise;
 	const auto BlockAt = [Terrain](const FIntVector& Block) { return Terrain->BlockAt(Block); };

@@ -69,6 +69,14 @@ pub unsafe extern "C" fn vt_horizon_new(
     }
 }
 
+include!(concat!(env!("OUT_DIR"), "/generator_hash.rs"));
+
+/// A hash of the source files far tiles are made by (build.rs): a tile cached by other code never matches it.
+#[unsafe(no_mangle)]
+pub extern "C" fn vt_horizon_generator_hash() -> u64 {
+    GENERATOR_HASH
+}
+
 /// # Safety
 /// `horizon` must be live and not used again after this call.
 #[unsafe(no_mangle)]

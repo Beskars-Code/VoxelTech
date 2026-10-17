@@ -1,0 +1,37 @@
+{
+  "id": "voxeltech:tall_torch",
+  "name": "Tall Torch",
+  "opaque": false,
+  "plant": true,
+  "size": [1, 2, 1],
+  "light": { "level": 14, "color": "#ffb565", "glow": ["flame_core", "flame", "flame_edge", "ember"], "flicker": 0.18 },
+  "effects": { "ambient": ["voxeltech:torch_fire"] },
+  "icon": { "animation": "flicker" },
+  "model": {
+    "colors": {
+      "wood_dark": "#5a3d22",
+      "wood": "#76522f",
+      "wood_light": "#8f6a3f",
+      "ember": "#c2410c",
+      "flame_edge": "#ff7a1f",
+      "flame": "#ffb347",
+      "flame_core": "#fff1b8"
+    },
+    "steps": [
+      {"box": {"from": [14, 0, 14], "to": [16, 45, 16], "color": "wood"}},
+      {"box": {"from": [13, 0, 13], "to": [17, 1, 17], "color": "wood"}},
+      {"box": {"from": [13, 40, 13], "to": [17, 45, 17], "color": "wood"}},
+      {"noise": {"colors": ["wood_dark", "wood", "wood_light"], "scale": 2, "seed": 901, "only": ["wood"]}},
+      {"box": {"from": [14, 46, 14], "to": [16, 46, 16], "color": "ember"}},
+      {"box": {"from": [13, 47, 14], "to": [17, 49, 16], "color": "flame_edge"}},
+      {"box": {"from": [14, 47, 13], "to": [16, 49, 17], "color": "flame_edge"}},
+      {"box": {"from": [14, 48, 14], "to": [16, 51, 16], "color": "flame"}},
+      {"box": {"from": [15, 50, 14], "to": [15, 52, 15], "color": "flame"}},
+      {"box": {"from": [15, 52, 15], "to": [15, 54, 15], "color": "flame_core"}}
+    ]
+  },
+  "placement": {
+    "hangs_on": ["top"],
+    "shift": [0, 31, 0]
+  }
+}

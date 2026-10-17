@@ -3,11 +3,14 @@
 mod body;
 mod edit;
 mod facing;
+mod footprint;
 mod hanging;
+mod new_map;
 mod section;
 
 pub use body::body_fits;
-pub use edit::put_block;
+pub use edit::{put_block, standing_cell};
+pub use new_map::replace_map;
 
 use content::WorldType;
 use spacetimedb::{ReducerContext, Table};
@@ -36,11 +39,13 @@ pub struct WorldSpawn {
     pub z: i64,
 }
 
-/// Records a world's spawn. Only the server owner (the world generator) may set it.
+/// Records a world's spawn, found in the map `seed` grows. Only the server owner (the world
+/// generator) may set it. After the map was replaced, it also brings the world's players there.
 #[spacetimedb::reducer]
-pub fn set_spawn(ctx: &ReducerContext, world_id: u32, x: i64, z: i64) -> Result<(), String> {
+pub fn set_spawn(ctx: &ReducerContext, world_id: u32, seed: u64, x: i64, z: i64) -> Result<(), String> {
     require_owner(ctx)?;
     let world = ctx.db.world().id().find(world_id).ok_or_else(|| format!("there is no world {world_id}"))?;
+    new_map::check_generated_for(ctx, &world, seed)?;
     let world_type = content()
         .world_type(&world.world_type)
         .ok_or_else(|| format!("world {world_id} has unknown type '{}'", world.world_type))?;
@@ -54,7 +59,7 @@ pub fn set_spawn(ctx: &ReducerContext, world_id: u32, x: i64, z: i64) -> Result<
     } else {
         ctx.db.world_spawn().insert(spawn);
     }
-    Ok(())
+    new_map::finish(ctx, world_id, world_type.height, (x, z))
 }
 
 /// Gives a world the seed it had before the database was wiped, so the world generator rebuilds the

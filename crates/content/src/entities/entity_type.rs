@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::stat::Stat;
+use crate::animations::Animation;
 use crate::content_id::ContentId;
 
 /// A kind of creature: the player, an animal, a monster.
@@ -15,8 +16,12 @@ pub struct EntityType {
     pub movement: Movement,
     pub appearance: Appearance,
     pub equipment: Equipment,
-    /// The parts of its model, in file order.
+    /// The parts of its model, in file order; a bent part is followed by the piece below its bend.
     pub parts: Vec<Part>,
+    /// The boxes wearables paint: one per part in the file, a bent part's box holding both its pieces.
+    pub(crate) paint_boxes: Vec<PaintBox>,
+    /// How its parts move, from the animation file it names. None: it holds still.
+    pub animation: Option<Animation>,
     /// The values the server keeps for each creature of this type, such as health.
     pub stats: Vec<Stat>,
 }
@@ -87,9 +92,19 @@ pub struct Walk {
     /// Upward speed at the start of a jump, in blocks per second. How high
     /// that goes depends on the world's gravity.
     pub jump_speed: f32,
+    /// Blocks per second when running (the player sprinting). None: it runs at `speed`.
+    #[serde(default)]
+    pub run_speed: Option<f32>,
     /// Blocks per second when flying, for creatures that can fly (the player in creative). None: it never flies.
     #[serde(default)]
     pub fly_speed: Option<f32>,
+}
+
+impl Walk {
+    /// Blocks per second on the ground, running or walking.
+    pub fn ground_speed(&self, run: bool) -> f32 {
+        self.run_speed.filter(|_| run).unwrap_or(self.speed)
+    }
 }
 
 /// One box of the model, such as a head or a leg. Positions are in voxels
@@ -103,28 +118,35 @@ pub struct Part {
     pub at: [i32; 3],
     /// The joint the part turns around.
     pub pivot: [f32; 3],
-    pub animation: Option<Animation>,
+    /// The part it rides on, always listed before it: it moves with that part,
+    /// then turns on its own joint. None: it rides on the creature itself.
+    pub parent: Option<usize>,
+    /// Set on the fillers a bend adds: they fill the outside of the bent joint.
+    pub fill: Option<Fill>,
+    /// The paint box wearables paint it in (`EntityType::paint_boxes`), and the
+    /// row of that box where its own voxels start.
+    pub(crate) paint: usize,
+    pub(crate) paint_row: usize,
 }
 
-/// How a part moves on its joint. A new kind of motion (a wing flap) is a
-/// new variant here plus its code in the game.
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Animation {
-    /// Tilts up and down with where the creature looks.
-    Look,
-    /// Swings forward and back while walking.
-    Swing(Swing),
+/// A joint filler: a copy of the rows at a bend that turns `share` of the way
+/// the piece below the bend (the part at index `piece`) turns, so a bent knee or
+/// elbow fills in with steps instead of opening a notch. Drawn a little smaller
+/// (`FILL_SCALE`) so its faces never lie on the limb's own.
+#[derive(Clone, Copy)]
+pub struct Fill {
+    pub piece: usize,
+    pub share: f32,
 }
 
-#[derive(Clone, Copy, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Swing {
-    /// The largest angle from hanging straight, in degrees.
-    pub angle: f32,
-    /// Where in the stride the part starts, from 0 to 1. Limbs that move
-    /// opposite each other differ by 0.5.
-    pub phase: f32,
+/// How much smaller a joint filler is drawn than the rows it copies.
+pub const FILL_SCALE: f32 = 0.97;
+
+/// A box wearables paint, named like the part in the entity file: a part's
+/// own, or a whole limb that a bend cuts into two parts.
+pub(crate) struct PaintBox {
+    pub(crate) name: String,
+    pub(crate) size: [usize; 3],
 }
 
 /// The wearable chosen for each slot. A slot left out stays bare.
