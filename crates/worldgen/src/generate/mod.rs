@@ -6,6 +6,7 @@
 mod biomes;
 mod caves;
 mod climate;
+mod columns;
 mod cover;
 mod features;
 mod landforms;
@@ -17,6 +18,7 @@ mod rivers;
 mod surface;
 mod terrain;
 mod veins;
+mod work;
 
 use content::{Content, CoverPlace, Rgb, SECTION_BLOCKS, WorldType};
 
@@ -24,7 +26,9 @@ pub use biomes::{BiomeKind, ClimateSample};
 use biomes::BiomePlan;
 use caves::{CaveColumn, CavePlan};
 pub use climate::{ClimatePlan, ClimatePoint};
-pub use features::{CanopySpan, Part, PlacedFeature, sample_feature};
+pub use columns::{BlockRun, ChunkColumns};
+pub use work::QueryWork;
+pub use features::{Part, PlacedFeature, sample_feature};
 use features::{FeaturePlan, Site};
 pub use cover::Stack;
 pub use palette::Palette;
@@ -90,37 +94,12 @@ pub struct Column {
     floor_top: i32,
 }
 
-/// A plant taking several cells (tall grass) while a chunk column is built: its block and its cells' indexes in the
-/// column's blocks, bottom up, part 0 first.
-struct GrownPlant {
-    number: u16,
-    cells: Vec<usize>,
-}
-
 /// A cell of a generated section holding a later part of a block taking several cells (tall grass's upper half).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SectionPart {
     /// Its index in the section's blocks.
     pub cell: u16,
     pub part: u16,
-}
-
-/// The later parts of the plants taking several cells, as (index in the column's blocks, part), once every plant a
-/// feature cut into (a rock over tall grass's lower half) is gone whole, so no half of one is left.
-fn whole_plants(blocks: &mut [u16], plants: &[GrownPlant]) -> Vec<(usize, u16)> {
-    let mut parts = Vec::new();
-    for plant in plants {
-        if plant.cells.iter().all(|&at| blocks[at] == plant.number) {
-            parts.extend(plant.cells.iter().enumerate().skip(1).map(|(part, &at)| (at, part as u16)));
-            continue;
-        }
-        for &at in &plant.cells {
-            if blocks[at] == plant.number {
-                blocks[at] = AIR;
-            }
-        }
-    }
-    parts
 }
 
 /// One generated section that is not all air.
@@ -223,6 +202,10 @@ impl WorldPlan {
     /// The block at `(x, y, z)` in a column from `column(x, z)`: ground, water,
     /// caves, ravines and ore. Features are not included (see `generate_chunk`).
     pub fn block_at(&self, column: &Column, x: i64, y: i32, z: i64) -> u16 {
+        self.block_with_ore(column, x, y, z, || self.ore_or_stone(x, y, z))
+    }
+
+    fn block_with_ore(&self, column: &Column, x: i64, y: i32, z: i64, ore: impl FnOnce() -> u16) -> u16 {
         if y > column.top {
             return self.water_or_air(column, y);
         }
@@ -235,7 +218,7 @@ impl WorldPlan {
         if self.is_cave(column, x, y, z) {
             return AIR;
         }
-        self.ground_layer(column, x, y, z)
+        self.ground_layer(column, y, ore)
     }
 
     /// Above the ground: water up to its level (ice on top where the biome freezes it), then air.
@@ -267,10 +250,15 @@ impl WorldPlan {
     /// The plant stack growing on a column (grass, flowers, bamboo, lily pads), as
     /// the y of its lowest block and its blocks bottom up.
     pub fn ground_cover(&self, column: &Column, x: i64, z: i64) -> Option<(i32, Stack)> {
-        let (base, on) = self.cover_spot(column)?;
+        self.try_ground_cover(column, x, z, &QueryWork::unlimited()).expect("unlimited ground cover")
+    }
+
+    fn try_ground_cover(&self, column: &Column, x: i64, z: i64, work: &QueryWork<'_>) -> Option<Option<(i32, Stack)>> {
+        let Some((base, on)) = self.cover_spot(column) else { return Some(None); };
         let kinds = &self.biomes.kinds[column.biome].cover;
-        let stack = cover::grow(self.seed, (x, z), kinds, on, |vein| self.vein_under(x, z, vein))?;
-        Some((base, stack))
+        let soil = if on == CoverPlace::Water { column.water_top } else { column.surface };
+        let stack = cover::try_grow(self.seed, (x, z), kinds, (on, soil), |vein| self.vein_under(x, z, vein), work)?;
+        Some(stack.map(|stack| (base, stack)))
     }
 
     /// Where a plant could grow on a column: dry, soft ground (not bare cliff stone),
@@ -302,36 +290,36 @@ impl WorldPlan {
     /// from `(x0, z0)` that is `width` blocks wide. Trees and rocks make room
     /// for the vein outcrops, so those around the square count too.
     pub fn features_near(&self, x0: i64, z0: i64, width: i64) -> Vec<PlacedFeature> {
+        self.try_features_near(x0, z0, width, &QueryWork::unlimited()).expect("unlimited world features")
+    }
+
+    fn try_features_near(&self, x0: i64, z0: i64, width: i64, work: &QueryWork<'_>) -> Option<Vec<PlacedFeature>> {
         let margin = self.features.meeting_reach();
-        let mut outcrops = self.outcrops_near(x0 - margin, z0 - margin, width + 2 * margin);
-        let reaching: Vec<(i64, i64)> = self.veins.outcrops_near(self.seed, x0, z0, width).iter().map(|rock| (rock.x, rock.z)).collect();
-        let mut features = self.features.features_near(self.seed, self.height, (x0, z0, width), &outcrops, |x, z| self.feature_site(x, z));
-        outcrops.retain(|rock| reaching.contains(&(rock.x, rock.z)));
-        features.append(&mut outcrops);
-        features
+        let outcrops = self.try_outcrops_near(x0 - margin, z0 - margin, width + 2 * margin, work)?;
+        let rocks = self.veins.try_outcrops_near(self.seed, x0, z0, width, work)?;
+        let mut reaching = work.capacity(rocks.len())?;
+        for rock in rocks { work.step()?; reaching.push((rock.x, rock.z)); }
+        let mut features = self.features.try_features_near(self.seed, self.height, (x0, z0, width), &outcrops, |x, z| self.feature_site(x, z), work)?;
+        append_outcrops(&mut features, outcrops, &reaching, work)?;
+        Some(features)
     }
 
-    fn outcrops_near(&self, x0: i64, z0: i64, width: i64) -> Vec<PlacedFeature> {
-        let rocks = self.veins.outcrops_near(self.seed, x0, z0, width).into_iter();
-        rocks
-            .filter_map(|rock| {
-                let top = self.dry_top(&self.column(rock.x, rock.z))?;
-                let spot = (rock.x, rock.z, top + 1);
-                Some(PlacedFeature::outcrop(self.seed, spot, rock.radius, vec![self.terrain.stone], rock.ores, rock.share))
-            })
-            .collect()
-    }
-
-    /// A cheap crown-only summary, checking one cell per feature grid.
-    pub fn representative_canopy(&self, x: i64, z: i64) -> Option<CanopySpan> {
-        self.features.representative_canopy(self.seed, self.height, (x, z), |x, z| self.feature_site(x, z))
+    fn try_outcrops_near(&self, x0: i64, z0: i64, width: i64, work: &QueryWork<'_>) -> Option<Vec<PlacedFeature>> {
+        let rocks = self.veins.try_outcrops_near(self.seed, x0, z0, width, work)?;
+        let mut features = Vec::new();
+        for rock in rocks {
+            work.step()?;
+            let Some(top) = self.dry_top(&self.column(rock.x, rock.z)) else { continue; };
+            let blocks = work.copied(&[self.terrain.stone])?;
+            let feature = PlacedFeature::try_outcrop(self.seed, (rock.x, rock.z, top + 1), rock.radius, blocks, rock.ores, rock.share, work)?;
+            work.push(&mut features, feature)?;
+        }
+        Some(features)
     }
 
     /// Every section of one chunk column that holds at least one block.
     pub fn generate_chunk(&self, chunk_x: i32, chunk_z: i32) -> Vec<GeneratedSection> {
-        let (mut blocks, plants) = self.ground(chunk_x, chunk_z);
-        self.add_features(chunk_x, chunk_z, &mut blocks);
-        let parts = whole_plants(&mut blocks, &plants);
+        let (blocks, parts) = self.compose_columns(origin(chunk_x, chunk_z), SIDE);
         blocks
             .chunks(BLOCKS_PER_SECTION)
             .enumerate()
@@ -384,14 +372,14 @@ impl WorldPlan {
 
     /// Surface, then soil, then stone with its ores; near the surface, the
     /// biome's rock bands take the place of plain stone.
-    fn ground_layer(&self, column: &Column, x: i64, y: i32, z: i64) -> u16 {
+    fn ground_layer(&self, column: &Column, y: i32, ore: impl FnOnce() -> u16) -> u16 {
         if y == column.top {
             return column.surface;
         }
         if y >= column.soil_bottom {
             return column.soil;
         }
-        let rock = self.ore_or_stone(x, y, z);
+        let rock = ore();
         match &self.biomes.kinds[column.biome].strata {
             Some(strata) if rock == self.terrain.stone && y > column.top - strata.depth => strata.band(y),
             _ => rock,
@@ -427,70 +415,6 @@ impl WorldPlan {
         let column = self.column(x, z);
         let top = self.dry_top(&column).filter(|_| !column.cliff)?;
         Some(Site { top, slope: column.slope, layers: &self.biomes.kinds[column.biome].features })
-    }
-
-    /// The whole column of terrain, water, caves, ore and ground cover, laid out
-    /// like stacked sections: x fastest, then z, then y, with the plants taking
-    /// several cells (tall grass) it grew.
-    fn ground(&self, chunk_x: i32, chunk_z: i32) -> (Vec<u16>, Vec<GrownPlant>) {
-        let (x0, z0) = origin(chunk_x, chunk_z);
-        let mut blocks = vec![AIR; SIDE * SIDE * self.height as usize];
-        let mut plants = Vec::new();
-        for local_z in 0..SIDE {
-            for local_x in 0..SIDE {
-                let (x, z) = (x0 + local_x as i64, z0 + local_z as i64);
-                let column = self.column(x, z);
-                for y in 0..=column.top.max(column.water.unwrap_or(0)).min(self.height - 1) {
-                    blocks[index(local_x, y as usize, local_z)] = self.block_at(&column, x, y, z);
-                }
-                plants.extend(self.grow_cover(&column, (x, z), (local_x, local_z), &mut blocks));
-            }
-        }
-        (blocks, plants)
-    }
-
-    /// Writes the plant stack growing on a column into its blocks, and gives it back when it is one plant taking
-    /// several cells (tall grass), which grows whole or not at all.
-    fn grow_cover(&self, column: &Column, (x, z): (i64, i64), (local_x, local_z): (usize, usize), blocks: &mut [u16]) -> Option<GrownPlant> {
-        let (base, stack) = self.ground_cover(column, x, z)?;
-        if stack.whole && base + stack.blocks.len() as i32 > self.height {
-            return None;
-        }
-        let cells: Vec<usize> = (base..self.height).take(stack.blocks.len()).map(|y| index(local_x, y as usize, local_z)).collect();
-        for (&at, &plant) in cells.iter().zip(&stack.blocks) {
-            blocks[at] = plant;
-        }
-        stack.whole.then(|| GrownPlant { number: stack.blocks[0], cells })
-    }
-
-    /// Carved blocks (pools) go in first, then soft ones (leaves) fill only air,
-    /// then solid ones (logs, rock), so leaves never cut into the ground, a pool
-    /// never cuts a tree, and overlapping features give the same result in any chunk.
-    fn add_features(&self, chunk_x: i32, chunk_z: i32, blocks: &mut [u16]) {
-        let (x0, z0) = origin(chunk_x, chunk_z);
-        let features = self.features_near(x0, z0, SIDE as i64);
-        for pass in Part::ORDER {
-            for feature in &features {
-                feature.blocks(|x, y, z, block, part| {
-                    if part == pass {
-                        self.put_feature_block(blocks, (x - x0, y, z - z0), block, part);
-                    }
-                });
-            }
-        }
-    }
-
-    /// Puts one feature block at a position inside the chunk (`local x, y, local z`):
-    /// soft blocks only into air, carved and solid ones over anything.
-    fn put_feature_block(&self, blocks: &mut [u16], (local_x, y, local_z): (i64, i32, i64), block: u16, part: Part) {
-        let inside = |local: i64| (0..SIDE as i64).contains(&local);
-        if !inside(local_x) || !inside(local_z) || !(0..self.height).contains(&y) {
-            return;
-        }
-        let slot = &mut blocks[index(local_x as usize, y as usize, local_z as usize)];
-        if part.writes_over(*slot) {
-            *slot = block;
-        }
     }
 }
 
@@ -557,6 +481,14 @@ fn origin(chunk_x: i32, chunk_z: i32) -> (i64, i64) {
     (i64::from(chunk_x) * SIDE as i64, i64::from(chunk_z) * SIDE as i64)
 }
 
-fn index(local_x: usize, y: usize, local_z: usize) -> usize {
-    local_x + SIDE * (local_z + SIDE * y)
+fn append_outcrops(features: &mut Vec<PlacedFeature>, outcrops: Vec<PlacedFeature>, reaching: &[(i64, i64)], work: &QueryWork<'_>) -> Option<()> {
+    for rock in outcrops {
+        if outcrop_reaches((rock.x, rock.z), reaching, work)? { work.push(features, rock)?; }
+    }
+    Some(())
+}
+
+fn outcrop_reaches(position: (i64, i64), reaching: &[(i64, i64)], work: &QueryWork<'_>) -> Option<bool> {
+    for &other in reaching { work.step()?; if position == other { return Some(true); } }
+    Some(false)
 }

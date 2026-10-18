@@ -1,5 +1,5 @@
 # Captures the horizon at rising quality settings on the same camera, with binary and workload evidence.
-# Stage 1 is the previous default (6 px cells, error-driven splits, 192 MiB); stage 3 is the current default.
+# Stage 5 is current balanced quality (2 px, 768 MiB); stage 6 adds budget (2 px, 1024 MiB). Both use ErrorLOD 0. Stage 4 preserves a historical repeat of stage 3 after height morph removal.
 param(
     [string]$Prefix = ('horizon_compare_' + (Get-Date -Format 'yyyyMMdd_HHmmss')),
     [int[]]$Stages = @(0, 1, 2, 3, 4, 5, 6),
@@ -12,13 +12,13 @@ $project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $binary = Join-Path $project 'Binaries/Win64/UnrealEditor-VoxelTech.dll'
 $records = [Collections.Generic.List[object]]::new()
 $presets = @(
-    @{ Name = 'coarse_12px'; PixelError = 12; ErrorLOD = 0; CacheMiB = 192; Morph = 1 },
-    @{ Name = 'previous_6px_error'; PixelError = 6; ErrorLOD = 1; CacheMiB = 192; Morph = 1 },
-    @{ Name = 'budget_512'; PixelError = 6; ErrorLOD = 1; CacheMiB = 512; Morph = 1 },
-    @{ Name = 'crisp_4px'; PixelError = 4; ErrorLOD = 0; CacheMiB = 512; Morph = 1 },
-    @{ Name = 'crisp_4px_nomorph'; PixelError = 4; ErrorLOD = 0; CacheMiB = 512; Morph = 0 },
-    @{ Name = 'fine_3px'; PixelError = 3; ErrorLOD = 0; CacheMiB = 768; Morph = 1 },
-    @{ Name = 'finest_2px'; PixelError = 2; ErrorLOD = 0; CacheMiB = 1024; Morph = 1 }
+    @{ Name = 'coarse_12px'; PixelError = 12; ErrorLOD = 0; CacheMiB = 192 },
+    @{ Name = 'previous_6px_error'; PixelError = 6; ErrorLOD = 1; CacheMiB = 192 },
+    @{ Name = 'budget_512'; PixelError = 6; ErrorLOD = 1; CacheMiB = 512 },
+    @{ Name = 'crisp_4px'; PixelError = 4; ErrorLOD = 0; CacheMiB = 512 },
+    @{ Name = 'historical_4px_repeat'; PixelError = 4; ErrorLOD = 0; CacheMiB = 512 },
+    @{ Name = 'balanced_2px'; PixelError = 2; ErrorLOD = 0; CacheMiB = 768 },
+    @{ Name = 'finest_2px'; PixelError = 2; ErrorLOD = 0; CacheMiB = 1024 }
 )
 
 function Read-Number([string]$Log, [string]$Pattern) {
@@ -31,7 +31,7 @@ foreach ($index in $Stages) {
     if ($index -lt 0 -or $index -ge $presets.Count) { throw "Unknown stage $index" }
     $stage = $presets[$index]
     $name = "${Prefix}_${index}_$($stage.Name)"
-    $commands = "viewmode lit, voxel.Horizon 1, voxel.Horizon.PixelError $($stage.PixelError), voxel.Horizon.ErrorLOD $($stage.ErrorLOD), voxel.Horizon.CacheMiB $($stage.CacheMiB), voxel.Horizon.Morph $($stage.Morph)"
+    $commands = "viewmode lit, voxel.Horizon 1, voxel.Horizon.PixelError $($stage.PixelError), voxel.Horizon.ErrorLOD $($stage.ErrorLOD), voxel.Horizon.CacheMiB $($stage.CacheMiB)"
     $before = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash
     & "$PSScriptRoot/../playtest_capture.ps1" -Name $name -Commands $commands -Settle $Settle -WaitMinutes 10 -TimeoutSeconds 240 -Options '-unattended -dx12 -NoDebugExecBindings -VoxelPlaytestCamera=64,340,64,70,-25 -VoxelPlaytestLoadingFrames'
     $after = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash

@@ -4,19 +4,28 @@
 #include "Components/MeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "ProceduralMeshComponent.h"
+#include "Terrain/VoxelChunkMeshes.h"
 #include "Terrain/VoxelTerrainCore.h"
+
+namespace
+{
+	void ConfigureSurfaceMesh(UProceduralMeshComponent& Target)
+	{
+		Target.SetVisibleInRayTracing(false);
+		Target.bUseComplexAsSimpleCollision = true;
+		Target.bUseAsyncCooking = true;
+		Target.SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		Target.SetMobility(EComponentMobility::Movable);
+	}
+}
 
 AVoxelChunkActor::AVoxelChunkActor()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Mesh"));
-	Mesh->SetVisibleInRayTracing(false);
 	RootComponent = Mesh;
-	Mesh->bUseComplexAsSimpleCollision = true;
 	// Cook collision on worker threads: walking reads blocks, so only the third-person camera hits it.
-	Mesh->bUseAsyncCooking = true;
-	Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
-	Mesh->SetMobility(EComponentMobility::Movable);
+	ConfigureSurfaceMesh(*Mesh);
 	DetailsMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("DetailsMesh"));
 	DetailsMesh->SetVisibleInRayTracing(false);
 	DetailsMesh->SetupAttachment(Mesh);
@@ -76,21 +85,61 @@ namespace
 	}
 }
 
-void AVoxelChunkActor::ShowMesh(const FVoxelSectionMeshes& Meshes, const FVoxelChunkMaterials& Materials, bool bCollision)
+void AVoxelChunkActor::ShowMesh(const FVoxelChunkMeshes& Meshes, const FVoxelChunkMaterials& Materials, bool bCollision)
 {
-	// Intermediate section uploads must not cook the previous solid again.
-	if (FProcMeshSection* Previous = Mesh->GetProcMeshSection(SolidSection)) { Previous->bEnableCollision = false; }
-	ShowSection(*Mesh, SolidSection, Meshes.Solid, Materials.Terrain);
-	ShowSection(*Mesh, LiquidSection, Meshes.Liquid, Materials.Liquid);
-	ShowSection(*Mesh, CutoutSection, Meshes.Cutout, Materials.Cutout);
+	for (int32 Level = 0; Level < Meshes.Bands.Num(); ++Level)
+	{
+		const FVoxelChunkMeshBand& Band = Meshes.Bands[Level];
+		if (Band.IsEmpty()) { continue; }
+		ShowSurfaceBand(FindOrCreateSurfaceBand(Level), Band, Materials);
+	}
+	RemoveUnusedSurfaceBands(Meshes.Bands);
 	ShowSection(*DetailsMesh, DetailsSection, Meshes.Details, Materials.Details);
 	ShowSection(*LitMesh, LitSection, Meshes.Lit, Materials.Terrain);
 	SetCollision(bCollision);
 }
 
+UProceduralMeshComponent& AVoxelChunkActor::FindOrCreateSurfaceBand(int32 Level)
+{
+	if (Level == 0) { return *Mesh; }
+	if (const TObjectPtr<UProceduralMeshComponent>* Existing = SurfaceBands.Find(Level)) { return **Existing; }
+	UProceduralMeshComponent* Created = NewObject<UProceduralMeshComponent>(this,
+		MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), *FString::Printf(TEXT("SurfaceBand_%d"), Level)));
+	Created->SetupAttachment(Mesh);
+	ConfigureSurfaceMesh(*Created);
+	Created->RegisterComponent();
+	SurfaceBands.Add(Level, Created);
+	return *Created;
+}
+
+void AVoxelChunkActor::ShowSurfaceBand(UProceduralMeshComponent& Target, const FVoxelChunkMeshBand& Band,
+	const FVoxelChunkMaterials& Materials)
+{
+	// Intermediate section uploads must not cook the previous solid again.
+	if (FProcMeshSection* Previous = Target.GetProcMeshSection(SolidSection)) { Previous->bEnableCollision = false; }
+	ShowSection(Target, SolidSection, Band.Solid, Materials.Terrain);
+	ShowSection(Target, LiquidSection, Band.Liquid, Materials.Liquid);
+	ShowSection(Target, CutoutSection, Band.Cutout, Materials.Cutout);
+}
+
+void AVoxelChunkActor::RemoveUnusedSurfaceBands(TConstArrayView<FVoxelChunkMeshBand> Bands)
+{
+	if (Bands.IsEmpty() || Bands[0].IsEmpty()) { Mesh->ClearAllMeshSections(); }
+	for (auto It = SurfaceBands.CreateIterator(); It; ++It)
+	{
+		if (It.Key() < Bands.Num() && !Bands[It.Key()].IsEmpty()) { continue; }
+		It.Value()->DestroyComponent();
+		It.RemoveCurrent();
+	}
+}
+
 void AVoxelChunkActor::SetCollision(bool bCollision)
 {
 	SetSectionCollision(*Mesh, SolidSection, bCollision);
+	for (const TPair<int32, TObjectPtr<UProceduralMeshComponent>>& Band : SurfaceBands)
+	{
+		SetSectionCollision(*Band.Value, SolidSection, bCollision);
+	}
 	SetSectionCollision(*LitMesh, LitSection, bCollision);
 }
 
@@ -160,6 +209,18 @@ void AVoxelChunkActor::ShowLights(const TArray<FVoxelBlockSpot>& Lights, const T
 		}
 	}
 	RemoveLightsBut(Wanted);
+	// A plant giving light casts no shadow: its parts right under the flame (a tall torch's collar) would throw a
+	// shape blocks wide onto the ground around it.
+	for (const TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>>* Components : {&PlantComponents, &WallComponents})
+	{
+		for (const TPair<uint16, TObjectPtr<UInstancedStaticMeshComponent>>& Kind : *Components)
+		{
+			if (BlockLights.Contains(Kind.Key) && Kind.Value->CastShadow)
+			{
+				Kind.Value->SetCastShadow(false);
+			}
+		}
+	}
 	for (const TPair<FIntVector, const FVoxelBlockSpot*>& Wish : Wanted)
 	{
 		const FVoxelBlockSpot& Spot = *Wish.Value;

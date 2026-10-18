@@ -2,7 +2,7 @@
   "id": "voxeltech:torch",
   "station": "hand",
   "pattern": ["C", "P"],
-  "key": { "C": "voxeltech:ore/coal", "P": "voxeltech:planks/oak" },
+  "key": { "C": "voxeltech:ore/coal", "P": "#c:planks" },
   "result": { "item": "voxeltech:torch", "count": 4 },
   "seconds": 1
 }

@@ -2,7 +2,7 @@
   "id": "voxeltech:cat",
   "name": "Cat",
   "body": { "width": 0.5, "height": 0.6, "eye_height": 0.44 },
-  "movement": { "walk": { "speed": 3, "jump_speed": 9 } },
+  "movement": { "walk": { "speed": 3, "run_speed": 5.5, "jump_speed": 9 } },
   "appearance": {
     "slots": ["skin"],
     "default": { "skin": "voxeltech:cat_orange_tabby" }
@@ -20,5 +20,28 @@
     { "name": "back_left_leg", "size": [4, 9, 2], "at": [-8, 0, -3], "pivot": [-6.5, 8, -2] }
   ],
   "animation": "voxeltech:feline",
-  "stride": 0.49
+  "stride": 0.49,
+  "life": {
+    "health": 50,
+    "temperament": "passive",
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 2,
+        "radius": 10
+      },
+      {
+        "goal": "sit",
+        "weight": 3
+      },
+      {
+        "goal": "idle",
+        "weight": 2
+      },
+      {
+        "goal": "look_around",
+        "weight": 2
+      }
+    ]
+  }
 }

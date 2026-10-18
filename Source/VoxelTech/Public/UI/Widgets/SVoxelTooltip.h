@@ -5,11 +5,14 @@
 
 class UVoxelItemsSubsystem;
 
+class FVoxelGameplayCore;
+
 /**
  * The game's tooltip: a small pane of glass with raised edges. For an item it says what the item is (its name,
  * kind, stack size and how many the player carries) and the keys that work on it (R recipes, U uses,
- * A bookmark); otherwise it shows its text, such as a stat's name. It shows nothing while it has neither, such
- * as over an empty slot.
+ * A bookmark); while Shift is held it adds the item's tags (voxel.Ui.TooltipInfo: their names, or its ID and
+ * every tag for debugging). Otherwise it shows its text, such as a stat's name. It shows nothing while it has
+ * neither, such as over an empty slot.
  */
 class VOXELTECH_API SVoxelTooltip : public SToolTip
 {
@@ -19,6 +22,8 @@ public:
 		SLATE_ATTRIBUTE(FString, Item)
 		/** Shown instead while there is no item. */
 		SLATE_ATTRIBUTE(FText, Text)
+		/** The item tag a recipe's slot takes any item of (such as "c:planks"), its items cycling through Item; said under the name. */
+		SLATE_ARGUMENT(FString, AnyOf)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -26,11 +31,27 @@ public:
 	virtual bool IsEmpty() const override;
 
 private:
+	const FVoxelGameplayCore* Core() const;
 	FText Name() const;
+	/** Writes both versions of the tag line for the tag a slot takes any item of, or none for an empty AnyOf. */
+	void WriteTagLine(const FString& AnyOf);
+	/** "Any Planks", or "#c:planks" for debugging; empty when the slot takes one item. */
+	const FText& TagLine() const;
 	/** "Block · stacks to 64 · you carry 16". */
 	FText Details() const;
+	/** What Shift shows: the item's tag names, or its ID and every tag for debugging; empty when there is nothing to show. */
+	const FText& ShiftDetails() const;
+	/** Writes the shown item's tags into the Shift texts when the item changed (a tag slot cycling, a slot's stack changing). */
+	void ReadTags() const;
 
 	TWeakObjectPtr<UVoxelItemsSubsystem> Items;
 	TAttribute<FString> Item;
 	TAttribute<FText> Text;
+	/** The tag line, written once: AnyOf never changes. */
+	FText AnyOfFriendly;
+	FText AnyOfDebug;
+	/** The Shift texts of the item they were written for, so a frame only rereads them when the item changed. */
+	mutable FString TaggedItem;
+	mutable FText TagsFriendly;
+	mutable FText TagsDebug;
 };

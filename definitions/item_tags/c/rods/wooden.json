@@ -1,0 +1,7 @@
+{
+  "id": "c:rods/wooden",
+  "name": "Sticks",
+  "values": [
+    "voxeltech:stick"
+  ]
+}

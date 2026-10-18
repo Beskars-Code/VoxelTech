@@ -1,0 +1,11 @@
+{
+  "id": "voxeltech:fertile",
+  "name": "Fertile Soil",
+  "values": [
+    "#c:dirts",
+    "voxeltech:peat",
+    "voxeltech:jungle_grass",
+    "voxeltech:savanna_grass",
+    "voxeltech:moonlit_grass"
+  ]
+}

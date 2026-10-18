@@ -2,7 +2,7 @@
   "id": "voxeltech:llama",
   "name": "Llama",
   "body": { "width": 0.9, "height": 1.8, "eye_height": 1.7 },
-  "movement": { "walk": { "speed": 2.5, "jump_speed": 8 } },
+  "movement": { "walk": { "speed": 2.5, "run_speed": 4.5, "jump_speed": 8 } },
   "appearance": {
     "slots": ["skin"],
     "default": { "skin": "voxeltech:llama_cream" }
@@ -21,5 +21,59 @@
     { "name": "back_left_leg", "size": [8, 23, 8], "at": [-18, 0, -8], "pivot": [-14, 21, -4] }
   ],
   "stride": 1.35,
-  "animation": "voxeltech:llama"
+  "animation": "voxeltech:llama",
+  "life": {
+    "health": 100,
+    "temperament": "neutral",
+    "attack": {
+      "damage": 10,
+      "reach": 1.2,
+      "every": 2.0
+    },
+    "sight": 12,
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 3,
+        "radius": 12
+      },
+      {
+        "goal": "graze",
+        "weight": 2,
+        "on": [
+          "#voxeltech:grazing"
+        ]
+      },
+      {
+        "goal": "idle",
+        "weight": 2
+      },
+      {
+        "goal": "look_around",
+        "weight": 2
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block",
+          "#c:stones",
+          "voxeltech:snow"
+        ],
+        "biomes": [
+          "voxeltech:savanna",
+          "voxeltech:baobab_savanna",
+          "voxeltech:highland_moor",
+          "voxeltech:table_mountains",
+          "voxeltech:stony_peaks",
+          "voxeltech:painted_mountains"
+        ],
+        "group": [
+          2,
+          4
+        ],
+        "weight": 5
+      }
+    ]
+  }
 }

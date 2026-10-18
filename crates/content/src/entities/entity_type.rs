@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use super::life::Life;
 use super::stat::Stat;
 use crate::animations::Animation;
 use crate::content_id::ContentId;
@@ -24,6 +25,8 @@ pub struct EntityType {
     pub animation: Option<Animation>,
     /// The values the server keeps for each creature of this type, such as health.
     pub stats: Vec<Stat>,
+    /// How it lives in the world on its own. None: it never moves by itself (the player).
+    pub life: Option<Life>,
 }
 
 impl EntityType {
@@ -98,6 +101,19 @@ pub struct Walk {
     /// Blocks per second when flying, for creatures that can fly (the player in creative). None: it never flies.
     #[serde(default)]
     pub fly_speed: Option<f32>,
+    /// It moves on the ground in hops instead of steps (frogs, rabbits). None: it walks.
+    #[serde(default)]
+    pub hops: Option<Hops>,
+}
+
+/// Moving on the ground in hops: each a jump at the creature's jump speed.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hops {
+    /// Blocks covered per hop, at most.
+    pub length: f32,
+    /// Seconds it rests on the ground before each hop.
+    pub rest: f32,
 }
 
 impl Walk {

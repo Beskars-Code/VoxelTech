@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/garnierite",
+  "name": "Garnierite Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/garnierite"
+  ]
+}

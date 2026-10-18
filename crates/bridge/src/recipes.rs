@@ -7,7 +7,7 @@ use std::ptr;
 use content::{GRID_CELLS, GridItems, ItemCount, Recipe, RecipeShape, Station, crafts_allowed};
 
 use crate::gameplay::VtGameplay;
-use crate::{VtText, slice, text};
+use crate::{VtText, borrowed, slice, text};
 
 /// Some number of one item.
 #[repr(C)]
@@ -69,19 +69,19 @@ pub unsafe extern "C" fn vt_recipe(gameplay: *const VtGameplay, index: u32, out:
     };
 }
 
-/// Ingredient N of recipe `index`: an item one craft uses and how many grid
-/// cells hold it. Its text lives as long as `gameplay`.
+/// Ingredient N of recipe `index`: an item one craft uses, or `#` and an item tag's ID for any of its items
+/// (`vt_tag_member`), and how many grid cells hold it. Its text lives as long as `gameplay`.
 ///
 /// # Safety
 /// `gameplay` must be live, `index` below the recipe count and `ingredient` below its ingredient count.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vt_recipe_ingredient(gameplay: *const VtGameplay, index: u32, ingredient: u32) -> VtItemCount {
-    let (item, count) = recipe(unsafe { &*gameplay }, index).shape.ingredients()[ingredient as usize];
-    VtItemCount { item: borrowed(item), count }
+    let (ingredient, count) = recipe(unsafe { &*gameplay }, index).shape.ingredients()[ingredient as usize];
+    VtItemCount { item: borrowed(ingredient.label()), count }
 }
 
 /// Cell N of a shaped recipe's drawing, row by row from the top left: its
-/// item, or an empty text for an empty cell (and for any cell of a shapeless
+/// item (or `#` and an item tag's ID), or an empty text for an empty cell (and for any cell of a shapeless
 /// recipe). Its text lives as long as `gameplay`.
 ///
 /// # Safety
@@ -89,7 +89,7 @@ pub unsafe extern "C" fn vt_recipe_ingredient(gameplay: *const VtGameplay, index
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vt_recipe_cell(gameplay: *const VtGameplay, index: u32, cell: u32) -> VtText {
     let item = match &recipe(unsafe { &*gameplay }, index).shape {
-        RecipeShape::Shaped(pattern) => pattern.cells.get(cell as usize).and_then(Option::as_deref),
+        RecipeShape::Shaped(pattern) => pattern.cells.get(cell as usize).and_then(Option::as_ref).map(|ingredient| ingredient.label()),
         RecipeShape::Shapeless(_) => None,
     };
     borrowed(item.unwrap_or(""))
@@ -123,9 +123,6 @@ fn item_count(count: &ItemCount) -> VtItemCount {
     VtItemCount { item: borrowed(&count.item), count: count.count }
 }
 
-fn borrowed(text: &str) -> VtText {
-    VtText { data: text.as_ptr(), length: text.len() }
-}
 
 fn station_name(station: Station) -> &'static str {
     match station {

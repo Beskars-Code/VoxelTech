@@ -1,6 +1,8 @@
 #include "Building/VoxelBuildingComponent.h"
 
 #include "Connection/VoxelConnectionSubsystem.h"
+#include "Creatures/VoxelCreatureActor.h"
+#include "Creatures/VoxelCreaturesSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -19,6 +21,8 @@ namespace
 	constexpr double ReachBlocks = 5.0;
 	/** While a button stays held, another break or place every this many seconds. */
 	constexpr float RepeatSeconds = 0.25f;
+	/** Hits on a creature come at most this often while the button stays held. */
+	constexpr float AttackSeconds = 0.45f;
 	constexpr int32 HotbarSlots = 9;
 	/** The outline sits just outside the block, this thick, in centimeters. */
 	constexpr float OutlineGrow = 0.4f;
@@ -230,6 +234,16 @@ void UVoxelBuildingComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	BreakCooldown = FMath::Max(0.f, BreakCooldown - DeltaTime);
 	PlaceCooldown = FMath::Max(0.f, PlaceCooldown - DeltaTime);
 	Aimed = Aim();
+	AimedCreature = AimCreature();
+	if (AimedCreature)
+	{
+		// The creature stands in front of whatever block the aim goes on to.
+		Aimed.Reset();
+		if (bBreakHeld)
+		{
+			Attack(*AimedCreature);
+		}
+	}
 	ShowOutline(Aimed);
 	if (!Aimed)
 	{
@@ -269,11 +283,36 @@ TOptional<UVoxelBuildingComponent::FTarget> UVoxelBuildingComponent::AimAlong(co
 		// A plant only stops the aim where it has voxels: beside a torch, the aim goes on to the block behind.
 		if (Core.Block(Terrain.BlockAt(Ray.Cell)).bTargetable && Terrain.IsAimedAt(Ray.Cell, Start, Direction))
 		{
-			return FTarget{Ray.Cell, Ray.Face};
+			return FTarget{Ray.Cell, Ray.Face, Ray.Travelled};
 		}
 		Ray.Advance();
 	}
 	return {};
+}
+
+TOptional<uint64> UVoxelBuildingComponent::AimCreature() const
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const UVoxelCreaturesSubsystem* Creatures = GetWorld()->GetSubsystem<UVoxelCreaturesSubsystem>();
+	if (!Pawn || !Creatures)
+	{
+		return {};
+	}
+	const double Reach = (Aimed ? FMath::Min(Aimed->Distance, ReachBlocks) : ReachBlocks) * FVoxelTerrainCore::BlockSize;
+	double Distance = 0.0;
+	const AVoxelCreatureActor* Creature = Creatures->FindAimed(Pawn->GetPawnViewLocation(), Pawn->GetControlRotation().Vector(), Reach, Distance);
+	return Creature ? TOptional<uint64>(Creature->GetCreatureId()) : TOptional<uint64>();
+}
+
+void UVoxelBuildingComponent::Attack(uint64 Creature)
+{
+	bPlacedLast = false;
+	if (BreakCooldown > 0.f)
+	{
+		return;
+	}
+	ConnectionOf(GetWorld())->Reducers->AttackCreature(Creature);
+	BreakCooldown = AttackSeconds;
 }
 
 void UVoxelBuildingComponent::Break(const FTarget& Target, float DeltaTime)

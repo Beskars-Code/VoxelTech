@@ -1,6 +1,8 @@
 #include "Horizon/Cache/VoxelHorizonCache.h"
 
 #include "Async/Async.h"
+#include "Horizon/Cache/VoxelHorizonCodec.h"
+#include "Misc/ScopeExit.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
@@ -13,10 +15,9 @@
 
 namespace
 {
-	constexpr uint32 Magic = 0x48435456;
-	constexpr uint32 Version = 7;
+	constexpr uint32 Version = VoxelHorizonCodec::Version;
 	constexpr int64 MaxDiskBytes = 512ll * 1024 * 1024;
-	constexpr int64 MaxPayloadBytes = 8ll * 1024 * 1024;
+	constexpr int64 MaxPayloadBytes = VoxelHorizonCodec::MaxPayloadBytes;
 	constexpr int32 MaxFiles = 4096;
 	TAutoConsoleVariable<int32> DiskCache(TEXT("voxel.Horizon.DiskCache"), 1, TEXT("Reuse versioned horizon tiles on disk. Zero measures generation without disk cache."));
 
@@ -43,90 +44,6 @@ namespace
 		return Digest(Bytes);
 	}
 
-	bool ArchiveCount(FArchive& Archive, int32& Count, int32 Stride)
-	{
-		Archive << Count;
-		if (!Archive.IsLoading()) { return !Archive.IsError(); }
-		const int64 Remaining = Archive.TotalSize() - Archive.Tell();
-		if (Count < 0 || Count > MaxPayloadBytes / Stride || static_cast<int64>(Count) * Stride > Remaining)
-		{
-			Archive.SetError();
-			return false;
-		}
-		return !Archive.IsError();
-	}
-
-	template<typename T, typename F>
-	void ArchiveArray(FArchive& Archive, TArray<T>& Values, int32 Stride, F Serialize)
-	{
-		int32 Count = Values.Num();
-		if (!ArchiveCount(Archive, Count, Stride)) { return; }
-		if (Archive.IsLoading()) { Values.SetNumUninitialized(Count); }
-		for (auto& Value : Values) { Serialize(Archive, Value); }
-	}
-
-	void ArchiveMesh(FArchive& Archive, FVoxelHorizonMesh& Mesh)
-	{
-		ArchiveArray(Archive, Mesh.Vertices, 32, [](FArchive& Ar, FVoxelHorizonVertex& Vertex)
-		{
-			Ar << Vertex.Position << Vertex.Tangent.Vector.Packed << Vertex.Normal.Vector.Packed << Vertex.UV << Vertex.Color;
-		});
-		ArchiveArray(Archive, Mesh.Triangles, 4, [](FArchive& Ar, uint32& Index) { Ar << Index; });
-	}
-
-	bool ValidMesh(const FVoxelHorizonMesh& Mesh)
-	{
-		if (Mesh.Triangles.Num() % 3 != 0) { return false; }
-		if (Mesh.Vertices.ContainsByPredicate([](const auto& Vertex) { return Vertex.Position.ContainsNaN() || Vertex.UV.ContainsNaN(); })) { return false; }
-		return !Mesh.Triangles.ContainsByPredicate([Count = Mesh.Vertices.Num()](uint32 Index) { return Index >= static_cast<uint32>(Count); });
-	}
-
-	void ArchiveSurface(FArchive& Ar, FVoxelHorizonSurface& Surface)
-	{
-		ArchiveArray(Ar, Surface.Heights, 4, [](FArchive& A, float& Value) { A << Value; });
-		Ar << Surface.HeightBounds << Surface.CoarseningError << Surface.bShoreline << Surface.bCanMorph;
-	}
-
-	bool ValidSurface(const FVoxelHorizonSurface& Surface)
-	{
-		if (Surface.Heights.Num() != FVoxelHorizonSurface::Side * FVoxelHorizonSurface::Side) { return false; }
-		if (Surface.HeightBounds.ContainsNaN() || !FMath::IsFinite(Surface.CoarseningError)) { return false; }
-		return Surface.HeightBounds.X <= Surface.HeightBounds.Y;
-	}
-
-	bool ValidTile(const FVoxelHorizonMeshes& Meshes)
-	{
-		if (!ValidSurface(Meshes.Surface)) { return false; }
-		if (Meshes.Surface.Heights.ContainsByPredicate([](float Value) { return !FMath::IsFinite(Value); })) { return false; }
-		return ValidMesh(Meshes.Solid) && ValidMesh(Meshes.Water);
-	}
-
-	bool Decode(const TArray<uint8>& Bytes, FVoxelHorizonMeshes& Meshes)
-	{
-		FMemoryReader Archive(Bytes);
-		uint32 Header = 0, Format = 0;
-		Archive << Header << Format;
-		if (Header != Magic || Format != Version) { return false; }
-		ArchiveMesh(Archive, Meshes.Solid);
-		ArchiveMesh(Archive, Meshes.Water);
-		ArchiveSurface(Archive, Meshes.Surface);
-		if (Archive.IsError() || !Archive.AtEnd()) { return false; }
-		return ValidTile(Meshes);
-	}
-
-	TArray<uint8> Encode(const FVoxelHorizonMeshes& Meshes)
-	{
-		TArray<uint8> Bytes;
-		FMemoryWriter Archive(Bytes);
-		uint32 Header = Magic, Format = Version;
-		Archive << Header << Format;
-		// The writer only reads these arrays; it never changes the source tile.
-		ArchiveMesh(Archive, const_cast<FVoxelHorizonMesh&>(Meshes.Solid));
-		ArchiveMesh(Archive, const_cast<FVoxelHorizonMesh&>(Meshes.Water));
-		ArchiveSurface(Archive, const_cast<FVoxelHorizonSurface&>(Meshes.Surface));
-		return Bytes;
-	}
-
 	bool ReadPayload(const FString& Path, TArray<uint8>& Bytes)
 	{
 		const int64 Size = IFileManager::Get().FileSize(*Path);
@@ -142,12 +59,23 @@ namespace
 		IFileManager::Get().Delete(*Temporary, false, true);
 		return Moved;
 	}
+
+	void WriteSection(FArchive& Ar, const FVoxelHorizonEditedSection& Section)
+	{
+		int32 X = Section.Chunk.X, Z = Section.Chunk.Y, Level = Section.Level;
+		Ar << X << Z << Level;
+		FSHAHash Identity = Section.Identity;
+		Ar.Serialize(Identity.Hash, sizeof(Identity.Hash));
+	}
 }
 
-FVoxelHorizonCache::FVoxelHorizonCache(const TArray<FDefinitionFileType>& Files, const TArray<FBlockPaletteType>& Palette, uint64 Seed)
+FVoxelHorizonCache::FVoxelHorizonCache(const TArray<FDefinitionFileType>& Files, const TArray<FBlockPaletteType>& Palette, uint64 Seed, uint32 InHeight)
+	: Height(InHeight)
 {
 	Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("HorizonCache"));
-	World = Root / WorldKey(Files, Palette, Seed);
+	const FString WorldHash = WorldKey(Files, Palette, Seed);
+	Identity.FromString(WorldHash);
+	World = Root / WorldHash;
 	IFileManager::Get().MakeDirectory(*World, true);
 	FSystemWideCriticalSection Turn(TEXT("VoxelTechHorizonDiskCache"), FTimespan::FromMilliseconds(250));
 	if (Turn.IsValid()) { Index(); MakeRoom(0); }
@@ -155,7 +83,7 @@ FVoxelHorizonCache::FVoxelHorizonCache(const TArray<FDefinitionFileType>& Files,
 
 FVoxelHorizonCache::~FVoxelHorizonCache()
 {
-	if (!bDiscard) { return; }
+	if (!bDiscard.Load()) { return; }
 	Async(EAsyncExecution::ThreadPool, [Folder = World]() { IFileManager::Get().DeleteDirectory(*Folder, false, true); });
 }
 
@@ -177,61 +105,144 @@ void FVoxelHorizonCache::Index()
 	for (const auto& Path : Orphans) { IFileManager::Get().Delete(*Path, false, true); }
 }
 
-FString FVoxelHorizonCache::Key(const FIntVector& Tile, const TArray<FVoxelHorizonStrip>& Strips, const TArray<float>& ParentHeights) const
+FSHAHash FVoxelHorizonCache::BaseInputKey(const FVoxelHorizonSourceInput& Input) const
 {
 	TArray<uint8> Bytes;
-	FMemoryWriter Archive(Bytes);
-	int32 X = Tile.X, Y = Tile.Y, Level = Tile.Z, Count = Strips.Num();
-	Archive << X << Y << Level << Count;
-	for (float Height : ParentHeights) { Archive << Height; }
-	for (FVoxelHorizonStrip Strip : Strips)
+	FMemoryWriter Ar(Bytes);
+	FSHAHash WorldHash = Identity;
+	Ar.Serialize(WorldHash.Hash, sizeof(WorldHash.Hash));
+	FIntVector Tile = Input.Tile;
+	Ar << Tile.X << Tile.Y << Tile.Z;
+	auto Sections = Input.Sections;
+	Sections.Sort([](const auto& A, const auto& B)
 	{
-		Archive << Strip.Block.X << Strip.Block.Y << Strip.Level;
-		for (uint16& Block : Strip.Blocks) { Archive << Block; }
-	}
-	return World / (Digest(Bytes) + TEXT(".vth"));
+		if (A->Chunk.X != B->Chunk.X) { return A->Chunk.X < B->Chunk.X; }
+		if (A->Chunk.Y != B->Chunk.Y) { return A->Chunk.Y < B->Chunk.Y; }
+		return A->Level < B->Level;
+	});
+	int32 Count = Sections.Num();
+	Ar << Count;
+	for (const auto& Section : Sections) { WriteSection(Ar, *Section); }
+	return FSHA1::HashBuffer(Bytes.GetData(), Bytes.Num());
 }
 
-bool FVoxelHorizonCache::Load(const FString& Key, FVoxelHorizonMeshes& Meshes)
+FSHAHash FVoxelHorizonCache::SourceFingerprint(const FVoxelHorizonSourceInput& Input) const
+{
+	TArray<uint8> Bytes;
+	FMemoryWriter Ar(Bytes);
+	FSHAHash Base = BaseInputKey(Input);
+	Ar.Serialize(Base.Hash, sizeof(Base.Hash));
+	for (const auto& Child : Input.Children)
+	{
+		FSHAHash ChildIdentity;
+		if (Child.IsValid()) { ChildIdentity = Child->GetIdentity(); }
+		Ar.Serialize(ChildIdentity.Hash, sizeof(ChildIdentity.Hash));
+	}
+	return FSHA1::HashBuffer(Bytes.GetData(), Bytes.Num());
+}
+
+FString FVoxelHorizonCache::FaceKey(const FSHAHash& SourceIdentity) const
+{
+	TArray<uint8> Bytes;
+	FMemoryWriter Ar(Bytes);
+	FSHAHash Source = SourceIdentity;
+	uint32 ClosedPerimeterVersion = 1;
+	Ar.Serialize(Source.Hash, sizeof(Source.Hash));
+	Ar << ClosedPerimeterVersion;
+	return World / (Digest(Bytes) + TEXT("_f.vth"));
+}
+
+FVoxelHorizonVolumePtr FVoxelHorizonCache::LoadSource(const FSHAHash& Key, const FIntVector& Tile, uint64 MaxRuns,
+	TSharedRef<FVoxelHorizonVolumeMemory, ESPMode::ThreadSafe> Memory, FSHAHash& Fingerprint)
+{
+	if (!DiskCache.GetValueOnAnyThread()) { return {}; }
+	FScopeLock Lock(&Guard);
+	TArray<uint8> Bytes;
+	const FString Path = World / (Key.ToString() + TEXT("_s.vth"));
+	if (!ReadPayload(Path, Bytes)) { ++Misses; return {}; }
+	FVoxelHorizonVolumeContext Context{Identity, Tile, Height};
+	auto Volume = VoxelHorizonCodec::DecodeSource(Bytes, Context, MoveTemp(Memory), MaxRuns, Fingerprint);
+	if (!Volume.IsValid()) { ++Misses; return {}; }
+	Touch(Path, Bytes.Num());
+	++Hits;
+	return Volume;
+}
+
+bool FVoxelHorizonCache::LoadFaces(const FString& Key, FVoxelHorizonMeshes& Meshes, uint64 MaxFaces)
 {
 	if (!DiskCache.GetValueOnAnyThread()) { return false; }
 	FScopeLock Lock(&Guard);
 	TArray<uint8> Bytes;
 	if (!ReadPayload(Key, Bytes)) { ++Misses; return false; }
 	FVoxelHorizonMeshes Loaded;
-	if (!Decode(Bytes, Loaded)) { ++Misses; return false; }
+	if (!VoxelHorizonCodec::DecodeFaces(Bytes, Loaded, MaxFaces)) { ++Misses; return false; }
 	Touch(Key, Bytes.Num());
 	Meshes = MoveTemp(Loaded);
 	++Hits;
 	return true;
 }
 
-void FVoxelHorizonCache::Store(const FString& Key, const FVoxelHorizonMeshes& Meshes)
+void FVoxelHorizonCache::StoreFaces(const FString& Key, const FVoxelHorizonMeshes& Meshes)
 {
 	if (!DiskCache.GetValueOnAnyThread()) { return; }
-	StorePayload(Key, Encode(Meshes));
+	StorePayload(Key, VoxelHorizonCodec::EncodeFaces(Meshes));
 }
 
-void FVoxelHorizonCache::StorePayload(const FString& Key, const TArray<uint8>& Bytes)
+uint64 FVoxelHorizonCache::BeginSourceWrite(const FString& Key)
 {
-	if (Bytes.Num() > MaxPayloadBytes) { return; }
 	FScopeLock Lock(&Guard);
+	if (bDiscard.Load()) { return 0; }
+	if (SourceWrites.Num() >= MaxFiles && !SourceWrites.Contains(Key)) { return 0; }
+	const uint64 Token = ++NextWriteToken;
+	SourceWrites.Add(Key, Token);
+	return Token;
+}
+
+void FVoxelHorizonCache::QueueStoreSource(const FSHAHash& Key, const FSHAHash& Fingerprint, FVoxelHorizonVolumePtr Volume,
+	TSharedPtr<FVoxelHorizonWorkReservation, ESPMode::ThreadSafe> Work)
+{
+	if (!DiskCache.GetValueOnAnyThread()) { return; }
+	if (!Work.IsValid()) { return; }
+	const FString Path = World / (Key.ToString() + TEXT("_s.vth"));
+	const uint64 Token = BeginSourceWrite(Path);
+	if (!Token) { return; }
+	Async(EAsyncExecution::ThreadPool, [Self = AsShared(), Path, Fingerprint, Volume = MoveTemp(Volume), Work = MoveTemp(Work), Token]()
+	{
+		Self->StorePayload(Path, VoxelHorizonCodec::EncodeSource(*Volume, Fingerprint), Token);
+	});
+}
+
+void FVoxelHorizonCache::StorePayload(const FString& Key, const TArray<uint8>& Bytes, uint64 Token)
+{
+	FScopeLock Lock(&Guard);
+	ON_SCOPE_EXIT { if (Token && SourceWrites.FindRef(Key) == Token) { SourceWrites.Remove(Key); } };
+	if (Bytes.Num() > MaxPayloadBytes) { return; }
+	if (bDiscard.Load()) { return; }
+	if (Token && SourceWrites.FindRef(Key) != Token) { return; }
+	StoreLocked(Key, Bytes);
+}
+
+void FVoxelHorizonCache::StoreLocked(const FString& Key, const TArray<uint8>& Bytes)
+{
 	FSystemWideCriticalSection Turn(TEXT("VoxelTechHorizonDiskCache"), FTimespan::FromMilliseconds(250));
 	if (!Turn.IsValid()) { return; }
 	Index();
-	if (!Remove(Key) || !MakeRoom(Bytes.Num())) { return; }
-	if (!WritePayload(Key, Bytes)) { return; }
+	TOptional<FEntry> Old;
+	if (const FEntry* Existing = Entries.Find(Key))
+	{
+		Old = *Existing;
+		Entries.Remove(Key);
+		DiskBytes -= Old->Bytes;
+	}
+	bool Written = false;
+	ON_SCOPE_EXIT
+	{
+		if (Written) { return; }
+		if (Old.IsSet()) { Entries.Add(Key, *Old); DiskBytes += Old->Bytes; }
+	};
+	if (!MakeRoom(Bytes.Num()) || !WritePayload(Key, Bytes)) { return; }
+	Written = true;
 	Touch(Key, Bytes.Num());
-}
-
-bool FVoxelHorizonCache::Remove(const FString& Path)
-{
-	const FEntry* Existing = Entries.Find(Path);
-	if (!Existing) { return true; }
-	if (!IFileManager::Get().Delete(*Path, false, true)) { return false; }
-	DiskBytes -= Existing->Bytes;
-	Entries.Remove(Path);
-	return true;
 }
 
 void FVoxelHorizonCache::Touch(const FString& Path, int64 Bytes)

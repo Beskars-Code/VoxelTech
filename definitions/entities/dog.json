@@ -2,7 +2,7 @@
   "id": "voxeltech:dog",
   "name": "Dog",
   "body": { "width": 0.6, "height": 0.8, "eye_height": 0.72 },
-  "movement": { "walk": { "speed": 3.5, "jump_speed": 8 } },
+  "movement": { "walk": { "speed": 3.5, "run_speed": 6.0, "jump_speed": 8 } },
   "appearance": {
     "slots": ["skin", "collar"],
     "default": { "skin": "voxeltech:dog_golden" }
@@ -22,5 +22,28 @@
     { "name": "back_left_leg", "size": [4, 13, 3], "at": [-12, 0, -4], "pivot": [-10, 11, -2.5], "bend": { "name": "back_left_shin", "below": 6 } }
   ],
   "animation": "voxeltech:canine",
-  "stride": 0.79
+  "stride": 0.79,
+  "life": {
+    "health": 40,
+    "temperament": "passive",
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 3,
+        "radius": 10
+      },
+      {
+        "goal": "sit",
+        "weight": 2
+      },
+      {
+        "goal": "idle",
+        "weight": 1
+      },
+      {
+        "goal": "look_around",
+        "weight": 2
+      }
+    ]
+  }
 }

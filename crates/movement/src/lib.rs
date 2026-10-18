@@ -6,9 +6,12 @@
 //! (and blocks per second), with `x` east, `y` up and `z` south.
 
 mod collide;
+mod route;
 mod walk;
 
 use content::{Body, Movement, Physics};
+
+pub use route::{Gait, Route, Sample, duration, sample};
 
 /// The length of one step: the game runs 60 steps per second.
 pub const STEP_SECONDS: f64 = 1.0 / 60.0;
@@ -30,7 +33,7 @@ pub struct Motion {
 }
 
 /// What the creature wants to do this step.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Input {
     /// The direction to move in, along x and z. Longer than 1 counts as 1.
     pub direction: [f64; 2],
@@ -41,6 +44,9 @@ pub struct Input {
     pub fly: bool,
     /// While flying: 1 to rise, -1 to sink, 0 to hover.
     pub rise: f64,
+    /// Multiplies the speed of walking, running and flying (across, up and down): 1 is
+    /// normal (`/speed`, speed items). Jumping and falling keep theirs.
+    pub speed: f64,
 }
 
 /// Moves the creature by one step of `STEP_SECONDS`.

@@ -26,12 +26,16 @@ public:
 	{
 		FIntVector Block;
 		FIntVector Face;
+		/** How far along the aim the block is, in blocks. */
+		double Distance = 0.0;
 	};
 
 	UVoxelBuildingComponent();
 
 	/** The block aimed at within reach, as of this frame's tick; unset when none is. */
 	const TOptional<FTarget>& GetTarget() const { return Aimed; }
+	/** The server's ID of the creature aimed at (nearer than any block), as of this frame's tick; unset when none is. */
+	TOptional<uint64> GetAimedCreature() const { return AimedCreature; }
 
 	/** The hotbar slot the hand holds, 0 to 8. */
 	int32 GetSelectedSlot() const { return SelectedSlot; }
@@ -70,6 +74,10 @@ private:
 	/** The first block within reach whose shape the ray from Start along Direction (blocks) meets. */
 	TOptional<FTarget> AimAlong(const FVector& Start, const FVector& Direction, const FVoxelGameplayCore& Core,
 		const UVoxelTerrainSubsystem& Terrain) const;
+	/** The creature the view aims at, nearer than the aimed block (Aimed, so call it after Aim). */
+	TOptional<uint64> AimCreature() const;
+	/** Hits a creature, at most every AttackSeconds while the button stays held. */
+	void Attack(uint64 Creature);
 	void Break(const FTarget& Target, float DeltaTime);
 	void StartBreaking(const FIntVector& Block);
 	void AskToBreak(const FIntVector& Block);
@@ -83,6 +91,7 @@ private:
 
 	/** What Aim found this frame. */
 	TOptional<FTarget> Aimed;
+	TOptional<uint64> AimedCreature;
 	int32 SelectedSlot = 0;
 	bool bBreakHeld = false;
 	bool bPlaceHeld = false;

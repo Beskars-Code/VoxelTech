@@ -1,0 +1,748 @@
+{
+  "id": "voxeltech:firefly_spectrum",
+  "name": "Spectrum firefly",
+  "entity": "voxeltech:firefly",
+  "slot": "skin",
+  "colors": {
+    "shell": "#2a2420",
+    "head": "#2f2622",
+    "eye": "#0b0b0b",
+    "belly": "#3a3029",
+    "shield": "#e9b44c",
+    "shield_red": "#c9452e",
+    "shield_spot": "#1b1714",
+    "elytra": "#241f1b",
+    "margin": "#c9a24a",
+    "membrane": "#dcefd2",
+    "vein": "#a9c29c",
+    "antenna": "#1e1916",
+    "leg": "#1e1916",
+    "lantern": "#c6ff3d",
+    "lantern_light": "#ecff70",
+    "lantern_dark": "#96e02c"
+  },
+  "glow": {
+    "colors": [
+      "lantern",
+      "lantern_light",
+      "lantern_dark"
+    ],
+    "strength": 1
+  },
+  "vary": {
+    "colors": [
+      "lantern",
+      "lantern_light",
+      "lantern_dark",
+      "membrane",
+      "vein"
+    ],
+    "hue": 180
+  },
+  "parts": {
+    "body": [
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            2,
+            3,
+            4
+          ],
+          "color": "shell"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            2,
+            0,
+            4
+          ],
+          "color": "belly"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            3,
+            0
+          ],
+          "to": [
+            1,
+            3,
+            4
+          ],
+          "color": "elytra"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            3,
+            0
+          ],
+          "to": [
+            1,
+            3,
+            0
+          ],
+          "color": "margin"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            3,
+            4
+          ],
+          "to": [
+            1,
+            3,
+            4
+          ],
+          "color": "margin"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            3,
+            0,
+            1
+          ],
+          "to": [
+            4,
+            2,
+            3
+          ],
+          "color": "head"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            4,
+            1,
+            1
+          ],
+          "to": [
+            4,
+            1,
+            1
+          ],
+          "color": "eye"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            4,
+            1,
+            3
+          ],
+          "to": [
+            4,
+            1,
+            3
+          ],
+          "color": "eye"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            3,
+            0
+          ],
+          "to": [
+            4,
+            3,
+            4
+          ],
+          "color": "shield"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            3,
+            3,
+            1
+          ],
+          "to": [
+            4,
+            3,
+            1
+          ],
+          "color": "shield_red"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            3,
+            3,
+            3
+          ],
+          "to": [
+            4,
+            3,
+            3
+          ],
+          "color": "shield_red"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            3,
+            2
+          ],
+          "to": [
+            4,
+            3,
+            2
+          ],
+          "color": "shield_spot"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            4,
+            3,
+            0
+          ],
+          "to": [
+            4,
+            3,
+            0
+          ],
+          "color": "empty"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            4,
+            3,
+            4
+          ],
+          "to": [
+            4,
+            3,
+            4
+          ],
+          "color": "empty"
+        }
+      }
+    ],
+    "lantern": [
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            4,
+            3,
+            4
+          ],
+          "color": "lantern"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            0,
+            0
+          ],
+          "to": [
+            2,
+            2,
+            4
+          ],
+          "color": "lantern_dark"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            1,
+            1
+          ],
+          "to": [
+            0,
+            2,
+            3
+          ],
+          "color": "lantern_light"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            3,
+            0
+          ],
+          "to": [
+            4,
+            3,
+            4
+          ],
+          "color": "elytra"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            3,
+            0
+          ],
+          "to": [
+            4,
+            3,
+            0
+          ],
+          "color": "margin"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            3,
+            4
+          ],
+          "to": [
+            4,
+            3,
+            4
+          ],
+          "color": "margin"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            0,
+            0,
+            0
+          ],
+          "color": "empty"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            4
+          ],
+          "to": [
+            0,
+            0,
+            4
+          ],
+          "color": "empty"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            3,
+            0
+          ],
+          "to": [
+            0,
+            3,
+            0
+          ],
+          "color": "empty"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            3,
+            4
+          ],
+          "to": [
+            0,
+            3,
+            4
+          ],
+          "color": "empty"
+        }
+      }
+    ],
+    "right_wing": [
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            5,
+            0,
+            2
+          ],
+          "color": "membrane"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            0
+          ],
+          "to": [
+            5,
+            0,
+            0
+          ],
+          "color": "vein"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            5,
+            0,
+            0
+          ],
+          "to": [
+            5,
+            0,
+            2
+          ],
+          "color": "vein"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            0,
+            1
+          ],
+          "to": [
+            3,
+            0,
+            1
+          ],
+          "color": "vein"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            2
+          ],
+          "to": [
+            0,
+            0,
+            2
+          ],
+          "color": "empty"
+        }
+      }
+    ],
+    "left_wing": [
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            5,
+            0,
+            2
+          ],
+          "color": "membrane"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            1,
+            0,
+            2
+          ],
+          "to": [
+            5,
+            0,
+            2
+          ],
+          "color": "vein"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            5,
+            0,
+            0
+          ],
+          "to": [
+            5,
+            0,
+            2
+          ],
+          "color": "vein"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            0,
+            1
+          ],
+          "to": [
+            3,
+            0,
+            1
+          ],
+          "color": "vein"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            0,
+            0,
+            0
+          ],
+          "color": "empty"
+        }
+      }
+    ],
+    "right_antenna": [
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            0,
+            0,
+            0
+          ],
+          "color": "antenna"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            1,
+            1,
+            0
+          ],
+          "to": [
+            1,
+            1,
+            0
+          ],
+          "color": "antenna"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            2,
+            0
+          ],
+          "to": [
+            2,
+            2,
+            0
+          ],
+          "color": "antenna"
+        }
+      }
+    ],
+    "left_antenna": [
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            0,
+            0,
+            0
+          ],
+          "color": "antenna"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            1,
+            1,
+            0
+          ],
+          "to": [
+            1,
+            1,
+            0
+          ],
+          "color": "antenna"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            2,
+            0
+          ],
+          "to": [
+            2,
+            2,
+            0
+          ],
+          "color": "antenna"
+        }
+      }
+    ],
+    "legs": [
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            0,
+            1,
+            0
+          ],
+          "color": "leg"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            0,
+            0,
+            4
+          ],
+          "to": [
+            0,
+            1,
+            4
+          ],
+          "color": "leg"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            0,
+            0
+          ],
+          "to": [
+            2,
+            1,
+            0
+          ],
+          "color": "leg"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            2,
+            0,
+            4
+          ],
+          "to": [
+            2,
+            1,
+            4
+          ],
+          "color": "leg"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            4,
+            0,
+            0
+          ],
+          "to": [
+            4,
+            1,
+            0
+          ],
+          "color": "leg"
+        }
+      },
+      {
+        "box": {
+          "from": [
+            4,
+            0,
+            4
+          ],
+          "to": [
+            4,
+            1,
+            4
+          ],
+          "color": "leg"
+        }
+      }
+    ]
+  }
+}

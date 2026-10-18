@@ -15,7 +15,8 @@ class UVolumetricCloudComponent;
  * drives the engine's volumetric cloud material (coverage, density, storm clouds). Remembers
  * how thick the level made its fog, so clear weather's is that thick; the fog's color is the
  * weather's, lit as the sky lights the land, and under rock it turns into an even, black cave
- * fog. The sun, sky light and exposure belong to the sky (AVoxelSkyActor), which the weather
+ * fog. A second, uniform layer hides the finite horizon's edge even above the sea-level haze.
+ * The sun, sky light and exposure belong to the sky (AVoxelSkyActor), which the weather
  * tells how dark it is.
  */
 UCLASS()
@@ -32,11 +33,16 @@ public:
 private:
 	void FindFog(UWorld& World, double SeaLevel);
 	void FindClouds(UWorld& World);
+	void ApplyFog(const FVoxelWeatherSample& Weather);
+	void ApplyDistanceFog(float UnderRock);
 
 	TWeakObjectPtr<UExponentialHeightFogComponent> Fog;
 	TWeakObjectPtr<UVolumetricCloudComponent> Clouds;
 	float FogDensity = 0.f;
 	float FogFalloff = 0.f;
+	float FogOpacity = 1.f;
+	float FogCutoff = 0.f;
+	float FogEnd = 0.f;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> CloudMaterial;

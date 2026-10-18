@@ -1,0 +1,79 @@
+{
+  "id": "voxeltech:bird",
+  "name": "Bird",
+  "body": { "width": 0.3, "height": 0.3, "eye_height": 0.29 },
+  "movement": { "walk": { "speed": 1.5, "jump_speed": 7, "fly_speed": 5, "hops": { "length": 0.6, "rest": 0.25 } } },
+  "appearance": {
+    "slots": ["skin"],
+    "default": { "skin": "voxeltech:bird_robin" }
+  },
+  "equipment": { "slots": [] },
+  "parts": [
+    { "name": "body", "size": [9, 5, 7], "at": [-5, 3, -3], "pivot": [-0.5, 3.5, 0.5] },
+    { "name": "head", "size": [7, 6, 5], "at": [0, 6, -2], "pivot": [1.5, 7.5, 0.5], "parent": "body" },
+    { "name": "right_wing", "size": [8, 5, 1], "at": [-6, 3, 4], "pivot": [0.5, 7.5, 4], "parent": "body", "bend": { "name": "right_wingtip", "below": 2 } },
+    { "name": "left_wing", "size": [8, 5, 1], "at": [-6, 3, -4], "pivot": [0.5, 7.5, -3], "parent": "body", "bend": { "name": "left_wingtip", "below": 2 } },
+    { "name": "tail", "size": [8, 2, 3], "at": [-11, 5, -1], "pivot": [-4.5, 6, 0.5], "parent": "body" },
+    { "name": "right_leg", "size": [4, 4, 1], "at": [-1, 0, 2], "pivot": [0.5, 3.5, 2.5], "parent": "body" },
+    { "name": "left_leg", "size": [4, 4, 1], "at": [-1, 0, -1], "pivot": [0.5, 3.5, -0.5], "parent": "body" }
+  ],
+  "animation": "voxeltech:songbird",
+  "life": {
+    "health": 15,
+    "temperament": "passive",
+    "category": "ambient",
+    "goals": [
+      {
+        "goal": "perch",
+        "weight": 3,
+        "radius": 16,
+        "on": [
+          "#c:leaves",
+          "#c:logs"
+        ]
+      },
+      {
+        "goal": "fly_around",
+        "weight": 2,
+        "radius": 16,
+        "height": [
+          3,
+          10
+        ]
+      },
+      {
+        "goal": "wander",
+        "weight": 2,
+        "radius": 4
+      },
+      {
+        "goal": "graze",
+        "weight": 1,
+        "on": [
+          "#voxeltech:grazing"
+        ]
+      },
+      {
+        "goal": "idle",
+        "weight": 2
+      },
+      {
+        "goal": "look_around",
+        "weight": 1
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "#c:leaves"
+        ],
+        "time": "day",
+        "group": [
+          1,
+          3
+        ],
+        "weight": 8
+      }
+    ]
+  }
+}

@@ -134,11 +134,16 @@ const FVoxelRecipe* UVoxelCraftingSubsystem::FindRecipe(const FString& Id) const
 	return Recipes.FindByPredicate([&Id](const FVoxelRecipe& Recipe) { return Recipe.Id == Id; });
 }
 
-int32 UVoxelCraftingSubsystem::CountForGrid(const FString& Item) const
+int32 UVoxelCraftingSubsystem::CountForGrid(const TArray<FString>& Choices) const
 {
 	const UVoxelItemsSubsystem* Items = GetWorld()->GetSubsystem<UVoxelItemsSubsystem>();
 	const TOptional<uint64> Grid = Items->FindContainer(EContainerKindType::CraftingGrid);
-	return Items->CountCarried(Item) + (Grid ? Items->CountIn(*Grid, Item) : 0);
+	int32 Count = 0;
+	for (const FString& Item : Choices)
+	{
+		Count += Items->CountCarried(Item) + (Grid ? Items->CountIn(*Grid, Item) : 0);
+	}
+	return Count;
 }
 
 void UVoxelCraftingSubsystem::HandleContainerChanged(uint64 Container)

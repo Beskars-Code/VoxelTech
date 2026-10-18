@@ -68,6 +68,7 @@ namespace EVoxelAction
 		Eat = 1u << 1,
 		/** Its arm swings place a block instead of striking. */
 		Place = 1u << 2,
+		Sit = 1u << 3,
 	};
 }
 
@@ -83,7 +84,7 @@ struct FVoxelCreatureState
 	/** Where it looks, in degrees: Unreal's yaw (from east toward south) and pitch (up). */
 	float LookYaw = 0.f;
 	float LookPitch = 0.f;
-	/** EVoxelAction bits for what else it does: crouching, eating, placing. */
+	/** EVoxelAction bits for what else it does: crouching, eating, placing, sitting. */
 	uint32 Actions = 0;
 };
 
@@ -150,6 +151,8 @@ struct FVoxelMoveInput
 	bool bFly = false;
 	/** While flying: 1 up, -1 down, 0 hover. */
 	float Rise = 0.f;
+	/** Multiplies the speed along x and z (walking, running, flying); 1 is normal. */
+	float Speed = 1.f;
 };
 
 /** Where a creature is and how it moves, in the server's units: blocks, x east, y up, z south. */
@@ -162,6 +165,38 @@ struct FVoxelMotion
 	/** A position in blocks as an Unreal location in centimeters, and back. */
 	static FVector ToUnreal(const FVector& Blocks);
 	static FVector FromUnreal(const FVector& Location);
+};
+
+/** How a creature travels its route. The numbers are the bridge's (VtRoute::gait). */
+enum class EVoxelGait : uint8
+{
+	Walk = 0,
+	Hop = 1,
+	Fly = 2,
+};
+
+/** A route the server gave a creature (its creature_route row): from where it set off, through Points. */
+struct FVoxelRoute
+{
+	EVoxelGait Gait = EVoxelGait::Walk;
+	/** Blocks per second; hopping, the seconds it rests before each hop. */
+	double Speed = 1.0;
+	double Rest = 0.0;
+	/** Flying: it lands on the last point instead of hovering there. */
+	bool bLands = false;
+	/** Feet points in blocks, x east, y up, z south. */
+	TArray<FVector> Points;
+};
+
+/** Where a creature is on its route, and how it moves there. */
+struct FVoxelRouteSample
+{
+	/** In blocks, x east, y up, z south; blocks per second. */
+	FVector Position = FVector::ZeroVector;
+	FVector Velocity = FVector::ZeroVector;
+	bool bOnGround = true;
+	bool bFlying = false;
+	bool bArrived = true;
 };
 
 /** Some number of one item, such as a recipe's ingredient. */
@@ -202,6 +237,22 @@ struct FVoxelGridMatch
 	int32 Crafts = 0;
 };
 
+/** What a tag groups: its values are the bridge's VT_TAG_ITEM and VT_TAG_BLOCK. */
+enum class EVoxelTagKind : uint8
+{
+	/** Items, such as the planks a recipe takes any of. */
+	Item = 0,
+	/** Placed block variants, such as the ores the look panel names. */
+	Block = 1,
+};
+
+/** A tag from definitions: its ID, such as "c:ores/iron", and the name players read ("Iron Ore"), empty for a technical tag. */
+struct FVoxelTag
+{
+	FString Id;
+	FString Name;
+};
+
 /**
  * The Rust gameplay library (crates/bridge/src/gameplay.rs): creatures, items and
  * movement from the server's definitions, with the code the server runs.
@@ -222,6 +273,8 @@ public:
 	uint32 PlayerEntity() const;
 	/** The entity number of a creature ID such as "voxeltech:pig". */
 	TOptional<uint32> EntityIndex(const FString& Id) const;
+	/** What players call a creature, such as "Pig". */
+	FString EntityName(uint32 Entity) const;
 	FVoxelEntityInfo EntityInfo(uint32 Entity) const;
 	FVoxelPartInfo Part(uint32 Entity, int32 PartIndex) const;
 	/** The name of equipment slot N, such as "shirt". It is slot N of the server's equipment container. */
@@ -259,6 +312,17 @@ public:
 	TArray<FVoxelRecipe> Recipes() const;
 	/** The recipe the crafting grid makes, as the server matches it. NineCells: row by row from the top left, an empty Item for an empty cell. */
 	FVoxelGridMatch MatchGrid(const TArray<FVoxelItemCount>& NineCells) const;
+
+	/** What a tag holds (item IDs, or block variant IDs such as "voxeltech:log/oak"), in ID order; none for no such tag. */
+	TArray<FString> TagMembers(EVoxelTagKind Kind, const FString& Tag) const;
+	/** The tags holding an item or a block variant, in ID order. */
+	TArray<FVoxelTag> TagsHolding(EVoxelTagKind Kind, const FString& Member) const;
+	/** Every tag of a kind, in ID order. */
+	TArray<FVoxelTag> AllTags(EVoxelTagKind Kind) const;
+	/** Whether a recipe's ingredient (or cell) is "#" and an item tag's ID, taking any of its items, rather than one item. */
+	static bool IsTagIngredient(const FString& Ingredient) { return Ingredient.StartsWith(TEXT("#")); }
+	/** The items a recipe's ingredient takes: its tag's items, or the item itself; none for an empty cell. */
+	TArray<FString> ItemsOf(const FString& Ingredient) const;
 	/** How many frames the item's icon loops through: 0 when it has nothing to draw yet, 1 when it is still, AnimatedFrames when it is animated (a torch's flame flickers). */
 	int32 ItemIconFrames(const FString& Id, int32 AnimatedFrames) const;
 	/** Frame Frame of Frames of the item's icon: Size by Size RGBA8, rows top to bottom, transparent around it, and filling the square for linear filtering. */
@@ -273,6 +337,10 @@ public:
 	/** Moves a creature by one 1/60 s step, in a world of this type. BlockAt gives the palette number of a block (x, y up, z). */
 	FVoxelMotion Step(uint32 Entity, const FString& WorldType, const FVoxelMotion& Motion, const FVoxelMoveInput& Input,
 		TFunctionRef<uint16(const FIntVector&)> BlockAt) const;
+
+	/** Where creature Entity is Seconds after it set off on Route, in a world of this type: the same function the
+	 *  server reads creatures' positions with. */
+	FVoxelRouteSample SampleRoute(uint32 Entity, const FString& WorldType, const FVoxelRoute& Route, double Seconds) const;
 
 	/** Seconds per movement step. */
 	static constexpr double StepSeconds = 1.0 / 60.0;

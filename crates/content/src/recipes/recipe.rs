@@ -24,7 +24,8 @@ pub enum Station {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ItemCount {
-    /// The item's ID. A block's item has its variant's ID, such as `voxeltech:log/oak`.
+    /// The item's ID. A block's item has its variant's ID, such as `voxeltech:log/oak`. In a shapeless recipe's
+    /// `ingredients`, `#` and an item tag's ID (`#c:planks`) takes any of its items.
     pub item: String,
     pub count: u32,
 }
@@ -64,15 +65,16 @@ pub(crate) fn parse_recipe(text: &str, content: &Content) -> Result<Recipe, Stri
     Ok(Recipe { id: file.id, station: file.station, shape, result: file.result, seconds: file.seconds })
 }
 
-/// Refuses a recipe whose own items, laid in the grid as filling it would lay
-/// them, make another recipe instead: no recipe hides another, and filling
-/// the grid for a recipe always makes that recipe.
+/// Refuses a recipe that the grid filled for another recipe could make instead: filling the grid for a recipe may give
+/// each cell any of its items (a tag's cells may mix kinds), and the grid makes the first matching recipe in ID order,
+/// so no earlier recipe may take any such filling. Then filling the grid for a recipe always makes that recipe.
 pub(crate) fn check_hidden_recipes(content: &Content) -> Result<(), String> {
     for recipe in content.recipes() {
-        let made = content.match_grid(&recipe.shape.layout()).filter(|made| made.id != recipe.id);
-        if let Some(other) = made {
+        let filled = recipe.shape.cells();
+        let earlier = content.recipes().take_while(|other| other.id != recipe.id);
+        if let Some(other) = earlier.into_iter().find(|other| other.shape.could_take(&filled)) {
             return Err(format!(
-                "the grid filled for recipe '{}' makes '{}', which comes first in ID order: change one so they differ",
+                "the grid filled for recipe '{}' can make '{}', which comes first in ID order: change one so their items differ",
                 recipe.id, other.id
             ));
         }

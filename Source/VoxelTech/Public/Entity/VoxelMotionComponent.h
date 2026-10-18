@@ -38,6 +38,8 @@ public:
 	bool IsFlying() const { return bFlying; }
 	/** While flying: 1 up, -1 down, 0 hover. */
 	void SetRise(float InRise) { Rise = InRise; }
+	/** Multiplies walking, running and flying speed (not jumping); 1 is normal. */
+	void SetSpeed(float InSpeed) { Speed = InSpeed; }
 	bool IsOnGround() const { return Current.bOnGround; }
 	/** Where the feet are, in the server's units (blocks: x east, y up, z south). */
 	FVector GetBlockPosition() const { return Current.Position; }
@@ -51,6 +53,7 @@ private:
 	bool bSprinting = false;
 	bool bFlying = false;
 	float Rise = 0.f;
+	float Speed = 1.f;
 	/** Movement input since the last step: frames between steps still count. */
 	FVector InputSinceStep = FVector::ZeroVector;
 	/** Time not yet simulated, less than one step after each tick. */

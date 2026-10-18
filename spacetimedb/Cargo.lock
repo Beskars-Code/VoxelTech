@@ -779,10 +779,20 @@ version = "0.1.0"
 dependencies = [
  "log",
  "spacetimedb",
+ "voxeltech-behavior",
  "voxeltech-content",
+ "voxeltech-movement",
  "voxeltech-sky",
  "voxeltech-weather",
  "worldgen",
+]
+
+[[package]]
+name = "voxeltech-behavior"
+version = "0.1.0"
+dependencies = [
+ "voxeltech-content",
+ "voxeltech-movement",
 ]
 
 [[package]]
@@ -791,6 +801,13 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "voxeltech-movement"
+version = "0.1.0"
+dependencies = [
+ "voxeltech-content",
 ]
 
 [[package]]
@@ -834,6 +851,7 @@ name = "worldgen"
 version = "0.1.0"
 dependencies = [
  "rayon",
+ "serde_json",
  "voxeltech-content",
 ]
 

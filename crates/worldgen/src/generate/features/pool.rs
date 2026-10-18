@@ -10,6 +10,7 @@ use content::PoolShape;
 use super::{Drawing, FeatureKind, Part, Put, size};
 use crate::generate::AIR;
 use crate::generate::palette::Palette;
+use crate::generate::QueryWork;
 use crate::generate::random::{SHAPE, roll};
 
 /// How far rim blocks reach below the water's surface, to close slopes.
@@ -60,15 +61,15 @@ impl FeatureKind for PoolKind {
         true
     }
 
-    fn place(&self, roll_at: &dyn Fn(i64) -> f64, base: i32) -> Box<dyn Drawing> {
-        Box::new(Pool {
+    fn place(&self, roll_at: &dyn Fn(i64) -> f64, base: i32, work: &QueryWork<'_>) -> Option<Box<dyn Drawing>> {
+        Some(work.boxed(Pool {
             water: self.water,
-            rim: self.rim.clone(),
+            rim: work.copied(&self.rim)?,
             center: self.center,
             level: base - 1,
             radius: f64::from(size(roll_at(0), self.radius)) + roll_at(1) - 0.5,
             depth: f64::from(size(roll_at(2), self.depth)),
-        })
+        })?)
     }
 }
 
@@ -81,48 +82,58 @@ impl Drawing for Pool {
         self.water
     }
 
-    fn blocks(&self, seed: u64, x: i64, z: i64, put: &mut Put) {
+    fn blocks(&self, seed: u64, x: i64, z: i64, work: &QueryWork<'_>, put: &mut Put) -> Option<()> {
         let outer = self.radius + self.rim.len() as f64;
         let reach = outer.ceil() as i64 + 1;
         for dz in -reach..=reach {
+            work.step()?;
             for dx in -reach..=reach {
+                work.step()?;
                 let edge = RAGGED * (roll(seed, SHAPE, x + dx, i64::from(self.level), z + dz) - 0.5);
                 let out = ((dx * dx + dz * dz) as f64).sqrt() + edge;
                 if out <= self.radius {
-                    self.water_column(x + dx, z + dz, out, dx == 0 && dz == 0, put);
+                    self.water_column(x + dx, z + dz, out, dx == 0 && dz == 0, work, put)?;
                 } else if out <= outer {
-                    self.rim_column(x + dx, z + dz, out, put);
+                    self.rim_column(x + dx, z + dz, out, work, put)?;
                 }
             }
         }
+        Some(())
     }
 }
 
 impl Pool {
     /// Water down to a bowl-shaped bottom lined with the first rim, and the center block in the middle.
-    fn water_column(&self, x: i64, z: i64, out: f64, middle: bool, put: &mut Put) {
+    fn water_column(&self, x: i64, z: i64, out: f64, middle: bool, work: &QueryWork<'_>, put: &mut Put) -> Option<()> {
         let deep = ((self.depth * (1.0 - (out / self.radius).powi(2))).round() as i32).max(1);
         let bottom = self.level - deep;
         for y in bottom + 1..=self.level {
-            put(x, y, z, self.water, Part::Carve);
+            work.step()?;
+            put(x, y, z, self.water, Part::Carve)?;
         }
         let lining = if middle { self.center.unwrap_or(self.rim[0]) } else { self.rim[0] };
-        put(x, bottom, z, lining, Part::Carve);
-        self.clear_above(x, z, put);
+        put(x, bottom, z, lining, Part::Carve)?;
+        self.clear_above(x, z, work, put)?;
+        Some(())
     }
 
     /// One rim ring's column, reaching down to close a gentle slope.
-    fn rim_column(&self, x: i64, z: i64, out: f64, put: &mut Put) {
+    fn rim_column(&self, x: i64, z: i64, out: f64, work: &QueryWork<'_>, put: &mut Put) -> Option<()> {
         let ring = self.rim[((out - self.radius) as usize).min(self.rim.len() - 1)];
         for y in self.level - RIM_DEPTH..=self.level {
-            put(x, y, z, ring, Part::Carve);
+            work.step()?;
+            put(x, y, z, ring, Part::Carve)?;
         }
-        self.clear_above(x, z, put);
+        self.clear_above(x, z, work, put)?;
+        Some(())
     }
 
-    fn clear_above(&self, x: i64, z: i64, put: &mut Put) {
+    fn clear_above(&self, x: i64, z: i64, work: &QueryWork<'_>, put: &mut Put) -> Option<()> {
         for y in self.level + 1..=self.level + CLEAR_ABOVE {
-            put(x, y, z, AIR, Part::Carve);
+
+            work.step()?;
+            put(x, y, z, AIR, Part::Carve)?;
         }
+        Some(())
     }
 }

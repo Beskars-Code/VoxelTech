@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/pyrite",
+  "name": "Pyrite Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/pyrite"
+  ]
+}

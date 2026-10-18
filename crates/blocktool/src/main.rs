@@ -10,7 +10,7 @@ mod previews;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use content::{Content, Effect, EntityType, Feature, Icon, Look, Variant};
+use content::{Content, Effect, EntityType, Feature, Icon, Look, TagKind, Variant};
 
 use picture::Figure;
 
@@ -65,8 +65,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
             Ok(())
         }
         Some(("atlas-hashes", [])) => {
-            atlas_hashes::print_atlas_hashes(&content);
-            Ok(())
+            atlas_hashes::print_atlas_hashes(&content)
         }
         Some(("preview", ids)) => preview(&content, ids, options.out_dir.as_deref()),
         Some(("item-icons", ids)) => previews::icon_sheet::write_icon_sheet(&content, ids, options.out_dir.as_deref().unwrap_or(Path::new("Saved/Previews/ItemIcons")), options.compare.as_deref()),
@@ -77,7 +76,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
 
 fn print_counts(content: &Content) {
     println!(
-        "OK: {} block types ({} variants), {} veins, {} features, {} landforms, {} biomes, {} precipitation kinds, {} weather types, {} weather effects, {} world types, {} animations, {} entities, {} wearables, {} items, {} recipes, {} effects, {} icons",
+        "OK: {} block types ({} variants), {} veins, {} features, {} landforms, {} biomes, {} precipitation kinds, {} weather types, {} weather effects, {} world types, {} animations, {} entities, {} wearables, {} items, {} item tags, {} block tags, {} recipes, {} effects, {} icons",
         content.blocks().count(),
         content.variants().count(),
         content.veins().count(),
@@ -92,6 +91,8 @@ fn print_counts(content: &Content) {
         content.entities().count(),
         content.wearables().count(),
         content.items().count(),
+        content.tags().all(TagKind::Item).count(),
+        content.tags().all(TagKind::Block).count(),
         content.recipes().count(),
         content.effects().count(),
         content.icons().count()

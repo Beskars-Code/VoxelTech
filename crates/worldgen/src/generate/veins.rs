@@ -10,7 +10,6 @@ use super::random::{ORE, OUTCROP, VEIN, VEIN_EDGE, between, pick_weighted, roll}
 
 struct VeinKind {
     id: String,
-    weight: u32,
     heights: [u32; 2],
     thickness: i32,
     radius: f64,
@@ -25,6 +24,7 @@ pub struct VeinPlan {
     cell_chunks: i32,
     chance: f64,
     kinds: Vec<VeinKind>,
+    weights: Vec<u32>,
     outcrops: OutcropPlan,
 }
 
@@ -57,11 +57,11 @@ pub struct PlacedVein<'a> {
 impl VeinPlan {
     pub fn new(placement: &VeinPlacement, content: &Content, palette: &Palette) -> Result<Self, String> {
         let mut kinds = Vec::new();
+        let mut weights = Vec::new();
         for id in &placement.kinds {
             let vein = content.vein(id.as_str()).ok_or_else(|| format!("no vein '{id}'"))?;
             kinds.push(VeinKind {
                 id: vein.id.as_str().to_string(),
-                weight: vein.weight,
                 heights: vein.heights,
                 thickness: vein.thickness as i32,
                 radius: f64::from(vein.radius),
@@ -71,11 +71,13 @@ impl VeinPlan {
                 between: palette.number(&vein.between)?,
                 sporadic: palette.number(&vein.sporadic)?,
             });
+            weights.push(vein.weight);
         }
         Ok(Self {
             cell_chunks: placement.spacing_chunks as i32,
             chance: f64::from(placement.chance),
             kinds,
+            weights,
             outcrops: OutcropPlan::new(&placement.outcrops),
         })
     }
@@ -86,27 +88,27 @@ impl VeinPlan {
     }
 
     /// Every outcrop rock that can reach the square from `(x0, z0)` that is `width` blocks wide.
-    pub fn outcrops_near(&self, seed: u64, x0: i64, z0: i64, width: i64) -> Vec<Outcrop> {
+    pub(super) fn try_outcrops_near(&self, seed: u64, x0: i64, z0: i64, width: i64, work: &super::QueryWork<'_>) -> Option<Vec<Outcrop>> {
         let cell_blocks = i64::from(self.cell_chunks) * i64::from(SECTION_BLOCKS);
         let reach = i64::from(self.outcrops.radius[1]) + 2;
         let cells = |from: i64| (from - reach).div_euclid(cell_blocks)..=(from + width - 1 + reach).div_euclid(cell_blocks);
         let mut rocks = Vec::new();
         for cell_z in cells(z0) {
             for cell_x in cells(x0) {
+                work.step()?;
                 if let Some(vein) = self.vein_in_cell(seed, cell_x, cell_z) {
-                    rocks.extend(self.outcrops.rocks(seed, (cell_x, cell_z), &vein));
+                    for rock in self.outcrops.rocks(seed, (cell_x, cell_z), &vein, work)? { work.push(&mut rocks, rock)?; }
                 }
             }
         }
-        rocks
+        Some(rocks)
     }
 
     fn vein_in_cell(&self, seed: u64, cell_x: i64, cell_z: i64) -> Option<PlacedVein<'_>> {
         if self.kinds.is_empty() || roll(seed, VEIN, cell_x, cell_z, 0) >= self.chance {
             return None;
         }
-        let weights: Vec<u32> = self.kinds.iter().map(|kind| kind.weight).collect();
-        let kind = &self.kinds[pick_weighted(&weights, roll(seed, VEIN, cell_x, cell_z, 1))];
+        let kind = &self.kinds[pick_weighted(&self.weights, roll(seed, VEIN, cell_x, cell_z, 1))];
         let cell_blocks = f64::from(self.cell_chunks * SECTION_BLOCKS as i32);
         let free = cell_blocks - 2.0 * kind.radius;
         Some(PlacedVein {
@@ -124,27 +126,29 @@ impl OutcropPlan {
     }
 
     /// The rocks above one vein, inside the middle of its outline (so they stay in the vein's cell).
-    fn rocks(&self, seed: u64, (cell_x, cell_z): (i64, i64), vein: &PlacedVein) -> Vec<Outcrop> {
+    fn rocks(&self, seed: u64, (cell_x, cell_z): (i64, i64), vein: &PlacedVein, work: &super::QueryWork<'_>) -> Option<Vec<Outcrop>> {
         let roll_at = |index: i64| roll(seed, OUTCROP, cell_x, cell_z, index);
         if roll_at(0) >= self.chance {
-            return Vec::new();
+            return Some(Vec::new());
         }
         let kind = vein.kind;
-        let ores = vec![kind.primary, kind.primary, kind.secondary, kind.between, kind.sporadic];
+        let ores = [kind.primary, kind.primary, kind.secondary, kind.between, kind.sporadic];
         let spread = (kind.radius - f64::from(self.radius[1])).max(0.0) * 0.6;
-        (0..i64::from(between(roll_at(1), self.count)))
-            .map(|rock| {
-                let angle = roll_at(2 + rock * 3) * std::f64::consts::TAU;
-                let out = spread * roll_at(3 + rock * 3).sqrt();
-                Outcrop {
-                    x: (vein.center_x + out * angle.cos()).floor() as i64,
-                    z: (vein.center_z + out * angle.sin()).floor() as i64,
-                    radius: f64::from(between(roll_at(4 + rock * 3), self.radius)),
-                    ores: ores.clone(),
-                    share: self.ore,
-                }
-            })
-            .collect()
+        let mut rocks = Vec::new();
+        for rock in 0..i64::from(between(roll_at(1), self.count)) {
+            work.step()?;
+            let angle = roll_at(2 + rock * 3) * std::f64::consts::TAU;
+            let out = spread * roll_at(3 + rock * 3).sqrt();
+            let placed = Outcrop {
+                x: (vein.center_x + out * angle.cos()).floor() as i64,
+                z: (vein.center_z + out * angle.sin()).floor() as i64,
+                radius: f64::from(between(roll_at(4 + rock * 3), self.radius)),
+                ores: work.copied(&ores)?,
+                share: self.ore,
+            };
+            work.push(&mut rocks, placed)?;
+        }
+        Some(rocks)
     }
 }
 

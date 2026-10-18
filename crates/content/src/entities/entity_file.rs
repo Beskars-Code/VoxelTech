@@ -3,6 +3,7 @@
 use serde::Deserialize;
 
 use super::entity_type::{Appearance, Body, EntityType, Equipment, Fill, Movement, PaintBox, Part, Walk};
+use super::life::{LifeFile, parse_life};
 use super::stat::{StatFile, parse_stats};
 use crate::Content;
 use crate::content_id::{ContentId, valid_id_part};
@@ -30,6 +31,8 @@ struct EntityFile {
     stride: Option<f32>,
     #[serde(default)]
     stats: Vec<StatFile>,
+    #[serde(default)]
+    life: Option<LifeFile>,
 }
 
 #[derive(Deserialize)]
@@ -85,6 +88,8 @@ pub(crate) fn parse_entity(text: &str, content: &Content) -> Result<EntityType, 
         None => None,
     };
     let stats = parse_stats(file.stats, content)?;
+    let Movement::Walk(walk) = &file.movement;
+    let life = file.life.map(|life| parse_life(life, walk, content)).transpose()?;
     Ok(EntityType {
         id: file.id,
         name: file.name,
@@ -97,6 +102,7 @@ pub(crate) fn parse_entity(text: &str, content: &Content) -> Result<EntityType, 
         paint_boxes,
         animation,
         stats,
+        life,
     })
 }
 
@@ -189,6 +195,11 @@ fn check_walk(walk: &Walk) -> Result<(), String> {
         if speed.is_some_and(|speed| speed.is_nan() || speed <= 0.0) {
             return Err(format!("'movement.walk.{name}' must be above 0, found {speed:?}"));
         }
+    }
+    if let Some(hops) = walk.hops
+        && !(hops.length.is_finite() && hops.length > 0.0 && hops.rest.is_finite() && hops.rest >= 0.0 && walk.jump_speed > 0.0)
+    {
+        return Err("'movement.walk.hops' needs a length above 0, a rest of at least 0 and a jump_speed above 0".to_string());
     }
     if !(walk.speed > 0.0 && walk.jump_speed >= 0.0) {
         return Err(format!(

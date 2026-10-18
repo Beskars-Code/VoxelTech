@@ -8,6 +8,7 @@ use super::section::{remove_batch, remove_column};
 use super::{World, world, world_spawn};
 use crate::definitions::content;
 use crate::players::{hold_player, locations_in, move_player};
+use crate::world_items;
 
 /// Old sections removed per transaction: about 3.4 MB, so no commit and no update to the games is huge.
 const CLEARING_BATCH: usize = 500;
@@ -33,7 +34,7 @@ pub struct ClearingTimer {
 }
 
 /// Replaces the home world's map with the one `seed` grows (the world generator makes no other
-/// world yet). The spawn goes at once and the old sections in batches, players' edits too. Each
+/// world yet). The spawn and the items lying there go at once and the old sections in batches, players' edits too. Each
 /// player is held where they are, over a hole, so their game keeps them still until the new spawn.
 pub fn replace_map(ctx: &ReducerContext, world_id: u32, seed: u64) -> Result<(), String> {
     let world = ctx.db.world().id().find(world_id).ok_or_else(|| format!("there is no world {world_id}"))?;
@@ -42,6 +43,8 @@ pub fn replace_map(ctx: &ReducerContext, world_id: u32, seed: u64) -> Result<(),
         return Err(format!("only {} can get a new map: the world generator makes no other world yet", home.name));
     }
     ctx.db.world_spawn().world_id().delete(world_id);
+    world_items::remove_all_in(ctx, world_id);
+    crate::creatures::clear_creatures(ctx, world_id);
     start_clearing(ctx, world_id);
     for location in locations_in(ctx, world_id) {
         remove_column(ctx, world_id, [location.x, location.z]);
@@ -82,6 +85,11 @@ pub fn clear_old_map(ctx: &ReducerContext, timer: ClearingTimer) -> Result<(), S
         ctx.db.new_map().world_id().update(NewMap { clearing: false, ..row });
     }
     Ok(())
+}
+
+/// Whether a world's map is being replaced: from `/newworld` until the new spawn is recorded.
+pub fn is_getting_new_map(ctx: &ReducerContext, world_id: u32) -> bool {
+    ctx.db.new_map().world_id().find(world_id).is_some()
 }
 
 /// Refuses land or a spawn the world generator made for another seed (the map was replaced

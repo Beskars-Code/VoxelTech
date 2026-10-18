@@ -5,6 +5,7 @@
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Horizon/VoxelHorizonSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Sky/VoxelSkySubsystem.h"
 
@@ -22,6 +23,9 @@ namespace
 	constexpr float BaseDensity = 0.008f;
 	/** How much thicker fog gets at full weather fog. */
 	constexpr float ThickestFog = 40.f;
+	/** The renderer divides density by 1000 and integrates with ln(2) before exp2. */
+	constexpr double DistanceFogTransmission = 0.01;
+	const double DistanceFogDensityScale = -10.0 * FMath::Loge(DistanceFogTransmission) / FMath::Square(FMath::Loge(2.0));
 	/** Under rock: where the fog starts (centimeters) and how thick it is, even at every height, so far walls fade to
 	 *  black from about 120 m and are gone by about 350 m. */
 	constexpr float CaveFogStart = 12000.f;
@@ -46,6 +50,9 @@ void UVoxelFogAndCloudsComponent::FindFog(UWorld& World, double SeaLevel)
 	Fog->SetWorldLocation(FVector(Fog->GetComponentLocation().X, Fog->GetComponentLocation().Y, SeaLevel));
 	FogDensity = Fog->FogDensity;
 	FogFalloff = Fog->FogHeightFalloff;
+	FogOpacity = Fog->FogMaxOpacity;
+	FogCutoff = Fog->FogCutoffDistance;
+	FogEnd = Fog->EndDistance;
 }
 
 void UVoxelFogAndCloudsComponent::FindClouds(UWorld& World)
@@ -62,29 +69,47 @@ void UVoxelFogAndCloudsComponent::FindClouds(UWorld& World)
 void UVoxelFogAndCloudsComponent::Apply(const FVoxelWeatherSample& Weather)
 {
 	const float Gloom = Weather.Darkness;
-	if (Fog.IsValid())
-	{
-		const UVoxelSkySubsystem* Sky = GetWorld()->GetSubsystem<UVoxelSkySubsystem>();
-		// Under rock it becomes Minecraft's cave fog: even, black and starting further out, so far walls (and any far
-		// terrain past them) fade into the dark instead of glowing.
-		const float UnderRock = Sky->GetUnderRock();
-		const float Open = 1.f - UnderRock;
-		const float Thickness = Weather.Fog * Weather.Fog;
-		Fog->SetFogDensity(FMath::Lerp(FogDensity * (1.f + ThickestFog * Thickness), CaveFogDensity, UnderRock));
-		// Thick fog hangs lower and lies more evenly.
-		Fog->SetFogHeightFalloff(FogFalloff * FMath::Lerp(1.f, 0.6f, Weather.Fog) * Open);
-		Fog->SetStartDistance(CaveFogStart * UnderRock);
-		// Fog glows in the weather's color in the light that reaches it: clear weather's is the haze of the sky near the
-		// horizon, so far land fades into the sky behind it. The sun's light through the air tints it (red at sunset),
-		// storms and the night dim it, and the sky atmosphere adds its own blue.
-		Fog->SetFogInscatteringColor(Weather.FogColor * Sky->GetDaylightColor() * (FMath::Lerp(1.f, 0.35f, Gloom) * Open));
-		Fog->SetSkyAtmosphereAmbientContributionColorScale(FLinearColor::White * Open);
-		Fog->SetVolumetricFog(Weather.Fog > 0.12f && !Sky->IsUnderRock());
-	}
+	ApplyFog(Weather);
 	if (CloudMaterial)
 	{
 		CloudMaterial->SetScalarParameterValue(Coverage, FMath::Lerp(ClearCoverage, OvercastCoverage, Weather.Clouds));
 		CloudMaterial->SetScalarParameterValue(Density, BaseDensity * (1.f + 2.f * Gloom));
 		CloudMaterial->SetScalarParameterValue(Storm, FMath::Clamp(Gloom * 1.2f - 0.2f, 0.f, 1.f));
 	}
+}
+
+void UVoxelFogAndCloudsComponent::ApplyFog(const FVoxelWeatherSample& Weather)
+{
+	if (!Fog.IsValid()) { return; }
+	const float Gloom = Weather.Darkness;
+	const UVoxelSkySubsystem* Sky = GetWorld()->GetSubsystem<UVoxelSkySubsystem>();
+	// Under rock it becomes Minecraft's cave fog: even, black and starting further out, so far walls (and any far
+	// terrain past them) fade into the dark instead of glowing.
+	const float UnderRock = Sky->GetUnderRock();
+	const float Open = 1.f - UnderRock;
+	const float Thickness = Weather.Fog * Weather.Fog;
+	Fog->SetFogDensity(FMath::Lerp(FogDensity * (1.f + ThickestFog * Thickness), CaveFogDensity, UnderRock));
+	// Thick fog hangs lower and lies more evenly.
+	Fog->SetFogHeightFalloff(FogFalloff * FMath::Lerp(1.f, 0.6f, Weather.Fog) * Open);
+	Fog->SetStartDistance(CaveFogStart * UnderRock);
+	// Fog glows in the weather's color in the light that reaches it: clear weather's is the haze of the sky near the
+	// horizon, so far land fades into the sky behind it. The sun's light through the air tints it (red at sunset),
+	// storms and the night dim it, and the sky atmosphere adds its own blue.
+	Fog->SetFogInscatteringColor(Weather.FogColor * Sky->GetDaylightColor() * (FMath::Lerp(1.f, 0.35f, Gloom) * Open));
+	Fog->SetSkyAtmosphereAmbientContributionColorScale(FLinearColor::White * Open);
+	Fog->SetVolumetricFog(Weather.Fog > 0.12f && !Sky->IsUnderRock());
+	ApplyDistanceFog(UnderRock);
+}
+
+void UVoxelFogAndCloudsComponent::ApplyDistanceFog(float UnderRock)
+{
+	const double Range = GetWorld()->GetSubsystem<UVoxelHorizonSubsystem>()->GetFogRange();
+	const float Open = 1.f - UnderRock;
+	const bool bActive = Range * Open > 0.0;
+	const float VisibilityDensity = bActive ? static_cast<float>(DistanceFogDensityScale / Range * Open) : 0.f;
+	Fog->SetSecondFogDensity(VisibilityDensity);
+	Fog->SetSecondFogHeightFalloff(0.f);
+	Fog->SetFogMaxOpacity(bActive ? FMath::Max(FogOpacity, static_cast<float>(1.0 - DistanceFogTransmission)) : FogOpacity);
+	Fog->SetFogCutoffDistance(bActive ? 0.f : FogCutoff);
+	Fog->SetEndDistance(bActive ? 0.f : FogEnd);
 }

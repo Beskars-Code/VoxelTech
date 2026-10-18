@@ -15,6 +15,7 @@ mod model;
 mod noise;
 mod recipes;
 mod stable_hash;
+mod tags;
 mod weather;
 mod world;
 
@@ -26,12 +27,16 @@ pub use blocks::{BlockEffects, BlockId, BlockLight, BlockType, Facing, Footprint
 pub use content_error::ContentError;
 pub use content_id::ContentId;
 pub use effects::{Effect, Emitter, EmitterColors, Spawn, Trigger};
-pub use entities::{Appearance, Body, EntityType, Equipment, FILL_SCALE, Fill, Look, Movement, Painted, Part, Stat, Walk, Wearable};
+pub use entities::{
+    Appearance, Attack, BlockSet, Body, Category, EntityType, Equipment, FILL_SCALE, Fill, FlyAround, Goal, Graze, Hops, Idle, Life, Look, LookAround,
+    Movement, Near, Painted, Part, Perch, Sit, SpawnRule, SpawnTime, Stat, Temperament, Walk, Wander, Wearable,
+};
 pub use icons::{Icon, LARGEST_ICON};
 pub use items::{BLOCK_STACK, ItemType, LARGEST_STACK};
 pub use stable_hash::stable_hash;
+pub use tags::{Tag, TagKind, Tags};
 pub use model::{DETAIL_PATTERN_BLOCKS, DETAIL_VOXELS, Details, DetailsDefinition, ModelDefinition, Rgb, VOXELS_PER_SIDE, VoxelModel};
-pub use recipes::{GRID_CELLS, GRID_SIDE, GridItems, GridPattern, ItemCount, MOST_CRAFTS, Recipe, RecipeShape, Station, crafts_allowed};
+pub use recipes::{GRID_CELLS, GRID_SIDE, GridItems, GridPattern, Ingredient, IngredientCount, ItemCount, MOST_CRAFTS, Recipe, RecipeShape, Station, crafts_allowed};
 pub use weather::{
     BiomeWeather, Conditions, EffectKind, Lightning, MOST_PRECIPITATION_KINDS, Precipitation, PrecipitationSettings, Roll, Storms, WeatherEffect,
     WeatherFall, WeatherType, WindSettings, WorldWeather,
@@ -43,7 +48,7 @@ pub use world::{
 };
 
 /// The definition folders, in load order: each kind can refer to the kinds before it.
-const FOLDERS: [&str; 16] = [
+const FOLDERS: [&str; 18] = [
     "icons",
     "effects",
     "blocks",
@@ -59,6 +64,8 @@ const FOLDERS: [&str; 16] = [
     "entities",
     "wearables",
     "items",
+    "item_tags",
+    "block_tags",
     "recipes",
 ];
 
@@ -80,12 +87,18 @@ pub struct Content {
     wearables: BTreeMap<ContentId, Wearable>,
     items: BTreeMap<String, ItemType>,
     recipes: BTreeMap<ContentId, Recipe>,
+    tags: Tags,
 }
 
 impl Content {
     /// Block types in ID order.
     pub fn blocks(&self) -> impl Iterator<Item = &BlockType> {
         self.blocks.values()
+    }
+
+    /// Every item tag and block tag.
+    pub fn tags(&self) -> &Tags {
+        &self.tags
     }
 
     pub fn block(&self, id: &str) -> Option<&BlockType> {
@@ -363,6 +376,7 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
         wearables: BTreeMap::new(),
         items: BTreeMap::new(),
         recipes: BTreeMap::new(),
+        tags: Tags::default(),
     };
     for (label, text) in take("veins") {
         let vein = world::parse_vein(&text, &content).map_err(|message| ContentError::new(&label, message))?;
@@ -430,7 +444,15 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
     for item in block_items {
         content.items.insert(item.id.clone(), item);
     }
-    // Recipes name items, block items included.
+    // Tags name items (block items included) and blocks; recipes name items and tags.
+    content.tags = tags::build_tags(take("item_tags"), take("block_tags"), &content)?;
+    // A block's `placement.stands_on` names blocks and block tags, worked out only now.
+    let placed: Vec<BlockId> = content.blocks.iter().filter(|(_, block)| block.placement.is_some()).map(|(id, _)| id.clone()).collect();
+    for id in placed {
+        let mut placement = content.blocks.get_mut(&id).and_then(|block| block.placement.take()).expect("listed above");
+        placement.resolve(&content).map_err(|message| ContentError::new(format!("blocks ({id})"), message))?;
+        content.blocks.get_mut(&id).expect("listed above").placement = Some(placement);
+    }
     for (label, text) in take("recipes") {
         let recipe = recipes::parse_recipe(&text, &content).map_err(|message| ContentError::new(&label, message))?;
         insert_unique(&mut content.recipes, recipe.id.clone(), recipe, &label)?;
@@ -445,12 +467,20 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
         let entity = &content.entities[id];
         entities::check_entity_defaults(entity, &content).map_err(|message| ContentError::new(label, message))?;
     }
+    // A creature's life names blocks and block tags, which load before it but are only worked out here.
+    for (label, id) in &entity_files {
+        let Some(mut life) = content.entities.get_mut(id).and_then(|entity| entity.life.take()) else { continue };
+        entities::resolve_life(&mut life, &content).map_err(|message| ContentError::new(label, message))?;
+        content.entities.get_mut(id).expect("loaded above").life = Some(life);
+    }
     Ok(content)
 }
 
-/// The nearest definition category above a file in a relative or absolute path.
+/// The definition category of a file: the outermost category folder in its path (`blocks/rocks/stone.json` is a
+/// block), so folders below it only sort files and may take any name (a tag file in `block_tags/c/items/`).
 fn folder_of(label: &str) -> Option<&'static str> {
-    label.rsplit(['/', '\\']).skip(1).find_map(|part| FOLDERS.into_iter().find(|folder| *folder == part))
+    let folders: Vec<&str> = label.split(['/', '\\']).collect();
+    folders[..folders.len().saturating_sub(1)].iter().find_map(|part| FOLDERS.into_iter().find(|folder| folder == part))
 }
 
 fn insert_unique<T>(map: &mut BTreeMap<ContentId, T>, id: ContentId, value: T, label: &str) -> Result<(), ContentError> {

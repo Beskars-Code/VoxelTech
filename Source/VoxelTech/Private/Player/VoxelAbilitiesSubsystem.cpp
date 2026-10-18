@@ -10,6 +10,12 @@ bool UVoxelAbilitiesSubsystem::DoesSupportWorldType(const EWorldType::Type World
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
 }
 
+float UVoxelAbilitiesSubsystem::GetSpeedMultiplier() const
+{
+	// 1 until the server's row arrives.
+	return FMath::Max<float>(Abilities.Speed, 1.f);
+}
+
 void UVoxelAbilitiesSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);

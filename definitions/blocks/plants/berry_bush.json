@@ -3,6 +3,7 @@
   "name": "Berry Bush",
   "opaque": false,
   "plant": true,
+  "placement": { "hangs_on": ["top"], "replaceable": true, "stands_on": ["#voxeltech:fertile"] },
   "model": {
     "colors": {
       "berry_twig": "#5b4430",

@@ -44,20 +44,12 @@ impl Part {
 }
 
 /// Receives each block of a feature: world `x, y, z`, palette number, part.
-pub type Put<'a> = dyn FnMut(i64, i32, i64, u16, Part) + 'a;
-
-/// A tree crown's conservative half-open world-height interval, without its trunk.
-#[derive(Clone, Copy)]
-pub struct CanopySpan {
-    pub bottom: i32,
-    pub top: i32,
-    pub leaves: u16,
-}
+pub type Put<'a> = dyn FnMut(i64, i32, i64, u16, Part) -> Option<()> + 'a;
 
 /// One kind of feature, with its blocks as palette numbers.
 trait FeatureKind: Send + Sync {
     /// Rolls its size for one spot, standing on `base` (the block above the ground).
-    fn place(&self, roll_at: &dyn Fn(i64) -> f64, base: i32) -> Box<dyn Drawing>;
+    fn place(&self, roll_at: &dyn Fn(i64) -> f64, base: i32, work: &super::QueryWork<'_>) -> Option<Box<dyn Drawing>>;
 
     /// The steepest ground (height change per block) it may stand on.
     fn steepest(&self) -> f64 {
@@ -76,9 +68,8 @@ trait Drawing: Send + Sync {
     fn top(&self) -> i32;
     /// The block that shows it on a map.
     fn marker(&self) -> u16;
-    fn canopy(&self, _seed: u64, _x: i64, _z: i64) -> Option<CanopySpan> { None }
     /// Every block, around the spot `(x, z)`; `seed` drives its roughness.
-    fn blocks(&self, seed: u64, x: i64, z: i64, put: &mut Put);
+    fn blocks(&self, seed: u64, x: i64, z: i64, work: &super::QueryWork<'_>, put: &mut Put) -> Option<()>;
 }
 
 struct FeatureEntry {
@@ -168,28 +159,22 @@ impl FeaturePlan {
     /// Every feature that can reach the square from `(x0, z0)` that is `width`
     /// blocks wide, always in the same order, but those that give way to one on a
     /// wider grid or to a `standing` one. `site` tells where features may stand.
-    pub fn features_near<'a>(
-        &self,
-        seed: u64,
-        height: i32,
-        (x0, z0, width): (i64, i64, i64),
-        standing: &[PlacedFeature],
-        site: impl Fn(i64, i64) -> Option<Site<'a>>,
-    ) -> Vec<PlacedFeature> {
-        let mut rivals = room::Rivals::new(standing);
+    pub fn try_features_near<'a>(&self, seed: u64, height: i32, (x0, z0, width): (i64, i64, i64), standing: &[PlacedFeature], site: impl Fn(i64, i64) -> Option<Site<'a>>, work: &super::QueryWork<'_>) -> Option<Vec<PlacedFeature>> {
+        let mut rivals = room::Rivals::new(standing, work)?;
         let mut features = Vec::new();
         for (index, &Grid { spacing, reach }) in self.grids.iter().enumerate() {
             let cells = |from: i64| (from - reach).div_euclid(spacing)..=(from + width - 1 + reach).div_euclid(spacing);
             for cell_z in cells(z0) {
                 for cell_x in cells(x0) {
-                    let Some(feature) = feature_in_cell(seed, height, spacing, (cell_x, cell_z), &site) else { continue };
-                    if !rivals.crowd(&feature, &self.grids[index + 1..], (seed, height), &site) {
-                        features.push(feature);
+                    work.step()?;
+                    let Some(feature) = try_feature_in_cell(seed, height, spacing, (cell_x, cell_z), &site, work)? else { continue };
+                    if !rivals.crowd(&feature, &self.grids[index + 1..], (seed, height), &site, work)? {
+                        work.push(&mut features, feature)?;
                     }
                 }
             }
         }
-        features
+        Some(features)
     }
 
     /// How far around a square features from it can meet a standing one: a
@@ -198,49 +183,46 @@ impl FeaturePlan {
     pub fn meeting_reach(&self) -> i64 {
         self.grids.iter().map(|grid| grid.spacing + 2 * grid.reach).max().unwrap_or(0)
     }
-
-    /// The tallest tree crown in the cell holding `(x, z)` on each grid.
-    /// Visits one candidate per grid, regardless of the far tile's area.
-    pub fn representative_canopy<'a>(&self, seed: u64, height: i32, (x, z): (i64, i64), site: impl Fn(i64, i64) -> Option<Site<'a>>) -> Option<CanopySpan> {
-        self.grids
-            .iter()
-            .filter_map(|&Grid { spacing, .. }| feature_in_cell(seed, height, spacing, (x.div_euclid(spacing), z.div_euclid(spacing)), &site))
-            .filter_map(|feature| feature.drawing.canopy(feature.seed, feature.x, feature.z))
-            .max_by_key(|canopy| canopy.top)
-    }
 }
 
-fn feature_in_cell<'a>(
-    seed: u64,
-    height: i32,
-    spacing: i64,
-    (cell_x, cell_z): (i64, i64),
-    site: &impl Fn(i64, i64) -> Option<Site<'a>>,
-) -> Option<PlacedFeature> {
+fn try_feature_in_cell<'a>(seed: u64, height: i32, spacing: i64, (cell_x, cell_z): (i64, i64), site: &impl Fn(i64, i64) -> Option<Site<'a>>, work: &super::QueryWork<'_>) -> Option<Option<PlacedFeature>> {
+    work.step()?;
     // The spacing picks the stream, so grids of different spacings never line up.
     let roll_at = |index: i64| roll(seed, FEATURE + spacing as u64, cell_x, cell_z, index);
     let x = cell_x * spacing + (roll_at(0) * spacing as f64) as i64;
     let z = cell_z * spacing + (roll_at(1) * spacing as f64) as i64;
-    let ground = site(x, z)?;
-    let layer = ground.layers.iter().find(|layer| layer.spacing == spacing)?;
+    let Some(ground) = site(x, z) else { return Some(None); };
+    let Some(layer) = ground.layers.iter().find(|layer| layer.spacing == spacing) else { return Some(None); };
     if roll_at(2) >= layer.chance {
-        return None;
+        return Some(None);
     }
-    let weights: Vec<u32> = layer.entries.iter().map(|entry| entry.weight).collect();
-    let entry = &layer.entries[pick_weighted(&weights, roll_at(3))];
-    if ground.slope > entry.kind.steepest() || (entry.kind.keeps_to_its_cell() && !inside_cell((x, z), (cell_x, cell_z), spacing, entry.reach)) {
-        return None;
-    }
-    let drawing = entry.kind.place(&|index| roll_at(10 + index), ground.top + 1);
-    (drawing.top() < height).then_some(PlacedFeature { x, z, reach: entry.reach, seed, drawing })
+    let entry = weighted_entry(layer, roll_at(3), work)?;
+    if !may_stand(entry, &ground, (x, z), (cell_x, cell_z), spacing) { return Some(None); }
+    let drawing = entry.kind.place(&|index| roll_at(10 + index), ground.top + 1, work)?;
+    Some((drawing.top() < height).then_some(PlacedFeature { x, z, reach: entry.reach, seed, drawing }))
+}
+
+fn weighted_entry<'a>(layer: &'a LayerKind, roll: f64, work: &super::QueryWork<'_>) -> Option<&'a FeatureEntry> {
+    let mut weights = work.capacity(layer.entries.len())?;
+    for entry in &layer.entries { work.step()?; weights.push(entry.weight); }
+    Some(&layer.entries[pick_weighted(&weights, roll)])
+}
+
+fn may_stand(entry: &FeatureEntry, ground: &Site<'_>, position: (i64, i64), cell: (i64, i64), spacing: i64) -> bool {
+    if ground.slope > entry.kind.steepest() { return false; }
+    !entry.kind.keeps_to_its_cell() || inside_cell(position, cell, spacing, entry.reach)
 }
 
 impl PlacedFeature {
     /// A rock of `blocks` with `accents` (ores) mixed in at `share`, standing on
     /// `base`, for a vein's outcrop.
     pub fn outcrop(seed: u64, (x, z, base): (i64, i64, i32), radius: f64, blocks: Vec<u16>, accents: Vec<u16>, share: f64) -> Self {
+        Self::try_outcrop(seed, (x, z, base), radius, blocks, accents, share, &super::QueryWork::unlimited()).expect("unlimited outcrop")
+    }
+
+    pub(super) fn try_outcrop(seed: u64, (x, z, base): (i64, i64, i32), radius: f64, blocks: Vec<u16>, accents: Vec<u16>, share: f64, work: &super::QueryWork<'_>) -> Option<Self> {
         let reach = radius.ceil() as i64 + 2;
-        Self { x, z, reach, seed, drawing: Box::new(shapes::Boulder::new(base, radius, blocks, accents, share)) }
+        Some(Self { x, z, reach, seed, drawing: work.boxed(shapes::Boulder::new(base, radius, blocks, accents, share))? })
     }
 
     /// The block that shows the feature on a map (leaves for a tree).
@@ -255,7 +237,11 @@ impl PlacedFeature {
 
     /// Calls `put` for every block of the feature, with its world position.
     pub fn blocks(&self, mut put: impl FnMut(i64, i32, i64, u16, Part)) {
-        self.drawing.blocks(self.seed, self.x, self.z, &mut put);
+        self.try_blocks(&super::QueryWork::unlimited(), |x, y, z, number, part| { put(x, y, z, number, part); Some(()) }).expect("unlimited feature drawing");
+    }
+
+    pub fn try_blocks(&self, work: &super::QueryWork<'_>, mut put: impl FnMut(i64, i32, i64, u16, Part) -> Option<()>) -> Option<()> {
+        self.drawing.blocks(self.seed, self.x, self.z, work, &mut put)
     }
 }
 
@@ -263,9 +249,10 @@ impl PlacedFeature {
 /// at `(0, 0)`, sized by rolls from `seed`, in drawing order: for previews.
 pub fn sample_feature(content: &Content, palette: &Palette, id: &str, seed: u64) -> Result<Vec<(i64, i32, i64, u16, Part)>, String> {
     let entry = FeatureEntry::new(id, content, palette)?;
-    let drawing = entry.kind.place(&|index| roll(seed, FEATURE, 0, 0, index), 0);
+    let work = super::QueryWork::unlimited();
+    let drawing = entry.kind.place(&|index| roll(seed, FEATURE, 0, 0, index), 0, &work).expect("unlimited sample placement");
     let mut blocks = Vec::new();
-    drawing.blocks(seed, 0, 0, &mut |x, y, z, block, part| blocks.push((x, y, z, block, part)));
+    drawing.blocks(seed, 0, 0, &work, &mut |x, y, z, block, part| { blocks.push((x, y, z, block, part)); Some(()) }).expect("unlimited sample drawing");
     Ok(blocks)
 }
 

@@ -1,6 +1,5 @@
-# Starts a play session in one command: the database server and worldgen --follow, each in its own minimized
-# window and only when not already running, then the game in a window. worldgen starts again by itself if it
-# stops; Ctrl+C or closing its window stops it for good. Closing the server's window stops the database.
+# Starts the database in its minimized window and ensures the hidden worldgen manager is running,
+# then opens the game. The manager respects maintenance pauses. Closing the server window stops the database.
 #
 #   powershell -File Z:\Dev\VoxelTech\Tools\play.ps1           (the game in its own window)
 #   powershell -File Z:\Dev\VoxelTech\Tools\play.ps1 -Editor   (the Unreal Editor instead: click Play there)
@@ -47,16 +46,7 @@ if (-not (Test-Database)) {
     Write-Output "Database: ready"
 }
 
-# Another worldgen run (an extension, a rebuild) writes the world too, so follow waits until it ends.
-$loop = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like '*VoxelTech worldgen*' }
-$worldgen = Get-CimInstance Win32_Process -Filter "Name = 'worldgen.exe'"
-if ($loop -or ($worldgen | Where-Object { $_.CommandLine -like '*--follow*' })) { Write-Output "worldgen --follow: already running" }
-elseif ($worldgen) { Write-Output "worldgen --follow: not started, another worldgen run is writing the world; run this again once it ends" }
-else {
-    Start-Window 'VoxelTech worldgen' ('while ($true) { cargo run -q --release --manifest-path crates/Cargo.toml -p worldgen -- --follow; ' +
-        'Write-Host ''worldgen stopped, starting it again in 10 s (Ctrl+C stops it)''; Start-Sleep 10 }')
-    Write-Output "worldgen --follow: started"
-}
+& (Join-Path $PSScriptRoot 'worldgen/manage.ps1') start
 
 # A build writing the game's DLL fails, or loads half written, if the game opens it meanwhile.
 while (Get-CimInstance Win32_Process -Filter "Name = 'dotnet.exe'" | Where-Object { $_.CommandLine -like '*UnrealBuildTool*' }) {

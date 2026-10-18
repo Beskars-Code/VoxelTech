@@ -3,6 +3,7 @@
   "name": "Cactus",
   "opaque": false,
   "plant": true,
+  "placement": { "hangs_on": ["top"], "stacks": true, "stands_on": ["#c:sands"] },
   "passable": false,
   "model": {
     "colors": {

@@ -1,0 +1,12 @@
+{
+  "id": "c:dirts",
+  "name": "Dirt",
+  "items": true,
+  "values": [
+    "voxeltech:dirt",
+    "voxeltech:coarse_dirt",
+    "voxeltech:grass_block",
+    "voxeltech:podzol",
+    "voxeltech:mud"
+  ]
+}

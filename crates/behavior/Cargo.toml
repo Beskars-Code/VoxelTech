@@ -1,0 +1,15 @@
+[package]
+name = "voxeltech-behavior"
+edition.workspace = true
+version.workspace = true
+
+# What creatures decide to do: their goals, the paths they take, how they treat
+# players and where they appear by themselves. It reads the world only through
+# `Senses` and returns plans, so the server module runs it today and a separate
+# trusted program could run the same code later. The game never runs it.
+[lib]
+name = "behavior"
+
+[dependencies]
+voxeltech-content = { path = "../content" }
+voxeltech-movement = { path = "../movement" }

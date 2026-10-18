@@ -65,7 +65,7 @@ struct Clip {
     doing: fn(f32) -> Doing,
 }
 
-const CLIPS: [Clip; 13] = [
+const CLIPS: [Clip; 14] = [
     Clip { name: "idle", jumps: false, flies: false, action: None, warm_up: 0.0, seconds: |_| 4.0, doing: |_| Doing::default() },
     Clip { name: "walk", jumps: false, flies: false, action: None, warm_up: 1.0, seconds: two_strides, doing: |_| Doing { forward: 1.0, ..Doing::default() } },
     Clip { name: "slow_walk", jumps: false, flies: false, action: None, warm_up: 1.0, seconds: |entity| 2.5 * two_strides(entity), doing: |_| Doing { forward: 0.4, ..Doing::default() } },
@@ -79,6 +79,7 @@ const CLIPS: [Clip; 13] = [
     Clip { name: "crouch", jumps: false, flies: false, action: Some("crouch"), warm_up: 0.0, seconds: |_| 5.0, doing: crouch },
     Clip { name: "place", jumps: false, flies: false, action: Some("place"), warm_up: 0.0, seconds: |_| 1.5, doing: |t| Doing { swinging: (0.2..1.05).contains(&t), actions: action_bit("place") * u32::from((0.2..1.3).contains(&t)), ..Doing::default() } },
     Clip { name: "eat", jumps: false, flies: false, action: Some("eat"), warm_up: 0.0, seconds: |_| 5.0, doing: |t| Doing { actions: action_bit("eat") * u32::from((0.4..4.2).contains(&t)), ..Doing::default() } },
+    Clip { name: "sit", jumps: false, flies: false, action: Some("sit"), warm_up: 0.0, seconds: |_| 5.0, doing: |t| Doing { actions: action_bit("sit") * u32::from((0.4..4.0).contains(&t)), ..Doing::default() } },
 ];
 
 /// Two whole strides at walk speed, so the walk loops without a seam.

@@ -2,7 +2,7 @@
   "id": "voxeltech:chicken",
   "name": "Chicken",
   "body": { "width": 0.45, "height": 0.7, "eye_height": 0.62 },
-  "movement": { "walk": { "speed": 2.5, "jump_speed": 7 } },
+  "movement": { "walk": { "speed": 2.5, "run_speed": 3.6, "jump_speed": 7 } },
   "appearance": {
     "slots": ["skin"],
     "default": { "skin": "voxeltech:chicken_white" }
@@ -18,5 +18,50 @@
     { "name": "left_leg", "size": [7, 11, 4], "at": [-3, 0, -4], "pivot": [0, 9, -2] }
   ],
   "animation": "voxeltech:bird",
-  "stride": 0.54
+  "stride": 0.54,
+  "life": {
+    "health": 20,
+    "temperament": "passive",
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 4,
+        "radius": 8
+      },
+      {
+        "goal": "graze",
+        "weight": 2,
+        "on": [
+          "#voxeltech:grazing"
+        ]
+      },
+      {
+        "goal": "idle",
+        "weight": 2
+      },
+      {
+        "goal": "look_around",
+        "weight": 1
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block"
+        ],
+        "biomes": [
+          "voxeltech:plains",
+          "voxeltech:forest",
+          "voxeltech:pumpkin_patch",
+          "voxeltech:flower_meadow",
+          "voxeltech:prairie"
+        ],
+        "group": [
+          2,
+          4
+        ],
+        "weight": 8
+      }
+    ]
+  }
 }

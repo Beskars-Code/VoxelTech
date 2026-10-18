@@ -6,7 +6,7 @@ How creatures move is a file in `definitions/animations/`, like blocks and creat
 
 1. Change a file in `definitions/animations/` (or a creature's `parts` in `definitions/entities/`, see [entities.md](entities.md#parts)).
 2. Check it: `cargo run -q --manifest-path crates/Cargo.toml -p blocktool -- validate`. A formula that names something unknown, a missing part or a broken formula fails here, with the file named.
-3. Watch it: `cargo run -q --release --manifest-path crates/Cargo.toml -p blocktool -- animate voxeltech:player` plays the creature through its clips (`idle`, `walk`, `slow_walk`, `sideways`, `start_stop`, `jump`, `run_jump`, `look`, `swing`, `fly` when it can fly, and `crouch`, `place` and `eat` when its animation shows that action) and saves each as a looping animated PNG, `Saved/Previews/Animations/voxeltech_player/animate_voxeltech_player_<clip>.png` (open it in a browser), seen from the front right and from the right side, over ground tiles that slide back as it walks (feet that slip show against them). Each clip also saves `..._frames.png`, six of its frames top to bottom, for viewers that do not play animated PNGs. It prints how long animating and posing took per step (a few microseconds).
+3. Watch it: `cargo run -q --release --manifest-path crates/Cargo.toml -p blocktool -- animate voxeltech:player` plays the creature through its clips (`idle`, `walk`, `slow_walk`, `sideways`, `start_stop`, `jump`, `run_jump`, `look`, `swing`, `fly` when it can fly, and `crouch`, `place`, `eat` and `sit` when its animation shows that action) and saves each as a looping animated PNG, `Saved/Previews/Animations/voxeltech_player/animate_voxeltech_player_<clip>.png` (open it in a browser), seen from the front right and from the right side, over ground tiles that slide back as it walks (feet that slip show against them). Each clip also saves `..._frames.png`, six of its frames top to bottom, for viewers that do not play animated PNGs. It prints how long animating and posing took per step (a few microseconds).
 4. To compare with how it was, copy `definitions/` somewhere under `Saved/` before the change, then add `--before <that copy>`: the old version plays on the left of each clip.
 5. To see it in the game: publish, run `spacetime call --server local voxeltech sync_content`, and use the playtest check with `-VoxelPlaytestView=front` and `-VoxelPlaytestWalk` (see AGENTS.md).
 
@@ -74,7 +74,7 @@ The game (and blocktool's clips) works these out every frame from what the creat
 | Input | Meaning |
 | --- | --- |
 | `time` | Seconds since the creature appeared. For idle motions: breathing, a tail swishing. |
-| `stride` | Strides walked. Runs backward while it walks backward. |
+| `stride` | Strides walked. Runs backward while it walks backward. It never counts faster than at the creature's run speed: going faster (`/speed`, speed items), the feet slide. |
 | `walk` | How fast it moves, from 0 standing to 1 at its walk speed (eased). |
 | `side` | How much of its walking goes across where its body faces, eased: 1 straight to its right (D), -1 to its left (A), 0 ahead or back. Scale forward swings by `sqrt(1 - side * side)` and step out sideways by `abs(side)`. |
 | `air` | 1 while off the ground (jumping, falling), 0 on it or flying (eased). |
@@ -86,10 +86,11 @@ The game (and blocktool's clips) works these out every frame from what the creat
 | `swing` | How far through an arm swing (breaking, placing, attacking), 0 to 1; 0 at rest. Each swing takes 0.3 seconds and repeats while it keeps working. |
 | `seed` | From 0 to 1, fixed per creature, so a herd does not move in step: `wave(time / 3 + seed)`. |
 | `crouch` | 1 while it crouches (the player holds Shift while not flying, and walks at 30% speed), eased. |
-| `eat` | 1 while it eats (a pig grazing), eased. Nothing sets it in the game yet: creature behavior will. |
+| `eat` | 1 while it eats (a pig grazing: its `graze` goal, `docs/creatures.md`), eased. |
 | `place` | 1 while its arm swings place a block rather than break one, eased: the same `swing` drives a reach instead of a strike. |
+| `sit` | 1 while it sits (its `sit` goal: cats, dogs, wolves, bears), eased. |
 
-`crouch`, `eat` and `place` are actions: things the game turns on and off. A new action is a name added to `ACTIONS` in `crates/content/src/animations/inputs.rs` and a bit in `EVoxelAction` (`Gameplay/VoxelGameplayCore.h`), set by whatever makes the creature do it; its formulas are a file edit like any other.
+`crouch`, `eat`, `place` and `sit` are actions: things the game turns on and off. A new action is a name added to `ACTIONS` in `crates/content/src/animations/inputs.rs` and a bit in `EVoxelAction` (`Gameplay/VoxelGameplayCore.h`), set by whatever makes the creature do it; its formulas are a file edit like any other.
 
 `walk` below 1 is walking slowly. Legs keep full steps from about 40% speed (`smooth(walk * 2.5)` in `humanoid`), so feet do not slip, while arm swing and twist fade toward a relaxed stroll.
 

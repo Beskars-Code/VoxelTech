@@ -12,7 +12,12 @@ name = "worldgen"
 path = "src/main.rs"
 required-features = ["cli"]
 
+[[bin]]
+name = "worldgen-benchmark"
+path = "src/benchmark/main.rs"
+
 [dependencies]
 voxeltech-content = { path = "../content" }
 spacetimedb-sdk = { version = "2.12", optional = true }
 rayon = "1"
+serde_json.workspace = true

@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/rutile",
+  "name": "Rutile Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/rutile"
+  ]
+}

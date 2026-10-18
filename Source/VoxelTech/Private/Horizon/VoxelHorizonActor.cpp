@@ -2,7 +2,6 @@
 
 #include "Horizon/VoxelHorizonCore.h"
 #include "Horizon/Rendering/VoxelHorizonMeshComponent.h"
-#include "Engine/World.h"
 
 AVoxelHorizonActor::AVoxelHorizonActor()
 {
@@ -18,22 +17,16 @@ AVoxelHorizonActor::AVoxelHorizonActor()
 	SetActorHiddenInGame(true);
 }
 
-void AVoxelHorizonActor::Show(FVoxelHorizonMeshes&& Meshes, UMaterialInterface* Solid, UMaterialInterface* Water, float Span)
+void AVoxelHorizonActor::Show(FVoxelHorizonMeshes&& Meshes, UMaterialInterface* Solid, UMaterialInterface* Cutout,
+	UMaterialInterface* Water)
 {
-	bCanMorph = Meshes.Surface.bCanMorph;
-	Mesh->SetCustomPrimitiveDataVector4(0, FVector4(GetActorLocation().X, GetActorLocation().Y, Span, -100.f));
-	Meshes.Surface = {};
 	Mesh->SetMaterial(0, Solid);
-	Mesh->SetMaterial(1, Water);
+	Mesh->SetMaterial(1, Cutout);
+	Mesh->SetMaterial(2, Water);
 	Mesh->SetMeshes(MoveTemp(Meshes));
 }
 
-void AVoxelHorizonActor::SetVisible(bool bVisible, bool bMorph)
+void AVoxelHorizonActor::SetVisible(bool bVisible)
 {
-	if (bVisible && IsHidden())
-	{
-		const float Start = bCanMorph && bMorph ? GetWorld()->GetTimeSeconds() : -100.f;
-		Mesh->SetCustomPrimitiveDataFloat(3, Start);
-	}
 	SetActorHiddenInGame(!bVisible);
 }

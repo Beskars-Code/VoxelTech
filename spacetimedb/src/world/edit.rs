@@ -63,13 +63,15 @@ pub fn place_block(ctx: &ReducerContext, x: i64, y: i64, z: i64, face: Facing, h
         }
         check_cell(ctx, world_type, world_id, cell, !block.passable)?;
     }
-    if abilities_of(ctx, ctx.sender()).game_mode == GameMode::Survival {
+    let survival = abilities_of(ctx, ctx.sender()).game_mode == GameMode::Survival;
+    if survival {
         take_one_from_hotbar(ctx, ctx.sender(), hotbar_slot)?;
     }
-    // What gives way (grass, tall grass) goes whole, so no half of a tall plant is left behind.
-    remove_overlapped(ctx, world_id, &cells);
+    // What gives way (grass, tall grass) goes whole, so no half of a tall plant is left behind, and what stood on it
+    // (sugar cane above the cane replaced) breaks unless the new block holds it.
+    let gone = remove_overlapped(ctx, world_id, &cells);
     put_whole(ctx, world_id, at, number, block, facing);
-    Ok(())
+    break_hanging(ctx, world_id, gone, survival.then_some(ctx.sender()))
 }
 
 /// Sets a block to a variant facing `facing`, or to air with `None`, as an operator's
@@ -121,14 +123,26 @@ fn held_block(ctx: &ReducerContext, hotbar_slot: u32) -> Result<(&'static BlockT
     Ok((block, number))
 }
 
-/// A block that hangs needs a solid block behind it, against its facing; any other block, a solid block on any side.
+/// A block that hangs needs a solid block behind it, against its facing (or one of its own kind below, when it
+/// stacks), and standing, one its file lets it stand on (grass on fertile soil); any other block, a solid block on
+/// any side.
 fn check_support(ctx: &ReducerContext, world_id: u32, at: [i64; 3], block: &BlockType, facing: content::Facing) -> Result<(), String> {
-    let supported = if block.hangs() {
-        is_solid(ctx, world_id, along(at, facing, -1))
-    } else {
-        content::Facing::ALL.into_iter().any(|side| is_solid(ctx, world_id, along(at, side, 1)))
-    };
-    if supported { Ok(()) } else { Err(format!("{} needs a solid block to go against", block.name)) }
+    if !block.hangs() {
+        let supported = content::Facing::ALL.into_iter().any(|side| is_solid(ctx, world_id, along(at, side, 1)));
+        return if supported { Ok(()) } else { Err(format!("{} needs a solid block to go against", block.name)) };
+    }
+    let behind = along(at, facing, -1);
+    if block.stacks() && is_same_block(ctx, world_id, behind, block) {
+        return Ok(());
+    }
+    if !is_solid(ctx, world_id, behind) {
+        return Err(format!("{} needs a solid block to go against", block.name));
+    }
+    let below = block_of(ctx, block_at(ctx, world_id, behind)).map(|(variant, _)| variant.id.as_str());
+    if facing == content::Facing::Up && !below.is_some_and(|below| block.may_stand_on(below)) {
+        return Err(format!("{} does not grow there", block.name));
+    }
+    Ok(())
 }
 
 /// Refuses a cell a block cannot be written to: outside the world, on land not generated yet (an edited section there
@@ -190,14 +204,25 @@ pub(super) fn block_of(ctx: &ReducerContext, number: u16) -> Option<(&'static Va
     content().blocks().find_map(|block| block.variants.iter().find(|variant| variant.id.as_str() == id).map(|variant| (variant, block)))
 }
 
-/// Whether a block placed at `at` would replace one that should stay: a solid block, or one that hangs (a torch, so
-/// placing twice in a row never swaps it for another). Air, liquids and other plants give way, whole.
+/// Whether a block placed at `at` would replace one that should stay: a solid block, or one that hangs and is not
+/// replaceable (a torch, so placing twice in a row never swaps it for another). Air, liquids and plants give way, whole.
 fn is_taken(ctx: &ReducerContext, world_id: u32, at: [i64; 3]) -> bool {
-    block_of(ctx, block_at(ctx, world_id, at)).is_some_and(|(_, block)| !block.passable || block.hangs())
+    block_of(ctx, block_at(ctx, world_id, at)).is_some_and(|(_, block)| !block.gives_way())
 }
 
-pub(super) fn is_solid(ctx: &ReducerContext, world_id: u32, at: [i64; 3]) -> bool {
-    block_of(ctx, block_at(ctx, world_id, at)).is_some_and(|(_, block)| !block.passable)
+/// Whether the block at `at` is of the type `block`.
+pub(super) fn is_same_block(ctx: &ReducerContext, world_id: u32, at: [i64; 3], block: &BlockType) -> bool {
+    block_of(ctx, block_at(ctx, world_id, at)).is_some_and(|(_, found)| found.id == block.id)
+}
+
+/// Whether the block at `at` is solid: not air, a plant, a liquid or anything else a body passes through.
+pub fn is_solid(ctx: &ReducerContext, world_id: u32, at: [i64; 3]) -> bool {
+    is_solid_number(ctx, block_at(ctx, world_id, at))
+}
+
+/// Whether a palette number is a solid block.
+pub(super) fn is_solid_number(ctx: &ReducerContext, number: u16) -> bool {
+    block_of(ctx, number).is_some_and(|(_, block)| !block.passable)
 }
 
 /// An online player in this world whose hitbox the block would overlap.

@@ -79,10 +79,12 @@ impl Animator {
         let across = if speed > MOVING { (z.atan2(x).to_degrees() - body_yaw).to_radians().sin() } else { 0.0 };
         let inputs = &mut self.inputs;
         inputs.time += dt;
-        if let Some(animation) = &entity.animation {
-            inputs.stride += f64::from(forward * speed * seconds / animation.stride);
-        }
         let Movement::Walk(walk) = entity.movement;
+        if let Some(animation) = &entity.animation {
+            // Legs step no faster than at the run speed: faster (`/speed`, speed items) they slide instead of blurring.
+            let stepping = speed.min(walk.ground_speed(true));
+            inputs.stride += f64::from(forward * stepping * seconds / animation.stride);
+        }
         ease(&mut inputs.walk, f64::from((speed / walk.speed).min(1.0)), WALK_EASE, dt);
         ease(&mut inputs.side, f64::from(across), WALK_EASE, dt);
         let in_air = !observed.on_ground && !observed.flying;

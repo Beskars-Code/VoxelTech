@@ -1,0 +1,12 @@
+{
+  "id": "c:stones",
+  "name": "Stone",
+  "items": true,
+  "values": [
+    "voxeltech:stone",
+    "voxeltech:mossy_stone",
+    "voxeltech:granite",
+    "voxeltech:basalt",
+    "voxeltech:calcite"
+  ]
+}

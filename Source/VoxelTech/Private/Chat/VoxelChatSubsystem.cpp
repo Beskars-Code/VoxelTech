@@ -70,12 +70,14 @@ void UVoxelChatSubsystem::Start()
 	Db->Db->ChatMessage->OnInsert.AddDynamic(this, &UVoxelChatSubsystem::HandleMessage);
 	Db->Db->MyChatReply->OnInsert.AddDynamic(this, &UVoxelChatSubsystem::HandleReply);
 	Db->Reducers->OnSendChat.AddDynamic(this, &UVoxelChatSubsystem::HandleSendChat);
+	bStarted = true;
 }
 
 uint32 UVoxelChatSubsystem::Send(const FString& Text)
 {
 	UDbConnection* Db = ConnectionOf(GetWorld());
-	if (!Db) { return 0; }
+	// Before Start the line would be dropped (not connected yet) or its answer missed, putting tickets out of step.
+	if (!Db || !bStarted) { return 0; }
 	Db->Reducers->SendChat(Text);
 	return ++Sent;
 }

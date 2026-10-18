@@ -19,7 +19,7 @@ void SVoxelItemEntry::Construct(const FArguments& InArgs)
 	// A tooltip given with .ToolTip(), already set by Slate, replaces the item's.
 	if (!InArgs._ToolTip.IsSet())
 	{
-		SetToolTip(SNew(SVoxelTooltip).Items(Items).Item(Item));
+		SetToolTip(SNew(SVoxelTooltip).Items(Items).Item(Item).AnyOf(InArgs._AnyOf));
 	}
 
 	const float Side = FVoxelTheme::Px(InArgs._Big ? FVoxelTheme::OutputSlotPixels : FVoxelTheme::SlotPixels);

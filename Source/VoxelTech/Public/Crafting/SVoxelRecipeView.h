@@ -20,7 +20,8 @@ enum class EVoxelRecipeView : uint8
 
 /**
  * An item's recipes or uses, one at a time like JEI: a header (Back, the item, how many recipes and uses it
- * has), the recipe's 3x3 pattern (red where the player is short) and what it makes, how it is made, buttons
+ * has), the recipe's 3x3 pattern (red where the player is short; a slot taking any item of a tag shows its items
+ * in turn) and what it makes, how it is made, buttons
  * that put its ingredients in the crafting grid (Shift: as many as the player carries) and bookmark it, and
  * pages. Its items are pointed at and clicked like the item list's.
  */
@@ -50,7 +51,10 @@ private:
 	TSharedRef<SWidget> MakeCard(const FVoxelRecipe& Recipe) const;
 	TSharedRef<SWidget> MakePattern(const FVoxelRecipe& Recipe) const;
 	TSharedRef<SWidget> MakeActions(const FVoxelRecipe& Recipe) const;
-	TSharedRef<SWidget> MakeEntry(const FString& Shown, int32 Count, TAttribute<bool> Missing, bool bBig) const;
+	/** A cell of the pattern: its item, or a tag's items (Choices) in turn. */
+	TSharedRef<SWidget> MakeIngredient(const FString& Ingredient, const TArray<FString>& Choices, TAttribute<bool> Short) const;
+	/** AnyOf: the item tag the slot takes any item of, which its tooltip says; empty for one item. */
+	TSharedRef<SWidget> MakeEntry(TAttribute<FString> Shown, int32 Count, TAttribute<bool> Missing, bool bBig, const FString& AnyOf = FString()) const;
 	TSharedRef<SWidget> MakeNone() const;
 	/** Shows that mode's recipes, starting at the recipe with that ID if it is one of them. */
 	void Show(EVoxelRecipeView NewMode, const FString& Recipe);

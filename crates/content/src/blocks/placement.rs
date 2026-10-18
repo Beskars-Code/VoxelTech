@@ -7,7 +7,9 @@ use serde::Deserialize;
 
 use super::facing::Facing;
 use super::footprint::Footprint;
+use crate::Content;
 use crate::model::{Step, VOXELS_PER_SIDE};
+use crate::tags::BlockSet;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -18,6 +20,16 @@ pub(crate) struct PlacementFile {
     /// (x east, y up, z south): up to a tall torch's flame.
     #[serde(default)]
     shift: [i32; 3],
+    /// Whether it may also stand on a block of its own kind (sugar cane, bamboo), so a stack breaks from where it is cut.
+    #[serde(default)]
+    stacks: bool,
+    /// Whether a block placed in its cell replaces it (grass, flowers); one that does not stays (a torch).
+    #[serde(default)]
+    replaceable: bool,
+    /// The blocks it may stand on (`#voxeltech:fertile` for grass and flowers), by ID, variant ID or block tag;
+    /// empty for any solid block.
+    #[serde(default)]
+    stands_on: BlockSet,
     /// How it looks on a wall, when that is not its own model.
     #[serde(default)]
     pub wall: Option<WallFile>,
@@ -49,6 +61,12 @@ pub(crate) struct Placement {
     shift: [f32; 3],
     /// How far its light and effects move on a wall, in blocks, facing north.
     wall_shift: [f32; 3],
+    /// Whether it may also stand on a block of its own kind.
+    pub(crate) stacks: bool,
+    /// Whether a block placed in its cell replaces it.
+    pub(crate) replaceable: bool,
+    /// The blocks it may stand on; empty for any solid block.
+    pub(crate) stands_on: BlockSet,
 }
 
 impl PlacementFile {
@@ -61,7 +79,20 @@ impl PlacementFile {
             None => [0.0; 3],
         };
         let shift = check_shift(self.shift, footprint.voxels()).map_err(|message| format!("'placement.shift' {message}"))?;
-        Ok(Placement { facings: self.facings(), shift, wall_shift })
+        if self.stacks && self.hangs_on != [HangsOn::Top] {
+            return Err("'placement.stacks' is for blocks that hang only on a \"top\"".to_string());
+        }
+        if !self.stands_on.is_empty() && !self.hangs_on.contains(&HangsOn::Top) {
+            return Err("'placement.stands_on' is for blocks that hang on a \"top\"".to_string());
+        }
+        Ok(Placement {
+            facings: self.facings(),
+            shift,
+            wall_shift,
+            stacks: self.stacks,
+            replaceable: self.replaceable,
+            stands_on: self.stands_on.clone(),
+        })
     }
 
     fn facings(&self) -> Vec<Facing> {
@@ -102,6 +133,16 @@ fn check_shift(shift: [i32; 3], size: [usize; 3]) -> Result<[f32; 3], String> {
 }
 
 impl Placement {
+    /// Works out `stands_on`'s blocks and tags, once every block and tag is loaded.
+    pub(crate) fn resolve(&mut self, content: &Content) -> Result<(), String> {
+        self.stands_on.resolve(content).map_err(|message| format!("'placement.stands_on': {message}"))
+    }
+
+    /// Whether it may stand on the block variant `below`.
+    pub(crate) fn may_stand_on(&self, below: &str) -> bool {
+        self.stands_on.is_empty() || self.stands_on.contains(below)
+    }
+
     pub(crate) fn facing_against(&self, face: Facing) -> Option<Facing> {
         self.facings.contains(&face).then_some(face)
     }

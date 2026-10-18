@@ -8,6 +8,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Horizon/VoxelHorizonActor.h"
+#include "Horizon/Cache/VoxelHorizonSourceStore.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
@@ -26,24 +27,25 @@ DEFINE_LOG_CATEGORY_STATIC(LogVoxelTerrain, Log, All);
 namespace
 {
 	TAutoConsoleVariable<int32> Enabled(TEXT("voxel.Horizon"), 1, TEXT("Draw generated distant terrain."));
-	TAutoConsoleVariable<float> Range(TEXT("voxel.Horizon.Distance"), 0.f, TEXT("Distant terrain radius in meters. Zero covers the whole world."));
-	TAutoConsoleVariable<float> PixelError(TEXT("voxel.Horizon.PixelError"), 4.f, TEXT("Projected terrain cell size in pixels (2..32). Smaller values add detail."));
+	TAutoConsoleVariable<float> Range(TEXT("voxel.Horizon.Distance"), 8000.f, TEXT("Distant terrain radius in meters. Zero covers the whole world without a distance fog limit."));
+	TAutoConsoleVariable<float> PixelError(TEXT("voxel.Horizon.PixelError"), 2.f, TEXT("Projected terrain cell size in pixels (2..32). Smaller values add detail."));
 	TAutoConsoleVariable<float> DetailRange(TEXT("voxel.Horizon.DetailDistance"), 384.f, TEXT("Radius of detailed terrain in meters (60..750)."));
 	TAutoConsoleVariable<int32> Workers(TEXT("voxel.Horizon.Workers"), 4, TEXT("Maximum simultaneous horizon mesh jobs (1..4)."));
 	TAutoConsoleVariable<int32> Uploads(TEXT("voxel.Horizon.Uploads"), 2, TEXT("Maximum tile uploads per frame (1..4)."));
-	TAutoConsoleVariable<int32> CacheMiB(TEXT("voxel.Horizon.CacheMiB"), 512, TEXT("Tile mesh residency budget in MiB (32..1024)."));
+	TAutoConsoleVariable<int32> CacheMiB(TEXT("voxel.Horizon.CacheMiB"), 768, TEXT("Horizon source, face and reserved-work payload budget in MiB (32..1024)."));
 	TAutoConsoleVariable<float> PrefetchSeconds(TEXT("voxel.Horizon.PrefetchSeconds"), 0.75f, TEXT("Camera-motion lookahead in seconds (0..2). Zero disables speculative refinement."));
 	TAutoConsoleVariable<int32> ErrorLOD(TEXT("voxel.Horizon.ErrorLOD"), 0, TEXT("Let flat terrain keep cells twice the pixel size, splitting only on measured height error."));
-	constexpr int32 RootLevel = 13;
+	TAutoConsoleVariable<float> SeamPull(TEXT("voxel.Horizon.SeamPull"), 0.00001f, TEXT("Uniform camera-ray depth bias (0..0.03). Zero disables it; keep this small to avoid exposing skirts over detailed terrain."));
+	constexpr int32 MaxSourceLevel = 13;
 	constexpr int32 MaskSide = 128;
 	constexpr int32 SectionSide = 15;
 	constexpr int32 SectionVolume = SectionSide * SectionSide * SectionSide;
 	/** The seam where far terrain takes over from detailed chunks (UpdateSeam): it fades in over them across the last
 	 *  SeamShare of the detailed radius, covers them out to SeamOverhang centimeters past it (a drawn column reaches at
-	 *  most its diagonal, 21 m, farther), and is drawn SeamPull of its distance nearer the camera there to win over them. */
+	 *  most its diagonal, 21 m, farther). A small uniform ray bias separates coincident far and detailed faces. */
 	constexpr float SeamShare = 0.125f;
 	constexpr float SeamOverhang = 3000.f;
-	constexpr float SeamPull = 0.03f;
+	constexpr double CostMetadataSeconds = 15.0;
 
 	int64 Budget() { return static_cast<int64>(FMath::Clamp(CacheMiB.GetValueOnGameThread(), 32, 1024)) * 1024 * 1024; }
 	int32 FloorDiv(int32 Value, int32 Divisor) { return FMath::FloorToInt(static_cast<double>(Value) / Divisor); }
@@ -65,8 +67,11 @@ TStatId UVoxelHorizonSubsystem::GetStatId() const
 
 void UVoxelHorizonSubsystem::LogWorkStats() const
 {
-	UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon workload: visible=%d nodes=%d wanted=%d jobs=%d resident=%.2f MiB"),
-		VisibleNodes.Num(), Nodes.Num(), Wanted.Num(), Jobs, ResidentBytes / 1048576.0);
+	const int64 Charged = VolumeMemory->Bytes();
+	UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon workload: visible=%d nodes=%d wanted=%d jobs=%d charged=%.2f MiB active_faces=%.2f"),
+		VisibleNodes.Num(), Nodes.Num(), Wanted.Num(), Jobs, Charged / 1048576.0, ResidentBytes / 1048576.0);
+	UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon workers: launched=%lld completed=%lld cancelled=%lld active=%d worker_seconds=%.3f cancelled_seconds=%.3f"),
+		LaunchedJobs, FinishedJobs, CancelledJobs, Jobs, WorkerSeconds, CancelledSeconds);
 	if (Core) { UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon disk cache: %s"), *Core->CacheStats()); }
 }
 
@@ -74,16 +79,21 @@ void UVoxelHorizonSubsystem::OnWorldBeginPlay(UWorld& World)
 {
 	Super::OnWorldBeginPlay(World);
 	bActive = true;
-	MeshCostByLevel.Init(256.0 * 1024.0, RootLevel + 1);
+	MeshCostByLevel.Init(256.0 * 1024.0, MaxSourceLevel + 1);
 	World.GetSubsystem<UVoxelTerrainSubsystem>()->OnCoreReady.AddUObject(this, &UVoxelHorizonSubsystem::Start);
 	UVoxelConnectionSubsystem* Net = World.GetGameInstance()->GetSubsystem<UVoxelConnectionSubsystem>();
 	if (Net->AreTablesReady()) { Start(); return; }
 	TablesHandle = Net->OnTablesReady.AddUObject(this, &UVoxelHorizonSubsystem::Start);
 }
 
+bool UVoxelHorizonSubsystem::CanStart() const
+{
+	return bActive && StartTime <= 0 && GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->GetCore().IsValid();
+}
+
 void UVoxelHorizonSubsystem::Start()
 {
-	if (!bActive || StartTime > 0) { return; }
+	if (!CanStart()) { return; }
 	UDbConnection* Net = Connection(GetWorld());
 	const TArray<FWorldType> Worlds = Net->Db->World->Iter();
 	const FString Type = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->GetWorldType();
@@ -115,15 +125,16 @@ void UVoxelHorizonSubsystem::BuildGenerator(uint64 Seed)
 	TArray<FDefinitionFileType> Files = Net->Db->DefinitionFile->Iter();
 	TArray<FBlockPaletteType> Palette = Net->Db->BlockPalette->Iter();
 	auto Surface = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->GetCore();
+	auto Ledger = VolumeMemory;
 	TWeakObjectPtr<UVoxelHorizonSubsystem> Weak(this);
 	WorldSeed = Seed;
 	StartTime = FPlatformTime::Seconds();
 	UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon: preparing generator for world %u, seed %llu on a worker"), WorldId, Seed);
-	Async(EAsyncExecution::ThreadPool, [Weak, Files = MoveTemp(Files), Palette = MoveTemp(Palette), Surface, Seed, Enqueued = StartTime]()
+	Async(EAsyncExecution::ThreadPool, [Weak, Files = MoveTemp(Files), Palette = MoveTemp(Palette), Surface, Ledger, Seed, Enqueued = StartTime]()
 	{
 		const double WorkerBegan = FPlatformTime::Seconds();
 		FString Error;
-		auto Built = FVoxelHorizonCore::Create(Files, Palette, *Surface, Seed, Error);
+		auto Built = FVoxelHorizonCore::Create(Files, Palette, *Surface, Seed, Ledger, Error);
 		const double WorkerFinished = FPlatformTime::Seconds();
 		UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon generator worker: queue %.3f seconds, create %.3f seconds"),
 			WorkerBegan - Enqueued, WorkerFinished - WorkerBegan);
@@ -145,6 +156,7 @@ void UVoxelHorizonSubsystem::FinishStart(TSharedPtr<FVoxelHorizonCore, ESPMode::
 	}
 	if (!Built) { UE_LOG(LogVoxelTerrain, Error, TEXT("Horizon: %s"), *Error); bActive = false; return; }
 	Core = MoveTemp(Built);
+	Sources = MakeShared<FVoxelHorizonSourceStore>();
 	UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon: generator ready in %.2f seconds; radius %.0f m, mesh budget %d MiB"),
 		FPlatformTime::Seconds() - StartTime, ViewRange(), CacheMiB.GetValueOnGameThread());
 }
@@ -153,7 +165,8 @@ bool UVoxelHorizonSubsystem::CreateMaterials()
 {
 	UMaterialInterface* Solid = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_VoxelHorizon.M_VoxelHorizon"));
 	UMaterialInterface* Water = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_VoxelHorizonWater.M_VoxelHorizonWater"));
-	if (!Solid || !Water)
+	UMaterialInterface* Cutout = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_VoxelHorizonCutout.M_VoxelHorizonCutout"));
+	if (!Solid || !Cutout || !Water)
 	{
 		UE_LOG(LogVoxelTerrain, Error, TEXT("Horizon materials missing. Run Tools/assets/setup_horizon_assets.py with the editor closed."));
 		return false;
@@ -170,14 +183,18 @@ bool UVoxelHorizonSubsystem::CreateMaterials()
 	FMemory::Memzero(Pixels, MaskSide * MaskSide);
 	Mip.BulkData.Unlock();
 	Coverage->UpdateResource();
-	// Every tile shares these two instances: tiles differ only by mesh and custom primitive data.
-	UMaterialInstanceDynamic* SolidTiles = UMaterialInstanceDynamic::Create(Solid, this);
-	UMaterialInstanceDynamic* WaterTiles = UMaterialInstanceDynamic::Create(Water, this);
-	SolidTiles->SetTextureParameterValue(TEXT("DetailedCoverage"), Coverage);
-	WaterTiles->SetTextureParameterValue(TEXT("DetailedCoverage"), Coverage);
-	SolidMaterial = SolidTiles;
-	WaterMaterial = WaterTiles;
+	SolidMaterial = CreateTileMaterial(Solid);
+	CutoutMaterial = CreateTileMaterial(Cutout);
+	WaterMaterial = CreateTileMaterial(Water);
 	return true;
+}
+
+UMaterialInstanceDynamic* UVoxelHorizonSubsystem::CreateTileMaterial(UMaterialInterface* Material)
+{
+	auto* Tiles = UMaterialInstanceDynamic::Create(Material, this);
+	Tiles->SetTextureParameterValue(TEXT("DetailedCoverage"), Coverage);
+	GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->BindTileAtlas(*Tiles);
+	return Tiles;
 }
 
 void UVoxelHorizonSubsystem::Tick(float DeltaTime)
@@ -196,6 +213,7 @@ void UVoxelHorizonSubsystem::Tick(float DeltaTime)
 		Projection.Update(*Player, View);
 		Select(View);
 		UpdateCoverage(View);
+		CancelObsoleteJobs();
 		Prioritize();
 		Evict();
 		NextSelection = Now + 0.25;
@@ -213,6 +231,7 @@ bool UVoxelHorizonSubsystem::RenderEnabled()
 	}
 	if (!bRendering) { return false; }
 	bRendering = false;
+	CancelAllJobs();
 	HideMeshes();
 	ReleaseDetailView();
 	return false;
@@ -255,28 +274,16 @@ double UVoxelHorizonSubsystem::Distance(const FIntVector& Key, const FVector2D& 
 
 void UVoxelHorizonSubsystem::Select(const FVector& Camera)
 {
-	Wanted.Reset();
-	Split.Reset();
-	CacheCoverage();
-	Roots.Reset();
 	const FVector2D Center(Camera.X / 100.0, Camera.Y / 100.0);
-	const int32 Level = RootLevel;
-	const double Span = SectionSide * (1 << Level);
-	const double Radius = ViewRange();
-	const FIntPoint First(FMath::FloorToInt((Center.X - Radius) / Span), FMath::FloorToInt((Center.Y - Radius) / Span));
-	const FIntPoint Last(FMath::FloorToInt((Center.X + Radius) / Span), FMath::FloorToInt((Center.Y + Radius) / Span));
-	for (int32 Y = First.Y; Y <= Last.Y; ++Y)
-	{
-		for (int32 X = First.X; X <= Last.X; ++X)
-		{
-			const FIntVector Key(X, Y, Level);
-			if (!InView(Key, Center)) { continue; }
-			Roots.Add(Key);
-		}
-	}
-	BuildDesiredCut(Center);
+	StageRoots(Center);
+	Wanted.Reset(); Split.Reset(); CacheCoverage();
+	if (PendingRoots.IsEmpty()) { BuildDesiredCut(Center); }
 	Coarsening.Reset();
 	for (const auto& Root : Roots) { Collect(Root, Center); }
+	for (const auto& Root : PendingRoots) { Wanted.Add(Root); Nodes.FindOrAdd(Root).LastUsed = FPlatformTime::Seconds(); }
+	RefreshDetailedCoverage();
+	RefreshSourceWanted();
+	RefreshSourcePins();
 	bVisibilityDirty = true;
 }
 
@@ -288,10 +295,9 @@ void UVoxelHorizonSubsystem::BuildDesiredCut(const FVector2D& Camera)
 	GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->GetRenderedChunks(Rendered);
 	TArray<FQueuedTile> Candidates;
 	TArray<FQueuedTile> Deferred;
-	int64 CutBytes = 0;
+	int64 CutBytes = DesiredRootBytes();
 	for (const auto& Root : Roots)
 	{
-		CutBytes += EstimateBytes(Root);
 		QueueSplit(Root, Previous, Rendered, Candidates);
 	}
 	while (!Candidates.IsEmpty())
@@ -310,9 +316,10 @@ bool UVoxelHorizonSubsystem::TryRefineDesiredCut(const FIntVector& Key, const FV
 	const TSet<FIntVector>& Previous, const TSet<FIntPoint>& Rendered, TArray<FQueuedTile>& Candidates, int64& CutBytes)
 {
 	const TArray<FIntVector> Next = SelectedChildren(Key, Camera);
+	RetainCostMetadata(Next);
 	int64 ChildBytes = 0;
 	for (const auto& Child : Next) { ChildBytes += EstimateBytes(Child); }
-	const int64 RefinedBytes = CutBytes - EstimateBytes(Key) + ChildBytes;
+	const int64 RefinedBytes = CutBytes - EstimateBytes(Key) + RetainedSplitBytes(Key) + ChildBytes;
 	if (RefinedBytes > Budget() * 0.75 || CutBytes + ChildBytes > Budget()) { return false; }
 	DesiredSplits.Add(Key);
 	CutBytes = RefinedBytes;
@@ -325,16 +332,16 @@ void UVoxelHorizonSubsystem::QueueSplit(const FIntVector& Key, const TSet<FIntVe
 {
 	if (!ShouldSplit(Key)) { return; }
 	const double Bias = Previous.Contains(Key) ? 1.1 : 1.0;
-	Candidates.HeapPush(FQueuedTile{Key, ProjectedPriority(Key) * Bias, IsCoveredForRefinement(Key, Rendered)}, HigherPriority);
+	// Desired detail follows position; view direction only prioritizes pending mesh work.
+	const double Pixels = Projection.Pixels(1 << Key.Z, PriorityBounds(Key));
+	Candidates.HeapPush(FQueuedTile{Key, Pixels * Bias, IsCoveredForRefinement(Key, Rendered)}, HigherPriority);
 }
 
 bool UVoxelHorizonSubsystem::IsCoveredForRefinement(const FIntVector& Key, const TSet<FIntPoint>& Rendered) const
 {
-	if (IsEssential(Key)) { return false; }
 	const int32 Side = 1 << Key.Z;
 	const int64 GuardedSide = static_cast<int64>(Side) + 2;
 	if (GuardedSide * GuardedSide > Rendered.Num()) { return false; }
-	if (OverlapsPins(Key, Coarsening) || OverlapsPins(Key, DetailedHandoffs)) { return false; }
 	const FIntRect Bounds(Key.X * Side - 1, Key.Y * Side - 1, (Key.X + 1) * Side + 1, (Key.Y + 1) * Side + 1);
 	return ColumnsCover(Bounds, Rendered);
 }
@@ -351,15 +358,6 @@ bool UVoxelHorizonSubsystem::ColumnsCover(const FIntRect& Bounds, const TSet<FIn
 	return true;
 }
 
-bool UVoxelHorizonSubsystem::OverlapsPins(const FIntVector& Key, const TSet<FIntVector>& Pins)
-{
-	for (const auto& Pin : Pins)
-	{
-		if (Key == Pin || IsDescendant(Key, Pin) || IsDescendant(Pin, Key)) { return true; }
-	}
-	return false;
-}
-
 TArray<FIntVector> UVoxelHorizonSubsystem::SelectedChildren(const FIntVector& Key, const FVector2D& Camera) const
 {
 	TArray<FIntVector> Result;
@@ -370,32 +368,63 @@ TArray<FIntVector> UVoxelHorizonSubsystem::SelectedChildren(const FIntVector& Ke
 	return Result;
 }
 
+void UVoxelHorizonSubsystem::RetainCostMetadata(const TArray<FIntVector>& Keys)
+{
+	const double Now = FPlatformTime::Seconds();
+	for (const auto& Key : Keys)
+	{
+		if (FNode* Node = Nodes.Find(Key)) { Node->LastCostUse = Now; }
+	}
+}
+
 int64 UVoxelHorizonSubsystem::EstimateBytes(const FIntVector& Key) const
 {
-	if (Key.Z == 0 && DetailedColumns.Contains(FIntPoint(Key.X, Key.Y))) { return 0; }
 	const FNode* Node = Nodes.Find(Key);
-	if (!Node) { return FMath::CeilToInt64(FMath::Max(MeshCostByLevel[Key.Z], 64.0 * 1024.0)); }
-	if (Node->Ready.IsSet()) { return Node->Ready->Bytes; }
-	return Node->RequiredBytes.Get(FMath::CeilToInt64(FMath::Max(MeshCostByLevel[Key.Z], 64.0 * 1024.0)));
+	const int64 Source = Node ? Node->SourceBytes : 32768;
+	if (Key.Z == 0 && DetailedColumns.Contains(FIntPoint(Key.X, Key.Y))) { return 0; }
+	const int64 Estimated = FMath::CeilToInt64(FMath::Max(MeshCostByLevel[Key.Z], 64.0 * 1024.0));
+	if (!Node) { return Estimated + Source; }
+	return Node->RequiredBytes.Get(Estimated) + Source;
+}
+
+int64 UVoxelHorizonSubsystem::RetainedSplitBytes(const FIntVector& Key) const
+{
+	if (IsRenderingRoot(Key)) { return EstimateBytes(Key); }
+	const FNode* Node = Nodes.Find(Key);
+	return Node ? Node->SourceBytes : 32768;
 }
 
 void UVoxelHorizonSubsystem::RecordMeshCost(const FIntVector& Key, uint32 Revision, int64 Bytes)
 {
 	FNode* Node = Nodes.Find(Key);
 	if (!Node) { return; }
+	Node->LastCostUse = FPlatformTime::Seconds();
+	if (Node->Revision == Revision) { Node->RequiredBytes = Bytes; }
 	if (Node->CostRevision.IsSet() && *Node->CostRevision == Revision) { return; }
 	Node->CostRevision = Revision;
 	MeshCostByLevel[Key.Z] = FMath::Lerp(MeshCostByLevel[Key.Z], static_cast<double>(Bytes), 0.0625);
-	if (Node->Revision == Revision) { Node->RequiredBytes = Bytes; }
+}
+
+double UVoxelHorizonSubsystem::GetFogRange() const
+{
+	if (!Core || Enabled.GetValueOnGameThread() == 0) { return 0; }
+	if (Range.GetValueOnGameThread() <= 0 && ViewRange() >= RequestedRange()) { return 0; }
+	return ViewRange();
+}
+
+double UVoxelHorizonSubsystem::RequestedRange() const
+{
+	const double Requested = Range.GetValueOnGameThread();
+	if (FMath::IsFinite(Requested) && Requested > 0) { return FMath::Min(FMath::Max(Requested, 1000.0), Core->HalfSize() * 3.0 + SectionSide); }
+	const double X = FMath::Abs(View.X / 100.0) + Core->HalfSize();
+	const double Y = FMath::Abs(View.Y / 100.0) + Core->HalfSize();
+	return FMath::Sqrt(X * X + Y * Y) + SectionSide;
 }
 
 double UVoxelHorizonSubsystem::ViewRange() const
 {
-	const double Requested = Range.GetValueOnGameThread();
-	if (Requested > 0) { return FMath::Max(Requested, 1000.0); }
-	const double X = FMath::Abs(View.X / 100.0) + Core->HalfSize();
-	const double Y = FMath::Abs(View.Y / 100.0) + Core->HalfSize();
-	return FMath::Sqrt(X * X + Y * Y) + SectionSide;
+	const double Requested = RequestedRange();
+	return CoveredRange > 0 ? FMath::Min(CoveredRange, Requested) : Requested;
 }
 
 FBox UVoxelHorizonSubsystem::TileBounds(const FIntVector& Key) const
@@ -409,13 +438,23 @@ bool UVoxelHorizonSubsystem::SurfaceNeedsDetail(const FIntVector& Key, const FBo
 	const double Pixels = Projection.Pixels(1 << Key.Z, Bounds);
 	const double Limit = FMath::Clamp(PixelError.GetValueOnGameThread(), 2.f, 32.f);
 	const FNode* Node = Nodes.Find(Key);
-	if (!ErrorLOD.GetValueOnGameThread()) { return Pixels > Limit; }
 	if (!Node) { return Pixels > Limit; }
 	if (Node->SurfaceRevision != Node->Revision) { return Pixels > Limit; }
-	if (Node->bShoreline) { return Pixels > Limit; }
+	if (Node->bUniformWater) { return Pixels > Limit * 2.0; }
+	return SurfaceErrorNeedsDetail(*Node, Bounds, Pixels, Limit);
+}
+
+bool UVoxelHorizonSubsystem::SurfaceErrorNeedsDetail(const FNode& Node, const FBox& Bounds, double Pixels, double Limit) const
+{
+	if (!ErrorLOD.GetValueOnGameThread() || Node.bShoreline) { return Pixels > Limit; }
 	// Error is measured from sampled terrain, so retain a spacing guard for unseen ridges.
-	const double Error = Projection.Pixels(FMath::Max(Node->SurfaceError * 2.f, 1.f), Bounds);
+	const double Error = Projection.Pixels(FMath::Max(Node.SurfaceError * 2.f, 1.f), Bounds);
 	return Pixels > Limit * 2.0 || Error > Limit;
+}
+
+bool UVoxelHorizonSubsystem::HasEditedColumns(const FIntVector& Key) const
+{
+	return EditedColumnsByTile.Contains(Key);
 }
 
 bool UVoxelHorizonSubsystem::ShouldSplit(const FIntVector& Key) const
@@ -424,7 +463,6 @@ bool UVoxelHorizonSubsystem::ShouldSplit(const FIntVector& Key) const
 	const FBox Bounds = TileBounds(Key);
 	const double Near = Projection.Distance(Bounds);
 	if (Near < 128.0) { return true; }
-	if (!Projection.Sees(Bounds)) { return ShouldPrefetch(Key, Bounds) || (Near < 768.0 && Key.Z > 5); }
 	return SurfaceNeedsDetail(Key, Bounds);
 }
 
@@ -455,11 +493,8 @@ bool UVoxelHorizonSubsystem::ShouldPrefetch(const FIntVector& Key, const FBox& B
 
 void UVoxelHorizonSubsystem::Prioritize()
 {
-	JobQueue.Reset(Wanted.Num());
-	for (const auto& Key : Wanted)
-	{
-		JobQueue.Add({Key, RequestPriority(Key)});
-	}
+	JobQueue.Reset(SourceWanted.Num());
+	for (const auto& Key : SourceWanted) { JobQueue.Add({Key, RequestPriority(Key), !WantsFaces(Key)}); }
 	JobQueue.Sort(HigherPriority);
 }
 
@@ -474,7 +509,7 @@ bool UVoxelHorizonSubsystem::HigherPriority(const FQueuedTile& A, const FQueuedT
 
 double UVoxelHorizonSubsystem::RequestPriority(const FIntVector& Key) const
 {
-	if (Roots.Contains(Key)) { return TNumericLimits<double>::Max(); }
+	if (IsRenderingRoot(Key)) { return TNumericLimits<double>::Max(); }
 	if (Coarsening.Contains(Key)) { return TNumericLimits<double>::Max() * 0.5; }
 	if (DetailedHandoffs.Contains(Key)) { return TNumericLimits<double>::Max() * 0.25; }
 	return ProjectedPriority(Key);
@@ -484,11 +519,9 @@ FBox UVoxelHorizonSubsystem::PriorityBounds(const FIntVector& Key) const
 {
 	FBox Bounds = TileBounds(Key);
 	const FNode* Node = Nodes.Find(Key);
-	if (!Node || !Node->Ready.IsSet()) { return Bounds; }
-	const FReady& Ready = *Node->Ready;
-	if (Ready.Source != FReady::ESource::Mesh || Ready.Revision != Node->Revision) { return Bounds; }
-	Bounds.Min.Z = Ready.HeightBounds.X;
-	Bounds.Max.Z = Ready.HeightBounds.Y;
+	if (!Node || Node->SurfaceRevision != Node->Revision) { return Bounds; }
+	Bounds.Min.Z = Node->SurfaceHeightBounds.X;
+	Bounds.Max.Z = Node->SurfaceHeightBounds.Y;
 	return Bounds;
 }
 
@@ -507,7 +540,7 @@ double UVoxelHorizonSubsystem::ProjectedPriority(const FIntVector& Key) const
 
 void UVoxelHorizonSubsystem::Collect(const FIntVector& Key, const FVector2D& Camera)
 {
-	if (!InView(Key, Camera)) { return; }
+	if (!InView(Key, Camera) && !RootTransitionPins.Contains(Key)) { return; }
 	Wanted.Add(Key);
 	Nodes.FindOrAdd(Key).LastUsed = FPlatformTime::Seconds();
 	if (!DesiredSplits.Contains(Key)) { PreserveCoarsening(Key); return; }
@@ -533,9 +566,9 @@ void UVoxelHorizonSubsystem::CacheCoverage()
 	}
 }
 
-void UVoxelHorizonSubsystem::AddCachedAncestors(FIntVector Key, TSet<FIntVector>& Candidates)
+void UVoxelHorizonSubsystem::AddCachedAncestors(FIntVector Key, TSet<FIntVector>& Candidates) const
 {
-	while (Key.Z < RootLevel)
+	while (Key.Z < ContainingRootLevel(Key))
 	{
 		Key = Parent(Key);
 		Candidates.Add(Key);
@@ -637,11 +670,12 @@ bool UVoxelHorizonSubsystem::IsReady() const
 	return true;
 }
 
-TArray<FMaterialResource*, TInlineAllocator<2>> UVoxelHorizonSubsystem::MaterialResources() const
+TArray<FMaterialResource*, TInlineAllocator<3>> UVoxelHorizonSubsystem::MaterialResources() const
 {
 	const EShaderPlatform ShaderPlatform = GetFeatureLevelShaderPlatform_Checked(GetWorld()->GetFeatureLevel());
 	return {
 		SolidMaterial ? SolidMaterial->GetMaterialResource(ShaderPlatform) : nullptr,
+		CutoutMaterial ? CutoutMaterial->GetMaterialResource(ShaderPlatform) : nullptr,
 		WaterMaterial ? WaterMaterial->GetMaterialResource(ShaderPlatform) : nullptr};
 }
 
@@ -680,7 +714,7 @@ void UVoxelHorizonSubsystem::UpdateVisibility()
 		if (!Pair.Value.Ready.IsSet()) { continue; }
 		if (Pair.Value.Ready->Actor.IsValid())
 		{
-			Pair.Value.Ready->Actor->SetVisible(VisibleNodes.Contains(Pair.Key), CanMorph(Pair.Key, *Pair.Value.Ready, Previous));
+			Pair.Value.Ready->Actor->SetVisible(VisibleNodes.Contains(Pair.Key));
 		}
 	}
 	UE_LOG(LogVoxelTerrain, Verbose, TEXT("Horizon materials: ready=%d visible=%d previous=%d"),
@@ -689,18 +723,11 @@ void UVoxelHorizonSubsystem::UpdateVisibility()
 	bVisibilityDirty = false;
 }
 
-bool UVoxelHorizonSubsystem::CanMorph(const FIntVector& Key, const FReady& Ready, const TSet<FIntVector>& Previous) const
-{
-	if (!Ready.ParentRevision.IsSet() || !Previous.Contains(Parent(Key))) { return false; }
-	const FNode* Node = Nodes.Find(Parent(Key));
-	return Node && Node->Revision == Ready.ParentRevision.GetValue();
-}
-
 void UVoxelHorizonSubsystem::AnnounceReady(int32 VisibleCount)
 {
 	if (bAnnouncedReady || !IsReady()) { return; }
 	bAnnouncedReady = true;
-	UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon coverage ready: %d visible tiles, %d cached, %.1f MiB, %.2f seconds"),
+	UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon coverage ready: %d visible tiles, %d cached, %.1f MiB active faces, %.2f seconds"),
 		VisibleCount, Nodes.Num(), ResidentBytes / (1024.0 * 1024.0), FPlatformTime::Seconds() - StartTime);
 }
 
@@ -709,7 +736,7 @@ void UVoxelHorizonSubsystem::UpdateCoverage(const FVector& Camera)
 	if (!IsReady()) { return; }
 	DetailedHandoffs.Reset();
 	UVoxelTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>();
-	// Long caves would open onto the far terrain, which has no underside: under rock, every received column is drawn.
+	// Under rock, retain received detailed columns instead of substituting distant geometry.
 	const bool bUnderRock = GetWorld()->GetSubsystem<UVoxelSkySubsystem>()->IsUnderRock();
 	const double Radius = bUnderRock ? 1.0e18 : FMath::Clamp(DetailRange.GetValueOnGameThread(), 60.f, 750.f);
 	TSet<FIntPoint> Held;
@@ -755,7 +782,8 @@ void UVoxelHorizonSubsystem::PrepareDetailedHandoff(const FVector& Camera, doubl
 
 TOptional<FIntVector> UVoxelHorizonSubsystem::DesiredLeaf(const FIntPoint& Column) const
 {
-	for (int32 Level = RootLevel; Level >= 0; --Level)
+	const FIntVector Leaf(Column.X, Column.Y, 0);
+	for (int32 Level = ContainingRootLevel(Leaf); Level >= 0; --Level)
 	{
 		const FIntVector Key(FloorDiv(Column.X, 1 << Level), FloorDiv(Column.Y, 1 << Level), Level);
 		if (!Wanted.Contains(Key)) { return {}; }
@@ -852,30 +880,45 @@ void UVoxelHorizonSubsystem::UploadCoverage(const FIntPoint& Origin, const TArra
 void UVoxelHorizonSubsystem::UpdateSeam(double DetailRadius)
 {
 	const float Radius = static_cast<float>(DetailRadius);
-	const FLinearColor Seam(Radius * (1.f - SeamShare), Radius, Radius + SeamOverhang, SeamPull);
+	const FLinearColor Seam(Radius * (1.f - SeamShare), Radius, Radius + SeamOverhang, FMath::Clamp(SeamPull.GetValueOnGameThread(), 0.f, 0.03f));
 	GetWorld()->GetParameterCollectionInstance(Parameters)->SetVectorParameterValue(TEXT("DetailSeam"), Seam);
 }
 
 void UVoxelHorizonSubsystem::LaunchJobs()
 {
+	PrioritizeWarming();
 	if (Jobs >= FMath::Clamp(Workers.GetValueOnGameThread(), 1, 4)) { return; }
 	for (const auto& Entry : JobQueue)
 	{
 		const FIntVector& Key = Entry.Key;
+		if (!SourceWanted.Contains(Key)) { continue; }
 		FNode& Node = Nodes.FindChecked(Key);
 		if (!NeedsJob(Key, Node)) { continue; }
-		Launch(Key);
-		return;
+		if (Launch(Key)) { return; }
 	}
 }
 
 bool UVoxelHorizonSubsystem::NeedsJob(const FIntVector& Key, FNode& Node)
 {
-	if (Node.Pending.IsSet()) { return false; }
+	if (Node.Pending.IsValid() || Node.RetryAfter > FPlatformTime::Seconds()) { return false; }
+	RefreshNodeSource(Key, Node);
+	UseDetailedColumn(Key, Node);
+	if (!Node.Source.IsValid()) { return WantsFaces(Key) || OptionalMayLaunch(); }
+	return NeedsFaces(Key, Node);
+}
+
+bool UVoxelHorizonSubsystem::NeedsFaces(const FIntVector& Key, const FNode& Node) const
+{
+	if (!WantsFaces(Key)) { return false; }
 	if (HasCurrentCoverage(Key, Node)) { return false; }
-	if (UseDetailedColumn(Key, Node)) { return false; }
-	if (!MayRefine(Key)) { return false; }
-	return MayRequest(Key, Node);
+	return MayRefine(Key) && FitsAdmission(Key);
+}
+
+bool UVoxelHorizonSubsystem::ReadyMatchesSource(const FNode& Node, const FVoxelHorizonVolumePtr& Volume) const
+{
+	if (!Node.Ready.IsSet() || !Volume.IsValid()) { return false; }
+	if (!Node.Ready->Volume.IsValid()) { return false; }
+	return Node.Ready->Revision == Node.Revision && Node.Ready->Volume->GetIdentity() == Volume->GetIdentity();
 }
 
 bool UVoxelHorizonSubsystem::MayRefine(const FIntVector& Key) const
@@ -883,7 +926,7 @@ bool UVoxelHorizonSubsystem::MayRefine(const FIntVector& Key) const
 	if (IsEssential(Key)) { return true; }
 	const FIntVector Fallback = Parent(Key);
 	if (!CanCover(Fallback)) { return false; }
-	if (Roots.Contains(Fallback)) { return true; }
+	if (IsRenderingRoot(Fallback)) { return true; }
 	for (const auto& Sibling : Children(Parent(Fallback)))
 	{
 		if (!CanCover(Sibling)) { return false; }
@@ -893,98 +936,34 @@ bool UVoxelHorizonSubsystem::MayRefine(const FIntVector& Key) const
 
 bool UVoxelHorizonSubsystem::HasCurrentCoverage(const FIntVector& Key, const FNode& Node) const
 {
-	if (DetailedHandoffs.Contains(Key)) { return HasMesh(Key); }
-	if (Node.Ready.IsSet() && Node.Ready->Revision == Node.Revision) { return true; }
-	if (Coarsening.Contains(Key)) { return false; }
+	if (ReadyMatchesSource(Node, Node.Source)) { return true; }
+	if (Coarsening.Contains(Key) || DetailedHandoffs.Contains(Key)) { return false; }
 	return Split.Contains(Key) && ChildrenCover(Key);
-}
-
-bool UVoxelHorizonSubsystem::MayRequest(const FIntVector& Key, const FNode& Node) const
-{
-	if (!Node.RequiredBytes.IsSet()) { return ResidentBytes <= Budget() || Coarsening.Contains(Key); }
-	const int64 OldBytes = Node.Ready.IsSet() ? Node.Ready->Bytes : 0;
-	if (FitsAdmission(Key, ResidentBytes, ResidentBytes - OldBytes + *Node.RequiredBytes)) { return true; }
-	TArray<FIntVector> Keys;
-	Nodes.GetKeys(Keys);
-	return FitsAdmission(Key, ResidentBytes, ResidentBytes - OldBytes + *Node.RequiredBytes - ReleasableBytes(Keys, Key));
 }
 
 bool UVoxelHorizonSubsystem::IsEssential(const FIntVector& Key) const
 {
-	return Roots.Contains(Key) || Coarsening.Contains(Key) || DetailedHandoffs.Contains(Key);
+	return IsRenderingRoot(Key) || Coarsening.Contains(Key) || DetailedHandoffs.Contains(Key);
 }
 
 bool UVoxelHorizonSubsystem::UseDetailedColumn(const FIntVector& Key, FNode& Node)
 {
-	if (DetailedHandoffs.Contains(Key)) { return false; }
-	if (Key.Z != 0 || !DetailedColumns.Contains(FIntPoint(Key.X, Key.Y))) { return false; }
+	if (WantsFaces(Key) || Key.Z != 0) { return false; }
 	if (Node.Ready.IsSet())
 	{
-		if (Node.Ready->Actor.IsValid()) { Node.Ready->Actor->Destroy(); }
-		ResidentBytes -= Node.Ready->Bytes;
+		if (Node.Ready->Source == FReady::ESource::Detailed)
+		{
+			Node.Ready->Volume = Node.Source;
+			Node.Ready->Revision = Node.Revision;
+			return true;
+		}
+		Retire(Node);
 	}
-	Node.Ready = FReady{nullptr, Node.Revision, 0, FReady::ESource::Detailed};
+	FReady Ready{nullptr, Node.Revision, 0, FReady::ESource::Detailed};
+	Ready.Volume = Node.Source;
+	Node.Ready = MoveTemp(Ready);
 	bVisibilityDirty = true;
 	return true;
-}
-
-void UVoxelHorizonSubsystem::Launch(const FIntVector& Key)
-{
-	FNode& Node = Nodes.FindChecked(Key);
-	Node.Pending = Node.Revision;
-	++Jobs;
-	FPreparation Input{Key, Node.Revision};
-	CaptureParent(Input);
-	for (int32 Index = 0; Index < 17 * 17; ++Index) { AddStrips(Input, Index); }
-	Dispatch(MoveTemp(Input));
-}
-
-void UVoxelHorizonSubsystem::CaptureParent(FPreparation& Input) const
-{
-	const FIntVector ParentKey = Parent(Input.Key);
-	const double Span = FVoxelHorizonCore::Span(ParentKey);
-	const FBox Footprint(FVector(ParentKey.X * Span, ParentKey.Y * Span, 0), FVector((ParentKey.X + 1) * Span, (ParentKey.Y + 1) * Span, 0));
-	const double Border = Core->HalfSize();
-	if (FMath::Max(Footprint.Min.GetAbsMax(), Footprint.Max.GetAbsMax()) > Border) { return; }
-	const FNode* Node = Nodes.Find(ParentKey);
-	if (!Node || !Node->Ready.IsSet()) { return; }
-	if (Node->Ready->Revision != Node->Revision || Node->Ready->Heights.Num() != 256) { return; }
-	Input.ParentHeights = Node->Ready->Heights;
-	Input.ParentRevision = Node->Revision;
-}
-
-/** The edited sections' strips at sample `Index` of the tile's 17 by 17 grid, which carries a one-cell border ring. */
-void UVoxelHorizonSubsystem::AddStrips(FPreparation& Input, int32 Index) const
-{
-	const int32 Stride = 1 << Input.Key.Z;
-	const int32 Span = FVoxelHorizonCore::Span(Input.Key);
-	const int32 Border = Core->HalfSize();
-	const int32 X = FMath::Clamp(Input.Key.X * Span + (Index % 17 - 1) * Stride, -Border, Border - 1);
-	const int32 Z = FMath::Clamp(Input.Key.Y * Span + (Index / 17 - 1) * Stride, -Border, Border - 1);
-	const FIntPoint Chunk(FloorDiv(X, SectionSide), FloorDiv(Z, SectionSide));
-	const FEditedLevels* Levels = EditedSections.Find(Chunk);
-	if (!Levels) { return; }
-	const int32 Line = X - Chunk.X * SectionSide + (Z - Chunk.Y * SectionSide) * SectionSide;
-	for (const auto& Section : *Levels)
-	{
-		FVoxelHorizonStrip& Strip = Input.Strips.Add_GetRef({FIntPoint(X, Z), Section.Key});
-		for (int32 Y = 0; Y < FVoxelHorizonStrip::Height; ++Y) { Strip.Blocks[Y] = Section.Value[Line + Y * SectionSide * SectionSide]; }
-	}
-}
-
-void UVoxelHorizonSubsystem::Dispatch(FPreparation Input)
-{
-	auto Generator = Core;
-	TWeakObjectPtr<UVoxelHorizonSubsystem> Weak(this);
-	Async(EAsyncExecution::ThreadPool, [Weak, Generator, Input = MoveTemp(Input)]()
-	{
-		FResult Result{Input.Key, Input.Revision, Generator->Mesh(Input.Key, Input.Strips, Input.ParentHeights), Input.ParentRevision};
-		AsyncTask(ENamedThreads::GameThread, [Weak, Result = MoveTemp(Result)]() mutable
-		{
-			if (!Weak.IsValid() || !Weak->bActive) { return; }
-			Weak->Completed.Enqueue(MoveTemp(Result));
-		});
-	});
 }
 
 void UVoxelHorizonSubsystem::Upload()
@@ -995,43 +974,29 @@ void UVoxelHorizonSubsystem::Upload()
 		FResult Result;
 		if (!Completed.Dequeue(Result)) { return; }
 		--Jobs;
+		RecordCompletion(Result);
 		Accept(MoveTemp(Result));
 		if (FPlatformTime::Seconds() - Began >= 0.0015) { return; }
 	}
 }
 
-void UVoxelHorizonSubsystem::Accept(FResult Result)
+bool UVoxelHorizonSubsystem::AdmitResult(const FIntVector& Key)
 {
-	// One immutable CPU mesh and its GPU streams; upload arrays are transient.
-	const int64 Bytes = Result.Meshes.Bytes() * 2 + 8192;
-	RecordMeshCost(Result.Key, Result.Revision, Bytes);
-	FNode* Node = Nodes.Find(Result.Key);
-	if (!Node) { return; }
-	Node->Pending.Reset();
-	if (Result.Revision != Node->Revision || !Wanted.Contains(Result.Key)) { return; }
-	if (!AdmitResult(Result.Key, *Node, Bytes)) { Node->RequiredBytes = Bytes; return; }
-	Install(*Node, MoveTemp(Result), Bytes);
+	if (FitsAdmission(Key)) { return true; }
+	return MakeRoom(Key);
 }
 
-bool UVoxelHorizonSubsystem::AdmitResult(const FIntVector& Key, const FNode& Node, int64 Bytes)
+bool UVoxelHorizonSubsystem::FitsAdmission(const FIntVector& Key) const
 {
-	const int64 OldBytes = Node.Ready.IsSet() ? Node.Ready->Bytes : 0;
-	if (FitsAdmission(Key, ResidentBytes, ResidentBytes - OldBytes + Bytes)) { return true; }
-	return MakeRoom(Key, Bytes);
-}
-
-bool UVoxelHorizonSubsystem::FitsAdmission(const FIntVector& Key, int64 Before, int64 After) const
-{
-	if (After <= Budget()) { return true; }
-	if (Before <= Budget()) { return false; }
-	return Coarsening.Contains(Key) && After < Before;
+	if (Core->ChargedBytes() <= Budget()) { return true; }
+	if (!IsEssential(Key)) { return false; }
+	return Core->ChargedBytes() <= AdmissionBudget();
 }
 
 bool UVoxelHorizonSubsystem::CanRelease(const FIntVector& Key, const FIntVector& Protected) const
 {
-	if (Key == Protected || Roots.Contains(Key)) { return false; }
+	if (Key == Protected || IsRenderingRoot(Key)) { return false; }
 	if (!HasUploaded(Key)) { return false; }
-	if (Coarsening.Contains(Protected) && IsDescendant(Key, Protected)) { return true; }
 	return MayReleaseCached(Key, Protected);
 }
 
@@ -1052,9 +1017,10 @@ bool UVoxelHorizonSubsystem::IsDescendant(const FIntVector& Key, const FIntVecto
 
 bool UVoxelHorizonSubsystem::PinnedForTransition(const FIntVector& Key) const
 {
+	if (RootTransitionPins.Contains(Key) || PendingRoots.Contains(Key)) { return true; }
 	if (DetailedHandoffs.Contains(Key)) { return true; }
 	FIntVector Ancestor = Key;
-	while (Ancestor.Z <= RootLevel)
+	while (Ancestor.Z <= ContainingRootLevel(Key))
 	{
 		if (Coarsening.Contains(Ancestor)) { return true; }
 		Ancestor = Parent(Ancestor);
@@ -1073,34 +1039,30 @@ void UVoxelHorizonSubsystem::PrioritizeReleases(TArray<FIntVector>& Keys, const 
 	});
 }
 
-int64 UVoxelHorizonSubsystem::ReleasableBytes(const TArray<FIntVector>& Keys, const FIntVector& Protected) const
+bool UVoxelHorizonSubsystem::MakeRoom(const FIntVector& Key)
 {
-	int64 Bytes = 0;
-	for (const auto& Key : Keys)
-	{
-		if (CanRelease(Key, Protected)) { Bytes += Nodes.FindChecked(Key).Ready->Bytes; }
-	}
-	return Bytes;
-}
-
-bool UVoxelHorizonSubsystem::MakeRoom(const FIntVector& Key, int64 Bytes)
-{
-	const int64 Before = ResidentBytes;
-	const FNode& Target = Nodes.FindChecked(Key);
-	const int64 OldBytes = Target.Ready.IsSet() ? Target.Ready->Bytes : 0;
 	TArray<FIntVector> Keys;
 	Nodes.GetKeys(Keys);
 	PrioritizeReleases(Keys, Key);
-	// Failed admission must leave the visible descendant fallback intact.
-	if (!FitsAdmission(Key, Before, ResidentBytes - OldBytes + Bytes - ReleasableBytes(Keys, Key))) { return false; }
 	for (const auto& Candidate : Keys)
 	{
-		if (FitsAdmission(Key, Before, ResidentBytes - OldBytes + Bytes)) { return true; }
+		if (FitsAdmission(Key)) { return true; }
 		if (!CanRelease(Candidate, Key)) { continue; }
 		Retire(Nodes.FindChecked(Candidate));
 		bVisibilityDirty = true;
 	}
-	return FitsAdmission(Key, Before, ResidentBytes - OldBytes + Bytes);
+	// Queued render ownership may keep retired payload charged. Retry after it actually releases.
+	return FitsAdmission(Key);
+}
+
+void UVoxelHorizonSubsystem::RecordSurface(FNode& Node, const FIntVector& Key, uint32 Revision, const FVoxelHorizonSurface& Surface)
+{
+	Node.SurfaceRevision = Revision;
+	Node.SurfaceHeightBounds = Surface.HeightBounds;
+	Node.SurfaceError = Surface.CoarseningError;
+	Node.bShoreline = Surface.bShoreline;
+	// Edited source intervals retain authoritative air and material states.
+	Node.bUniformWater = Surface.bUniformWater && !HasEditedColumns(Key);
 }
 
 void UVoxelHorizonSubsystem::Install(FNode& Node, FResult Result, int64 Bytes)
@@ -1113,15 +1075,8 @@ void UVoxelHorizonSubsystem::Install(FNode& Node, FResult Result, int64 Bytes)
 		Actor = GetWorld()->SpawnActor<AVoxelHorizonActor>(FVector(Result.Key.X * Span, Result.Key.Y * Span, 0.0), FRotator::ZeroRotator);
 	}
 	FReady Ready{Actor, Result.Revision, Bytes};
-	Ready.Heights = MoveTemp(Result.Meshes.Surface.Heights);
-	Ready.HeightBounds = Result.Meshes.Surface.HeightBounds;
-	Ready.CoarseningError = Result.Meshes.Surface.CoarseningError;
-	Ready.bShoreline = Result.Meshes.Surface.bShoreline;
-	Ready.ParentRevision = Result.ParentRevision;
-	Node.SurfaceRevision = Result.Revision;
-	Node.SurfaceError = Ready.CoarseningError;
-	Node.bShoreline = Ready.bShoreline;
-	if (Actor) { Actor->Show(MoveTemp(Result.Meshes), SolidMaterial, WaterMaterial, FVoxelHorizonCore::Span(Result.Key) * 100.f); }
+	Ready.Volume = Result.Volume;
+	if (Actor) { Actor->Show(MoveTemp(*Result.Meshes), SolidMaterial, CutoutMaterial, WaterMaterial); }
 	Node.Ready = MoveTemp(Ready);
 	Node.RequiredBytes = Bytes;
 	ResidentBytes += Bytes - OldBytes;
@@ -1136,6 +1091,7 @@ void UVoxelHorizonSubsystem::Evict()
 		FNode& Node = It.Value();
 		if (!MayEvict(It.Key(), Node, Now)) { continue; }
 		Retire(Node);
+		if (Node.RequiredBytes.IsSet() && Now - Node.LastCostUse < CostMetadataSeconds) { continue; }
 		It.RemoveCurrent();
 	}
 	RetireCovered();
@@ -1146,7 +1102,7 @@ void UVoxelHorizonSubsystem::RetireCovered()
 {
 	for (auto& Pair : Nodes)
 	{
-		if (Roots.Contains(Pair.Key) || Coarsening.Contains(Pair.Key)) { continue; }
+		if (IsRenderingRoot(Pair.Key) || Coarsening.Contains(Pair.Key)) { continue; }
 		if (!Split.Contains(Pair.Key)) { continue; }
 		if (ChildrenCover(Pair.Key)) { Retire(Pair.Value); }
 	}
@@ -1154,8 +1110,8 @@ void UVoxelHorizonSubsystem::RetireCovered()
 
 bool UVoxelHorizonSubsystem::MayEvict(const FIntVector& Key, const FNode& Node, double Now) const
 {
-	if (Wanted.Contains(Key) || Node.Pending.IsSet()) { return false; }
-	return Now - Node.LastUsed >= 2.0 || ResidentBytes >= Budget() * 0.8;
+	if (Wanted.Contains(Key) || SourceWanted.Contains(Key) || Node.Pending.IsValid()) { return false; }
+	return Now - Node.LastUsed >= 2.0 || Core->ChargedBytes() >= Budget() * 0.8;
 }
 
 void UVoxelHorizonSubsystem::Retire(FNode& Node)
@@ -1163,13 +1119,13 @@ void UVoxelHorizonSubsystem::Retire(FNode& Node)
 	if (!Node.Ready.IsSet()) { return; }
 	if (Node.Ready->Actor.IsValid()) { Node.Ready->Actor->Destroy(); }
 	ResidentBytes -= Node.Ready->Bytes;
-	Node.RequiredBytes = Node.Ready->Bytes;
+	if (Node.Ready->Revision == Node.Revision && !Node.RequiredBytes.IsSet()) { Node.RequiredBytes = Node.Ready->Bytes; }
 	Node.Ready.Reset();
 }
 
 bool UVoxelHorizonSubsystem::HasReadyAncestor(FIntVector Key) const
 {
-	while (Key.Z < RootLevel)
+	while (Key.Z < ContainingRootLevel(Key))
 	{
 		Key = Parent(Key);
 		const FNode* Ancestor = Nodes.Find(Key);
@@ -1180,13 +1136,13 @@ bool UVoxelHorizonSubsystem::HasReadyAncestor(FIntVector Key) const
 
 void UVoxelHorizonSubsystem::TrimBudget()
 {
-	if (ResidentBytes <= Budget()) { return; }
+	if (Core->ChargedBytes() <= Budget()) { return; }
 	TArray<FIntVector> Keys;
 	Nodes.GetKeys(Keys);
 	Keys.Sort([](const FIntVector& A, const FIntVector& B) { return A.Z < B.Z; });
 	for (const auto& Key : Keys)
 	{
-		if (ResidentBytes <= Budget()) { break; }
+		if (Core->ChargedBytes() <= Budget()) { break; }
 		if (PinnedForTransition(Key)) { continue; }
 		if (!HasReadyAncestor(Key)) { continue; }
 		Retire(Nodes.FindChecked(Key));
@@ -1196,7 +1152,7 @@ void UVoxelHorizonSubsystem::TrimBudget()
 
 void UVoxelHorizonSubsystem::Invalidate(const FIntPoint& Column)
 {
-	for (int32 Level = 0; Level <= RootLevel; ++Level)
+	for (int32 Level = 0; Level <= MaxSourceLevel; ++Level)
 	{
 		InvalidateLevel(Column, Level);
 	}
@@ -1209,7 +1165,7 @@ void UVoxelHorizonSubsystem::InvalidateLevel(const FIntPoint& Column, int32 Leve
 		for (int32 X = -1; X <= 1; ++X)
 		{
 			const FIntVector Key(FloorDiv(Column.X, 1 << Level) + X, FloorDiv(Column.Y, 1 << Level) + Z, Level);
-			if (FNode* Node = Nodes.Find(Key)) { ++Node->Revision; Node->RequiredBytes.Reset(); }
+			if (FNode* Node = Nodes.Find(Key)) { ++Node->Revision; Node->RequiredBytes.Reset(); Node->bSourceDirty = true; Node->bSourceMeasured = false; }
 		}
 	}
 }
@@ -1221,7 +1177,33 @@ bool UVoxelHorizonSubsystem::IsEditedSection(const FSectionType& Row) const
 
 void UVoxelHorizonSubsystem::RememberSection(const FSectionType& Row)
 {
-	EditedSections.FindOrAdd(FIntPoint(Row.ChunkX, Row.ChunkZ)).Add(Row.Level, Row.Blocks);
+	auto Section = MakeShared<FVoxelHorizonEditedSection, ESPMode::ThreadSafe>();
+	Section->Chunk = FIntPoint(Row.ChunkX, Row.ChunkZ);
+	Section->Level = Row.Level;
+	Section->Blocks = Row.Blocks;
+	Section->Facings.Reserve(Row.Facings.Num());
+	for (const auto& Entry : Row.Facings) { Section->Facings.Add({Entry.Cell, static_cast<uint8>(Entry.Facing)}); }
+	Section->Facings.Sort([](const FVoxelHorizonEditedFacing& A, const FVoxelHorizonEditedFacing& B) { return A.Cell < B.Cell; });
+	Section->Parts.Reserve(Row.Parts.Num());
+	for (const auto& Entry : Row.Parts) { Section->Parts.Add({Entry.Cell, Entry.Part}); }
+	Section->Parts.Sort([](const FVoxelHorizonEditedPart& A, const FVoxelHorizonEditedPart& B) { return A.Cell < B.Cell; });
+	Section->SealIdentity();
+	const FIntPoint Column(Row.ChunkX, Row.ChunkZ);
+	if (!EditedSections.Contains(Column)) { UpdateEditedCoverage(Column, 1); }
+	EditedSections.FindOrAdd(Column).Add(Row.Level, Section);
+}
+
+void UVoxelHorizonSubsystem::UpdateEditedCoverage(const FIntPoint& Column, int32 Delta)
+{
+	for (int32 Level = 0; Level <= MaxSourceLevel; ++Level)
+	{
+		const FIntVector Key(FloorDiv(Column.X, 1 << Level), FloorDiv(Column.Y, 1 << Level), Level);
+		if (Delta > 0) { EditedColumnsByTile.FindOrAdd(Key).Add(Column); continue; }
+		TSet<FIntPoint>* Columns = EditedColumnsByTile.Find(Key);
+		if (!Columns) { continue; }
+		Columns->Remove(Column);
+		if (Columns->IsEmpty()) { EditedColumnsByTile.Remove(Key); }
+	}
 }
 
 void UVoxelHorizonSubsystem::Inserted(const FEventContext& Context, const FSectionType& Row)
@@ -1243,20 +1225,29 @@ void UVoxelHorizonSubsystem::Deleted(const FEventContext& Context, const FSectio
 	FEditedLevels* Levels = EditedSections.Find(Chunk);
 	if (!Levels) { return; }
 	Levels->Remove(Row.Level);
-	if (Levels->IsEmpty()) { EditedSections.Remove(Chunk); }
+	if (Levels->IsEmpty())
+	{
+		UpdateEditedCoverage(Chunk, -1);
+		EditedSections.Remove(Chunk);
+	}
 	Invalidate(Chunk);
 }
 
 void UVoxelHorizonSubsystem::WorldUpdated(const FEventContext& Context, const FWorldType& OldRow, const FWorldType& NewRow)
 {
 	if (NewRow.Id != WorldId || NewRow.Seed == WorldSeed) { return; }
+	CancelAllJobs();
 	if (Core) { Core->DiscardCache(); }
 	Core.Reset();
+	Sources.Reset(); Roots.Reset(); PendingRoots.Reset(); RootTransitionPins.Reset(); CoveredRange = 0; AdmissionCeiling = 0; SourceWanted.Reset();
 	for (auto& Pair : Nodes)
 	{
 		Retire(Pair.Value);
 		++Pair.Value.Revision;
 		Pair.Value.RequiredBytes.Reset();
+		Pair.Value.Source.Reset();
+		Pair.Value.bSourceDirty = true;
+		Pair.Value.bSourceMeasured = false;
 	}
 	bAnnouncedReady = false;
 	ReleaseDetailView();
@@ -1266,9 +1257,11 @@ void UVoxelHorizonSubsystem::WorldUpdated(const FEventContext& Context, const FW
 void UVoxelHorizonSubsystem::Deinitialize()
 {
 	bActive = false;
+	CancelAllJobs();
 	Unbind();
 	for (auto& Pair : Nodes) { Retire(Pair.Value); }
 	Nodes.Empty();
+	Sources.Reset();
 	if (Core) { UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon cache: %s"), *Core->CacheStats()); }
 	Core.Reset();
 	Super::Deinitialize();

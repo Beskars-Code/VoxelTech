@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/pentlandite",
+  "name": "Pentlandite Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/pentlandite"
+  ]
+}

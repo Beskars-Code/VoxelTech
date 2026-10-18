@@ -2,7 +2,7 @@
   "id": "voxeltech:cow",
   "name": "Cow",
   "body": { "width": 1.3, "height": 1.45, "eye_height": 1.12 },
-  "movement": { "walk": { "speed": 2, "jump_speed": 8 } },
+  "movement": { "walk": { "speed": 2, "run_speed": 4.0, "jump_speed": 8 } },
   "appearance": {
     "slots": ["skin"],
     "default": { "skin": "voxeltech:cow_spotted" }
@@ -20,5 +20,53 @@
     { "name": "back_left_leg", "size": [9, 21, 9], "at": [-21, 0, -10], "pivot": [-17, 19, -6] }
   ],
   "animation": "voxeltech:quadruped",
-  "stride": 1.37
+  "stride": 1.37,
+  "life": {
+    "health": 50,
+    "temperament": "passive",
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 3,
+        "radius": 12
+      },
+      {
+        "goal": "graze",
+        "weight": 3,
+        "on": [
+          "#voxeltech:grazing"
+        ]
+      },
+      {
+        "goal": "idle",
+        "weight": 2
+      },
+      {
+        "goal": "look_around",
+        "weight": 1
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block"
+        ],
+        "biomes": [
+          "voxeltech:plains",
+          "voxeltech:prairie",
+          "voxeltech:flower_meadow",
+          "voxeltech:shrubland",
+          "voxeltech:pumpkin_patch",
+          "voxeltech:lavender_fields",
+          "voxeltech:highland_moor",
+          "voxeltech:savanna"
+        ],
+        "group": [
+          2,
+          4
+        ],
+        "weight": 10
+      }
+    ]
+  }
 }

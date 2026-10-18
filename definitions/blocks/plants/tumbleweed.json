@@ -3,6 +3,7 @@
   "name": "Tumbleweed",
   "opaque": false,
   "plant": true,
+  "placement": { "hangs_on": ["top"], "replaceable": true, "stands_on": ["#voxeltech:fertile", "#c:sands"] },
   "model": {
     "colors": {
       "twig_dark": "#6b4d2c",

@@ -2,7 +2,7 @@
   "id": "voxeltech:pig",
   "name": "Pig",
   "body": { "width": 0.9, "height": 0.9, "eye_height": 0.75 },
-  "movement": { "walk": { "speed": 2.5, "jump_speed": 8 } },
+  "movement": { "walk": { "speed": 2.5, "run_speed": 4.5, "jump_speed": 8 } },
   "appearance": {
     "slots": ["skin"],
     "default": { "skin": "voxeltech:pig_pink" }
@@ -19,5 +19,54 @@
     { "name": "back_right_leg", "size": [9, 13, 9], "at": [-14, 0, 1], "pivot": [-10, 11, 5] },
     { "name": "back_left_leg", "size": [9, 13, 9], "at": [-14, 0, -9], "pivot": [-10, 11, -5] }
   ],
-  "animation": "voxeltech:quadruped"
+  "animation": "voxeltech:quadruped",
+  "life": {
+    "health": 50,
+    "temperament": "passive",
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 3,
+        "radius": 12
+      },
+      {
+        "goal": "graze",
+        "weight": 2,
+        "on": [
+          "#voxeltech:grazing"
+        ]
+      },
+      {
+        "goal": "idle",
+        "weight": 2
+      },
+      {
+        "goal": "look_around",
+        "weight": 1
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block"
+        ],
+        "biomes": [
+          "voxeltech:plains",
+          "voxeltech:prairie",
+          "voxeltech:flower_meadow",
+          "voxeltech:shrubland",
+          "voxeltech:pumpkin_patch",
+          "voxeltech:lavender_fields",
+          "voxeltech:forest",
+          "voxeltech:birch_forest",
+          "voxeltech:autumn_maple_woods"
+        ],
+        "group": [
+          2,
+          3
+        ],
+        "weight": 10
+      }
+    ]
+  }
 }

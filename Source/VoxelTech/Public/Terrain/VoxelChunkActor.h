@@ -11,7 +11,8 @@ class UProceduralMeshComponent;
 class UStaticMesh;
 struct FVoxelBlockLight;
 struct FVoxelBlockSpot;
-struct FVoxelSectionMeshes;
+struct FVoxelChunkMeshes;
+struct FVoxelChunkMeshBand;
 
 /** The materials a chunk column draws with. */
 struct FVoxelChunkMaterials
@@ -40,7 +41,7 @@ struct FVoxelChunkLight
 	float Flicker = 0.f;
 };
 
-/** Draws one chunk column of terrain (all its sections merged), with collision near the player. Spawned and fed by UVoxelTerrainSubsystem. */
+/** Draws one chunk column with main surfaces in vertical bands and collision near the player. Spawned and fed by UVoxelTerrainSubsystem. */
 UCLASS()
 class VOXELTECH_API AVoxelChunkActor : public AActor
 {
@@ -51,7 +52,7 @@ public:
 
 	/** Replaces the meshes: solid faces and faces of solid blocks giving light (with collision when bCollision), see-through
 	 *  faces, details shells and liquid surfaces (without). */
-	void ShowMesh(const FVoxelSectionMeshes& Meshes, const FVoxelChunkMaterials& Materials, bool bCollision);
+	void ShowMesh(const FVoxelChunkMeshes& Meshes, const FVoxelChunkMaterials& Materials, bool bCollision);
 
 	/** Gives the solid and light-giving faces collision or takes it away, without uploading the meshes again. Collision
 	 *  cooks on worker threads and appears a few frames later. */
@@ -77,6 +78,10 @@ public:
 	void SetRayTracingView(const FVector& Center, double Distance);
 
 private:
+	UProceduralMeshComponent& FindOrCreateSurfaceBand(int32 Level);
+	void ShowSurfaceBand(UProceduralMeshComponent& Target, const FVoxelChunkMeshBand& Band, const FVoxelChunkMaterials& Materials);
+	void RemoveUnusedSurfaceBands(TConstArrayView<FVoxelChunkMeshBand> Bands);
+
 	/** Shows each kind's instances in ByKind with its mesh in Meshes, on its component in Components; clears the others. */
 	void ShowInstances(const TMap<uint16, TArray<FTransform>>& ByKind, const TMap<uint16, TObjectPtr<UStaticMesh>>& Meshes,
 		TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>>& Components);
@@ -93,6 +98,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UProceduralMeshComponent> Mesh;
+
+	/** Additional main surfaces, by vertical band; band zero uses the root mesh. */
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UProceduralMeshComponent>> SurfaceBands;
 
 	/** The raised details' shells: their own component, so they cast no shadows (their rays only make sense from the camera). */
 	UPROPERTY(VisibleAnywhere)

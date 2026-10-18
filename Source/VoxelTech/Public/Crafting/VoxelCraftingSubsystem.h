@@ -38,8 +38,11 @@ public:
 
 	/** What the player's crafting grid makes now: an index in GetRecipes(), or INDEX_NONE, and how many crafts it allows. */
 	const FVoxelGridMatch& GetGridMatch() const { return GridMatch; }
-	/** How many of an item FillGrid can use: what the player carries and what the grid holds (it goes back first). */
-	int32 CountForGrid(const FString& Item) const;
+	/**
+	 * How many items FillGrid can use for a recipe's ingredient, given the items it takes (FVoxelGameplayCore::ItemsOf: the
+	 * item, or all of a tag's items, which a cell may mix): what the player carries and what the grid holds (it goes back first).
+	 */
+	int32 CountForGrid(const TArray<FString>& Choices) const;
 	/** Asks the server to craft what the grid makes: once, or with bAll as many times as the grid allows. */
 	void CraftGrid(bool bAll);
 	/**

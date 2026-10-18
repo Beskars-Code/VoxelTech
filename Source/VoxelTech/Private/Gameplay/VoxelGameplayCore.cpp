@@ -199,6 +199,11 @@ float FVoxelGameplayCore::Animate(
 	return BodyYaw;
 }
 
+FString FVoxelGameplayCore::EntityName(uint32 Entity) const
+{
+	return ToFString(vt_entity_info(Gameplay, Entity).name);
+}
+
 FString FVoxelGameplayCore::EquipmentSlot(uint32 Entity, int32 Slot) const
 {
 	return ToFString(vt_entity_equipment_slot(Gameplay, Entity, Slot));
@@ -334,6 +339,66 @@ FVoxelGridMatch FVoxelGameplayCore::MatchGrid(const TArray<FVoxelItemCount>& Nin
 	return FVoxelGridMatch{Recipe, static_cast<int32>(Crafts)};
 }
 
+static_assert(static_cast<uint8>(EVoxelTagKind::Item) == VT_TAG_ITEM && static_cast<uint8>(EVoxelTagKind::Block) == VT_TAG_BLOCK,
+	"EVoxelTagKind must match the bridge's tag kinds");
+
+namespace
+{
+	FVoxelTag ToTag(const VtTag& Raw)
+	{
+		return FVoxelTag{ToFString(Raw.id), ToFString(Raw.name)};
+	}
+}
+
+TArray<FString> FVoxelGameplayCore::TagMembers(EVoxelTagKind Kind, const FString& Tag) const
+{
+	FVoxelBridgeStrings Strings;
+	const VtText RawTag = Strings.Add(Tag);
+	const uint8 RawKind = static_cast<uint8>(Kind);
+	TArray<FString> Members;
+	const uint32 Count = vt_tag_member_count(Gameplay, RawKind, RawTag);
+	for (uint32 Index = 0; Index < Count; ++Index)
+	{
+		Members.Add(ToFString(vt_tag_member(Gameplay, RawKind, RawTag, Index)));
+	}
+	return Members;
+}
+
+TArray<FVoxelTag> FVoxelGameplayCore::TagsHolding(EVoxelTagKind Kind, const FString& Member) const
+{
+	FVoxelBridgeStrings Strings;
+	const VtText RawMember = Strings.Add(Member);
+	const uint8 RawKind = static_cast<uint8>(Kind);
+	TArray<FVoxelTag> Tags;
+	const uint32 Count = vt_tags_holding_count(Gameplay, RawKind, RawMember);
+	for (uint32 Index = 0; Index < Count; ++Index)
+	{
+		Tags.Add(ToTag(vt_tag_holding(Gameplay, RawKind, RawMember, Index)));
+	}
+	return Tags;
+}
+
+TArray<FVoxelTag> FVoxelGameplayCore::AllTags(EVoxelTagKind Kind) const
+{
+	const uint8 RawKind = static_cast<uint8>(Kind);
+	TArray<FVoxelTag> Tags;
+	const uint32 Count = vt_tag_count(Gameplay, RawKind);
+	for (uint32 Index = 0; Index < Count; ++Index)
+	{
+		Tags.Add(ToTag(vt_tag(Gameplay, RawKind, Index)));
+	}
+	return Tags;
+}
+
+TArray<FString> FVoxelGameplayCore::ItemsOf(const FString& Ingredient) const
+{
+	if (Ingredient.IsEmpty())
+	{
+		return {};
+	}
+	return IsTagIngredient(Ingredient) ? TagMembers(EVoxelTagKind::Item, Ingredient.RightChop(1)) : TArray<FString>{Ingredient};
+}
+
 int32 FVoxelGameplayCore::ItemIconFrames(const FString& Id, int32 AnimatedFrames) const
 {
 	FVoxelBridgeStrings Strings;
@@ -392,6 +457,27 @@ void FVoxelGameplayCore::DrawEntityPicture(uint32 Entity, const TArray<FString>&
 	vt_entity_picture(Gameplay, Entity, Worn.GetData(), Worn.Num(), Yaw, Size, OutPixels.GetData());
 }
 
+FVoxelRouteSample FVoxelGameplayCore::SampleRoute(uint32 Entity, const FString& WorldType, const FVoxelRoute& Route, double Seconds) const
+{
+	FVoxelBridgeStrings Strings;
+	TArray<double> Points;
+	Points.Reserve(Route.Points.Num() * 3);
+	for (const FVector& Point : Route.Points)
+	{
+		Points.Append({Point.X, Point.Y, Point.Z});
+	}
+	const VtRoute Raw{static_cast<uint32>(Route.Gait), Route.Speed, Route.Rest, Route.bLands,
+		reinterpret_cast<const double(*)[3]>(Points.GetData()), static_cast<uint32>(Route.Points.Num())};
+	const VtRouteSample Sample = vt_route_sample(Gameplay, Strings.Add(WorldType), Entity, &Raw, Seconds);
+	FVoxelRouteSample Result;
+	Result.Position = FVector(Sample.position[0], Sample.position[1], Sample.position[2]);
+	Result.Velocity = FVector(Sample.velocity[0], Sample.velocity[1], Sample.velocity[2]);
+	Result.bOnGround = Sample.on_ground;
+	Result.bFlying = Sample.flying;
+	Result.bArrived = Sample.arrived;
+	return Result;
+}
+
 FVoxelMotion FVoxelGameplayCore::Step(uint32 Entity, const FString& WorldType, const FVoxelMotion& Motion, const FVoxelMoveInput& Input,
 	TFunctionRef<uint16(const FIntVector&)> BlockAt) const
 {
@@ -403,7 +489,7 @@ FVoxelMotion FVoxelGameplayCore::Step(uint32 Entity, const FString& WorldType, c
 		Raw.velocity[Axis] = Motion.Velocity[Axis];
 	}
 	Raw.on_ground = Motion.bOnGround;
-	const VtMoveInput RawInput{{Input.Direction.X, Input.Direction.Y}, Input.bJump, Input.bSprint, Input.bFly, Input.Rise};
+	const VtMoveInput RawInput{{Input.Direction.X, Input.Direction.Y}, Input.bJump, Input.bSprint, Input.bFly, Input.Rise, Input.Speed};
 	const VtMotion Next = vt_entity_step(Gameplay, Entity, Strings.Add(WorldType), Raw, RawInput, &CallBlockAt, &BlockAt);
 	FVoxelMotion Result;
 	Result.Position = FVector(Next.position[0], Next.position[1], Next.position[2]);

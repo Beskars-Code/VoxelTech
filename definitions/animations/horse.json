@@ -29,8 +29,8 @@
       "name": "look",
       "weight": "1 - grazing",
       "parts": {
-        "neck": { "pitch": "0.3 * look_pitch", "yaw": "0.4 * look_yaw" },
-        "head": { "pitch": "0.5 * look_pitch", "yaw": "0.5 * look_yaw" }
+        "neck": { "pitch": "0.3 * look_pitch", "yaw": "0.6 * look_yaw" },
+        "head": { "pitch": "0.5 * look_pitch", "yaw": "0.35 * look_yaw" }
       }
     },
     {
@@ -55,8 +55,8 @@
       "weight": "grazing",
       "parts": {
         "body": { "pitch": -9, "offset": [0, "-2 + 0.2 * breath", 0] },
-        "neck": { "pitch": "-98 + 2 * chew", "yaw": "6 * wave(time / 5.7 + seed)" },
-        "head": { "pitch": "62 + 4 * chew", "yaw": "4 * wave(time / 1.9 + seed)" },
+        "neck": { "pitch": "-72 + 2 * chew", "yaw": "6 * wave(time / 5.7 + seed)" },
+        "head": { "pitch": "28 + 4 * chew", "yaw": "4 * wave(time / 1.9 + seed)" },
         "right_ear": { "pitch": "10 + 20 * twitch_r", "yaw": "-15 * twitch_r" },
         "left_ear": { "pitch": "10 + 20 * twitch_l", "yaw": "15 * twitch_l" },
         "front_right_leg": { "pitch": 16 },

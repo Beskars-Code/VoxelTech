@@ -19,7 +19,7 @@ namespace
 	FString LookInfo = TEXT("debug");
 	FAutoConsoleVariableRef CVarLookInfo(
 		TEXT("voxel.Hud.LookInfo"), LookInfo,
-		TEXT("What the HUD's look-at panel tells about the block under the crosshair: debug (its raw data), friendly (its name) or off."));
+		TEXT("What the HUD's look-at panel tells about the block or creature under the crosshair: debug (its raw data), friendly (its name and tags) or off."));
 
 	bool IsSame(const TOptional<FVoxelLookTarget>& A, const TOptional<FVoxelLookTarget>& B)
 	{
@@ -96,6 +96,13 @@ bool SVoxelLookPanel::IsStale(double Now) const
 
 TOptional<FVoxelLookTarget> SVoxelLookPanel::ReadTarget() const
 {
+	if (Building.IsValid())
+	{
+		if (const TOptional<uint64> Creature = Building->GetAimedCreature())
+		{
+			return FVoxelLookTarget(TInPlaceType<FVoxelLookCreature>(), FVoxelLookCreature{*Creature});
+		}
+	}
 	const UVoxelTerrainSubsystem* Terrain = World.IsValid() ? World->GetSubsystem<UVoxelTerrainSubsystem>() : nullptr;
 	const TOptional<UVoxelBuildingComponent::FTarget>* Aimed = Building.IsValid() ? &Building->GetTarget() : nullptr;
 	if (!Terrain || !Aimed || !Aimed->IsSet())

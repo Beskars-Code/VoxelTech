@@ -2,8 +2,11 @@
 //! Each column goes through the journal, so an interrupted run resumes it.
 
 pub mod journal;
+#[cfg(test)]
+mod journal_tests;
 
 use rayon::prelude::*;
+use std::time::{Duration, Instant};
 
 use crate::{USAGE, module_bindings::DbConnection, server};
 use worldgen::generate::WorldPlan;
@@ -29,14 +32,22 @@ pub fn area(world: &server::PublishedWorld, center: (i32, i32), radius: i32) -> 
 /// Generates the columns on every CPU core, then stores those the server still lacks.
 /// Returns how many columns and sections it stored.
 pub fn store(conn: &DbConnection, plan: &WorldPlan, world: &server::PublishedWorld, columns: &[(i32, i32)]) -> Result<(usize, usize), String> {
+    let started = Instant::now();
     let generated: Vec<_> = columns.par_iter().map(|&position| (position, plan.generate_chunk(position.0, position.1))).collect();
+    let generation_time = started.elapsed();
+    let (mut journal_time, mut confirmed_time) = (Duration::ZERO, Duration::ZERO);
     let (mut stored_columns, mut stored_sections) = (0, 0);
-    for (position, sections) in generated {
-        let count = sections.len();
-        if journal::submit(conn, world, position, sections)? {
-            stored_columns += 1;
-            stored_sections += count;
-        }
+    let missing: Vec<_> = generated.into_iter().filter(|(position, _)| !world.has_column(*position)).collect();
+    let mut remaining = missing.into_iter();
+    loop {
+        let window: Vec<_> = remaining.by_ref().take(journal::WINDOW_COLUMNS).collect();
+        if window.is_empty() { break; }
+        stored_columns += window.len();
+        stored_sections += window.iter().map(|(_, sections)| sections.len()).sum::<usize>();
+        let (journal, confirmed) = journal::submit(conn, world, window)?;
+        journal_time += journal;
+        confirmed_time += confirmed;
     }
+    println!("worldgen phases: generation {generation_time:.2?}, durable journal {journal_time:.2?}, confirmed writes {confirmed_time:.2?}, window {}", journal::WINDOW_COLUMNS);
     Ok((stored_columns, stored_sections))
 }

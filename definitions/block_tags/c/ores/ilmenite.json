@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/ilmenite",
+  "name": "Ilmenite Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/ilmenite"
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "id": "voxeltech:bird_robin",
+  "name": "Robin",
+  "entity": "voxeltech:bird",
+  "slot": "skin",
+  "colors": {
+    "back": "#6e5f52",
+    "back_dark": "#5a4d42",
+    "back_light": "#807062",
+    "breast": "#d9682b",
+    "breast_dark": "#c2561f",
+    "breast_light": "#e57e3c",
+    "belly": "#efe9df",
+    "head": "#3b3532",
+    "head_light": "#4a433f",
+    "ring": "#f2efe8",
+    "wing": "#5d5045",
+    "wing_dark": "#463c33",
+    "tail": "#3e3631",
+    "eye": "#141110",
+    "beak": "#e2b13c",
+    "beak_dark": "#c1922a",
+    "leg": "#8a6c52",
+    "toe": "#735842"
+  },
+  "parts": {
+    "body": [
+      {"box": {"from": [0, 0, 0], "to": [8, 4, 6], "color": "back"}},
+      {"box": {"from": [4, 0, 0], "to": [8, 3, 6], "color": "breast"}},
+      {"box": {"from": [7, 3, 1], "to": [8, 4, 5], "color": "breast"}},
+      {"box": {"from": [0, 0, 1], "to": [4, 0, 5], "color": "belly"}},
+      {"noise": {"colors": ["back_dark", "back", "back", "back_light"], "scale": 1.5, "seed": 901, "only": ["back"]}},
+      {"noise": {"colors": ["breast_dark", "breast", "breast", "breast_light"], "scale": 1.5, "seed": 902, "only": ["breast"]}},
+      {"box": {"from": [0, 0, 0], "to": [8, 0, 0], "color": "empty"}},
+      {"box": {"from": [0, 0, 6], "to": [8, 0, 6], "color": "empty"}},
+      {"box": {"from": [0, 0, 0], "to": [0, 0, 6], "color": "empty"}},
+      {"box": {"from": [8, 0, 0], "to": [8, 0, 6], "color": "empty"}},
+      {"box": {"from": [0, 4, 0], "to": [8, 4, 0], "color": "empty"}},
+      {"box": {"from": [0, 4, 6], "to": [8, 4, 6], "color": "empty"}},
+      {"box": {"from": [0, 0, 0], "to": [0, 4, 0], "color": "empty"}},
+      {"box": {"from": [0, 0, 6], "to": [0, 4, 6], "color": "empty"}},
+      {"box": {"from": [8, 0, 0], "to": [8, 4, 0], "color": "empty"}},
+      {"box": {"from": [8, 0, 6], "to": [8, 4, 6], "color": "empty"}}
+    ],
+    "head": [
+      {"box": {"from": [0, 0, 1], "to": [2, 1, 3], "color": "head"}},
+      {"box": {"from": [0, 2, 0], "to": [4, 4, 4], "color": "head"}},
+      {"box": {"from": [0, 4, 0], "to": [0, 4, 0], "color": "empty"}},
+      {"box": {"from": [0, 4, 4], "to": [0, 4, 4], "color": "empty"}},
+      {"box": {"from": [4, 4, 0], "to": [4, 4, 0], "color": "empty"}},
+      {"box": {"from": [4, 4, 4], "to": [4, 4, 4], "color": "empty"}},
+      {"noise": {"colors": ["head", "head", "head_light"], "scale": 1.5, "seed": 903, "only": ["head"]}},
+      {"box": {"from": [4, 2, 1], "to": [4, 2, 3], "color": "breast"}},
+      {"box": {"from": [3, 4, 0], "to": [3, 4, 0], "color": "ring"}},
+      {"box": {"from": [3, 4, 4], "to": [3, 4, 4], "color": "ring"}},
+      {"box": {"from": [3, 2, 0], "to": [3, 2, 0], "color": "ring"}},
+      {"box": {"from": [3, 2, 4], "to": [3, 2, 4], "color": "ring"}},
+      {"box": {"from": [3, 3, 0], "to": [3, 3, 0], "color": "eye"}},
+      {"box": {"from": [3, 3, 4], "to": [3, 3, 4], "color": "eye"}},
+      {"box": {"from": [5, 2, 2], "to": [5, 3, 2], "color": "beak"}},
+      {"box": {"from": [6, 2, 2], "to": [6, 2, 2], "color": "beak"}},
+      {"box": {"from": [5, 2, 2], "to": [5, 2, 2], "color": "beak_dark"}}
+    ],
+    "right_wing": [
+      {"box": {"from": [1, 4, 0], "to": [7, 4, 0], "color": "wing"}},
+      {"box": {"from": [0, 2, 0], "to": [7, 3, 0], "color": "wing"}},
+      {"box": {"from": [0, 1, 0], "to": [6, 1, 0], "color": "wing"}},
+      {"box": {"from": [0, 0, 0], "to": [4, 0, 0], "color": "wing"}},
+      {"noise": {"colors": ["wing_dark", "wing", "wing"], "scale": 1.5, "seed": 904, "only": ["wing"]}},
+      {"box": {"from": [0, 0, 0], "to": [2, 1, 0], "color": "wing_dark"}}
+    ],
+    "left_wing": [
+      {"box": {"from": [1, 4, 0], "to": [7, 4, 0], "color": "wing"}},
+      {"box": {"from": [0, 2, 0], "to": [7, 3, 0], "color": "wing"}},
+      {"box": {"from": [0, 1, 0], "to": [6, 1, 0], "color": "wing"}},
+      {"box": {"from": [0, 0, 0], "to": [4, 0, 0], "color": "wing"}},
+      {"noise": {"colors": ["wing_dark", "wing", "wing"], "scale": 1.5, "seed": 905, "only": ["wing"]}},
+      {"box": {"from": [0, 0, 0], "to": [2, 1, 0], "color": "wing_dark"}}
+    ],
+    "tail": [
+      {"box": {"from": [0, 0, 0], "to": [7, 1, 2], "color": "tail"}},
+      {"box": {"from": [0, 0, 1], "to": [0, 0, 1], "color": "empty"}},
+      {"box": {"from": [0, 1, 0], "to": [1, 1, 0], "color": "back_dark"}},
+      {"box": {"from": [0, 1, 2], "to": [1, 1, 2], "color": "back_dark"}}
+    ],
+    "right_leg": [
+      {"box": {"from": [1, 1, 0], "to": [1, 3, 0], "color": "leg"}},
+      {"box": {"from": [0, 0, 0], "to": [3, 0, 0], "color": "toe"}}
+    ],
+    "left_leg": [
+      {"box": {"from": [1, 1, 0], "to": [1, 3, 0], "color": "leg"}},
+      {"box": {"from": [0, 0, 0], "to": [3, 0, 0], "color": "toe"}}
+    ]
+  }
+}

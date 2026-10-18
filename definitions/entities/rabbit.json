@@ -2,7 +2,7 @@
   "id": "voxeltech:rabbit",
   "name": "Rabbit",
   "body": { "width": 0.4, "height": 0.5, "eye_height": 0.34 },
-  "movement": { "walk": { "speed": 3, "jump_speed": 8 } },
+  "movement": { "walk": { "speed": 3, "run_speed": 5.0, "jump_speed": 8, "hops": { "length": 1.4, "rest": 0.15 } } },
   "appearance": {
     "slots": ["skin"],
     "default": { "skin": "voxeltech:rabbit_brown" }
@@ -19,5 +19,54 @@
     { "name": "back_right_leg", "size": [8, 6, 3], "at": [-9, 0, 3], "pivot": [-6.5, 4, 4.5], "parent": "body", "bend": { "name": "back_right_foot", "below": 2 } },
     { "name": "back_left_leg", "size": [8, 6, 3], "at": [-9, 0, -6], "pivot": [-6.5, 4, -4.5], "parent": "body", "bend": { "name": "back_left_foot", "below": 2 } }
   ],
-  "animation": "voxeltech:hopper"
+  "animation": "voxeltech:hopper",
+  "life": {
+    "health": 15,
+    "temperament": "passive",
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 4,
+        "radius": 10
+      },
+      {
+        "goal": "graze",
+        "weight": 2,
+        "on": [
+          "#voxeltech:grazing"
+        ]
+      },
+      {
+        "goal": "idle",
+        "weight": 2
+      },
+      {
+        "goal": "look_around",
+        "weight": 1
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block",
+          "#c:sands",
+          "voxeltech:snow"
+        ],
+        "biomes": [
+          "voxeltech:desert",
+          "voxeltech:tundra",
+          "voxeltech:flower_meadow",
+          "voxeltech:taiga",
+          "voxeltech:snowy_taiga",
+          "voxeltech:prairie",
+          "voxeltech:shrubland"
+        ],
+        "group": [
+          2,
+          3
+        ],
+        "weight": 6
+      }
+    ]
+  }
 }

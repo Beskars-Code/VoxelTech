@@ -1,0 +1,103 @@
+{
+  "id": "voxeltech:firefly",
+  "stride": 0.5,
+  "let": [
+    "moving = smooth(walk * 2.5)",
+    "aloft = air * (1 - fly)",
+    "settled = 1 - aloft",
+    "hovering = (1 - moving) * settled",
+    "cruising = moving * settled",
+    "walking = cruising * (1 - fly)",
+    "flying = cruising * fly",
+    "bob = wave(time / 1.7 + seed)",
+    "sway = wave(time / 3.1 + seed * 2)",
+    "drift = wave(time / 4.7 + seed * 3)",
+    "buzz = wave(time * 7.3 + seed)",
+    "fast_buzz = wave(time * 9.7 + seed)",
+    "beat = frac(time / 2.3 + seed * 5)",
+    "pulse = smooth(1 - abs(beat - 0.2) * 4)",
+    "twitch_r = max(0, wave(time / 1.3 + seed * 4) * 4 - 3)",
+    "twitch_l = max(0, wave(time / 1.1 + seed * 6) * 4 - 3)",
+    "fall = clamp(rise / 4, -1, 1)"
+  ],
+  "layers": [
+    {
+      "name": "hover",
+      "parts": {
+        "body": { "offset": ["1.2 * drift", "1.5 * bob - 5 * land", "1.2 * sway"] }
+      }
+    },
+    {
+      "name": "look",
+      "parts": {
+        "body": { "pitch": "0.25 * look_pitch", "yaw": "0.3 * look_yaw" },
+        "right_antenna": { "pitch": "0.4 * look_pitch", "yaw": "0.3 * look_yaw" },
+        "left_antenna": { "pitch": "0.4 * look_pitch", "yaw": "0.3 * look_yaw" }
+      }
+    },
+    {
+      "name": "idle",
+      "weight": "hovering",
+      "parts": {
+        "body": { "pitch": "4 + 3 * bob", "roll": "5 * sway", "yaw": "8 * drift" },
+        "lantern": { "pitch": "-4 - 8 * pulse + 2 * bob", "offset": ["0.4 * pulse", "-0.6 * pulse", 0] },
+        "right_wing": { "roll": "-30 - 30 * buzz", "yaw": "-8" },
+        "left_wing": { "roll": "30 + 30 * buzz", "yaw": "8" },
+        "right_antenna": { "pitch": "-10 * twitch_r + 3 * bob", "yaw": "6 * twitch_r" },
+        "left_antenna": { "pitch": "-10 * twitch_l + 3 * bob", "yaw": "-6 * twitch_l" },
+        "legs": { "pitch": "-6 + 3 * bob" }
+      }
+    },
+    {
+      "name": "walk",
+      "weight": "walking",
+      "parts": {
+        "body": { "pitch": "-12 + 2 * fast_buzz", "roll": "3 * sway", "offset": [0, "1.2 * wave(time * 2.2 + seed)", 0] },
+        "lantern": { "pitch": "6 - 6 * pulse", "offset": ["0.4 * pulse", "-0.5 * pulse", 0] },
+        "right_wing": { "roll": "-30 - 35 * fast_buzz", "yaw": "-14" },
+        "left_wing": { "roll": "30 + 35 * fast_buzz", "yaw": "14" },
+        "right_antenna": { "pitch": "12 - 8 * twitch_r" },
+        "left_antenna": { "pitch": "12 - 8 * twitch_l" },
+        "legs": { "pitch": "-12" }
+      }
+    },
+    {
+      "name": "fly",
+      "weight": "flying",
+      "parts": {
+        "body": { "pitch": "-22 + 2 * fast_buzz", "roll": "4 * sway", "offset": [0, "1.5 * wave(time * 2.6 + seed)", 0] },
+        "lantern": { "pitch": "10 - 6 * pulse", "offset": ["0.4 * pulse", "-0.5 * pulse", 0] },
+        "right_wing": { "roll": "-30 - 40 * fast_buzz", "yaw": "-20" },
+        "left_wing": { "roll": "30 + 40 * fast_buzz", "yaw": "20" },
+        "right_antenna": { "pitch": "22" },
+        "left_antenna": { "pitch": "22" },
+        "legs": { "pitch": "-15" }
+      }
+    },
+    {
+      "name": "air",
+      "weight": "aloft",
+      "parts": {
+        "body": { "pitch": "-6 * fall" },
+        "lantern": { "pitch": "-8 * pulse", "offset": ["0.4 * pulse", "-0.5 * pulse", 0] },
+        "right_wing": { "roll": "-35 - 40 * fast_buzz" },
+        "left_wing": { "roll": "35 + 40 * fast_buzz" },
+        "right_antenna": { "pitch": "10 * fall" },
+        "left_antenna": { "pitch": "10 * fall" },
+        "legs": { "pitch": "10 - 20 * fall" }
+      }
+    },
+    {
+      "name": "land",
+      "weight": "land",
+      "parts": {
+        "body": { "pitch": 6 },
+        "right_wing": { "roll": -20 },
+        "left_wing": { "roll": 20 },
+        "right_antenna": { "pitch": -12 },
+        "left_antenna": { "pitch": -12 },
+        "legs": { "pitch": 12 }
+      }
+    }
+  ]
+}

@@ -1,18 +1,21 @@
 //! Where each player is, as their game reports it about ten times a second,
 //! and kept after they leave so they come back where they were. Block edits
-//! check reach and overlap against it. The server does not run movement yet,
-//! but it refuses a report the player could not have reached in time
-//! (`speed`), and it can move a player (`move_player`): the game follows.
+//! check reach and overlap against it. The server does not run movement yet
+//! and does not limit how fast a player goes (`/speed` and, later, items make
+//! them faster), but it can move a player (`move_player`): the game follows.
 
 use content::WorldType;
 use spacetimedb::{Identity, ReducerContext, Table};
 
-use super::{GameMode, abilities_of, name_of, speed};
-use crate::world::world_type_of;
+use super::{GameMode, abilities_of};
+use crate::world::{spawn_of, world_type_of};
+use crate::world_items::pick_up_near;
 
 /// Report margins below the floor and, in survival, above the world's top, in blocks.
 const BELOW_FLOOR: f64 = 64.0;
 const ABOVE_TOP: f64 = 256.0;
+/// How far from the world's spawn a new player's first report may be, in blocks.
+const SPAWN_ROOM: f64 = 4.0;
 
 #[spacetimedb::table(accessor = player_location, public)]
 pub struct PlayerLocation {
@@ -31,8 +34,7 @@ pub struct PlayerLocation {
 
 /// The game's own position. `moves` is the last server move the game applied:
 /// a report sent before it saw a newer move is ignored, so it cannot undo it.
-/// A report the player could not have reached in time (or in another world) is
-/// refused, and the player is sent back to their last location.
+/// A report from another world is refused, and the player is sent back to their last location.
 #[spacetimedb::reducer]
 pub fn report_location(ctx: &ReducerContext, world_id: u32, x: f64, y: f64, z: f64, moves: u32) -> Result<(), String> {
     check_location(ctx, ctx.sender(), world_id, [x, y, z])?;
@@ -46,27 +48,33 @@ pub fn report_location(ctx: &ReducerContext, world_id: u32, x: f64, y: f64, z: f
 }
 
 /// A known player's report: ignored from before a server move, refused (and the
-/// player sent back) when they could not have got there, stored otherwise.
+/// player sent back) from another world, stored otherwise, and then they pick
+/// up the items lying at their feet.
 fn apply_report(ctx: &ReducerContext, row: PlayerLocation, world_id: u32, [x, y, z]: [f64; 3], moves: u32) {
     if row.moves != moves {
         return;
     }
-    if row.world_id != world_id || !speed::within_reach(ctx, &row, [x, y, z]) {
-        log::warn!("{} moved faster than they can, sent back to {:.1} {:.1} {:.1}", name_of(ctx, row.identity), row.x, row.y, row.z);
+    if row.world_id != world_id {
         put(ctx, row.identity, row.world_id, [row.x, row.y, row.z]);
         return;
     }
+    let identity = row.identity;
     ctx.db.player_location().identity().update(PlayerLocation { world_id, x, y, z, ..row });
+    pick_up_near(ctx, identity, world_id, [x, y, z]);
 }
 
 /// A new player's first report, which must be where new players arrive.
 fn first_report(ctx: &ReducerContext, world_id: u32, [x, y, z]: [f64; 3]) -> Result<(), String> {
-    if !speed::at_spawn(ctx, world_id, [x, y, z]) {
+    if !at_spawn(ctx, world_id, [x, y, z]) {
         return Err("a new player starts at the world's spawn".to_string());
     }
-    speed::start_counting(ctx, ctx.sender());
     ctx.db.player_location().insert(PlayerLocation { identity: ctx.sender(), world_id, x, y, z, moves: 0 });
     Ok(())
+}
+
+/// Whether a new player's first report is where new players arrive: the world's spawn.
+fn at_spawn(ctx: &ReducerContext, world_id: u32, [x, _, z]: [f64; 3]) -> bool {
+    spawn_of(ctx, world_id).is_some_and(|(spawn_x, spawn_z)| (x - spawn_x as f64 - 0.5).hypot(z - spawn_z as f64 - 0.5) <= SPAWN_ROOM)
 }
 
 pub fn location_of(ctx: &ReducerContext, identity: Identity) -> Option<PlayerLocation> {
@@ -102,7 +110,6 @@ pub fn move_player(ctx: &ReducerContext, identity: Identity, world_id: u32, [x, 
 
 /// Moves a player's saved location and raises their move count, so their game jumps there.
 fn put(ctx: &ReducerContext, identity: Identity, world_id: u32, [x, y, z]: [f64; 3]) {
-    speed::forget_last_report(ctx, identity);
     match location_of(ctx, identity) {
         Some(row) => {
             ctx.db.player_location().identity().update(PlayerLocation { world_id, x, y, z, moves: row.moves.wrapping_add(1), ..row });

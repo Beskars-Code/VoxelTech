@@ -38,6 +38,7 @@ const COMMANDS: &[Command] = &[
     abilities::FLY,
     abilities::GOD,
     abilities::INVISIBLE,
+    abilities::SPEED,
     teleport::TP,
     blocks::SETBLOCK,
     creatures::CREATURES,

@@ -116,6 +116,23 @@ impl BlockType {
         self.placement.is_some()
     }
 
+    /// Whether it may also stand on a block of its own kind (sugar cane on sugar cane).
+    pub fn stacks(&self) -> bool {
+        self.placement.as_ref().is_some_and(|placement| placement.stacks)
+    }
+
+    /// Whether it may stand on the block variant `below` (a flower on grass, not on stone): any block for a block
+    /// without a `placement.stands_on`.
+    pub fn may_stand_on(&self, below: &str) -> bool {
+        self.placement.as_ref().is_none_or(|placement| placement.may_stand_on(below))
+    }
+
+    /// Whether it gives way to a block placed in its cell: any passable block that does not hang (water), and one
+    /// that hangs only when it says so (grass, flowers; never a torch).
+    pub fn gives_way(&self) -> bool {
+        self.passable && self.placement.as_ref().is_none_or(|placement| placement.replaceable)
+    }
+
     /// How far its light and effects move from where they are in a one-block model when it faces `facing`, in
     /// blocks (x east, y up, z south, before turning to the facing): its wall shift on a wall, its standing shift
     /// otherwise (up to a tall torch's flame), nothing without placing rules.

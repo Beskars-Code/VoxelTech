@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ConvexVolume.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "ModuleBindings/SpacetimeDBClient.g.h"
 #include "Terrain/VoxelSectionCells.h"
@@ -8,6 +9,7 @@
 #include "VoxelTerrainSubsystem.generated.h"
 
 class AVoxelChunkActor;
+struct FVoxelChunkMeshes;
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
 class UStaticMesh;
@@ -81,7 +83,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FVoxelBlocksRemoved, const TArray<FVoxelRemo
 /**
  * Shows the home world's terrain: receives the sections near the player (UVoxelSectionCells) and keeps a copy
  * of each, meshes each one on a worker thread (never the game thread), and draws each chunk
- * column (its sections merged) with one actor, so the GPU gets few, large meshes. Finds where new players
+ * column with one actor, splitting its main surfaces into vertical bands for tighter shadow bounds. Finds where new players
  * stand at spawn, and tells when the ground around any spot has loaded so the player can arrive there.
  * Only reads the world: every change goes through the server (Rule 1).
  */
@@ -97,6 +99,8 @@ public:
 	/** Fired once the immutable terrain core is available, before section meshing starts. */
 	FVoxelTerrainCoreReady OnCoreReady;
 	TSharedPtr<const FVoxelTerrainCore, ESPMode::ThreadSafe> GetCore() const { return Core; }
+	/** Binds the existing tile texture and its layout after OnCoreReady; creates no texture. */
+	void BindTileAtlas(UMaterialInstanceDynamic& Target) const;
 	/** The sections received around the player, cell by cell; set with the core. */
 	UVoxelSectionCells* GetSectionCells() const { return SectionCells; }
 
@@ -249,6 +253,15 @@ private:
 	void ShowMesh(const FSectionKey& Key, uint32 Version, FVoxelCachedSectionMeshes Meshes);
 	void ApplyMesh(const FSectionKey& Key, FVoxelCachedSectionMeshes Meshes);
 	void ReprioritizeMeshes();
+	bool RefreshMeshView();
+	bool MeshViewUnchanged(const FVector& Position, const FRotator& Rotation, const FMatrix& Projection) const;
+	bool MeshViewNeedsRefresh(bool bEnabled, bool bValid, const FVector& Position, const FRotator& Rotation, const FMatrix& Projection) const;
+	void RefreshMeshPriorities();
+	bool CacheColumnPriorities();
+	int32 ClassifyColumn(const FIntPoint& Column) const;
+	bool IsRequiredColumn(const FIntPoint& Column) const;
+	int32 ColumnPriority(const FIntPoint& Column) const;
+	bool ColumnBefore(const FIntPoint& A, const FIntPoint& B) const;
 	bool MeshBefore(const FSectionKey& A, const FSectionKey& B) const;
 	FIntPoint WorkOrigin() const;
 	bool IsInitialMesh(const FSectionKey& Key) const;
@@ -271,8 +284,8 @@ private:
 	bool IsColumnReady(const FIntPoint& Chunk) const;
 	bool IsSectionReady(const FSectionKey& Key) const;
 	void RebuildChunk(const FIntPoint& Chunk);
-	/** The meshes of every section in a chunk column, stacked into one. */
-	FVoxelSectionMeshes MergeColumn(const FIntPoint& Chunk) const;
+	/** Main surfaces in vertical bands, with the non-shadowing meshes and spots merged across the column. */
+	FVoxelChunkMeshes MergeColumn(const FIntPoint& Chunk) const;
 	/** Tells OnEffectSpotsChanged a column's spots (column blocks) in world blocks. */
 	void TellEffectSpots(const FIntPoint& Chunk, const TArray<FVoxelEffectSpot>& ColumnSpots) const;
 	/** Tells OnBlocksRemoved the blocks a section update turned to air, when there are only a few. */
@@ -336,6 +349,15 @@ private:
 	TSet<FIntPoint> CollisionColumns;
 	TArray<FSectionKey> MeshQueue;
 	FIntPoint MeshQueueOrigin = FIntPoint::ZeroValue;
+	FConvexVolume MeshView;
+	FVector MeshViewPosition = FVector::ZeroVector;
+	FRotator MeshViewRotation = FRotator::ZeroRotator;
+	FMatrix MeshProjection = FMatrix::Identity;
+	bool bMeshViewValid = false;
+	bool bViewPriority = false;
+	int32 MeshViewHeight = -1;
+	TMap<FIntPoint, int32> MeshColumnPriorities;
+	int64 MeshDispatchCounts[4] = {};
 	bool bMeshDispatchQueued = false;
 	FTimerHandle MeshDispatchTimer;
 	FTimerHandle RebuildTimer;

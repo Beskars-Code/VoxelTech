@@ -14,6 +14,7 @@ pub struct PlayerAbilities {
     pub can_fly: bool,
     pub god: bool,
     pub invisible: bool,
+    pub speed: u8,
 }
 
 impl __sdk::InModule for PlayerAbilities {
@@ -29,6 +30,7 @@ pub struct PlayerAbilitiesCols {
     pub can_fly: __sdk::__query_builder::Col<PlayerAbilities, bool>,
     pub god: __sdk::__query_builder::Col<PlayerAbilities, bool>,
     pub invisible: __sdk::__query_builder::Col<PlayerAbilities, bool>,
+    pub speed: __sdk::__query_builder::Col<PlayerAbilities, u8>,
 }
 
 impl __sdk::__query_builder::HasCols for PlayerAbilities {
@@ -40,6 +42,7 @@ impl __sdk::__query_builder::HasCols for PlayerAbilities {
             can_fly: __sdk::__query_builder::Col::new(table_name, "can_fly"),
             god: __sdk::__query_builder::Col::new(table_name, "god"),
             invisible: __sdk::__query_builder::Col::new(table_name, "invisible"),
+            speed: __sdk::__query_builder::Col::new(table_name, "speed"),
         }
     }
 }

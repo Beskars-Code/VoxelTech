@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/lepidolite",
+  "name": "Lepidolite Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/lepidolite"
+  ]
+}

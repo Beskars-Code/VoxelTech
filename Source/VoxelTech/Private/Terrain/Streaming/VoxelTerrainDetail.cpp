@@ -107,6 +107,7 @@ void UVoxelTerrainSubsystem::RefreshDetailWork()
 	RefreshCollision();
 	const TSet<FIntPoint> Previous = MoveTemp(WantedMeshColumns);
 	WantedMeshColumns = BuildWantedColumns();
+	ReprioritizeMeshes();
 	for (const auto& Column : Previous.Difference(WantedMeshColumns)) { RetireDetailColumn(Column); }
 	for (const auto& Column : WantedMeshColumns.Difference(Previous)) { ResumeColumn(Column); }
 	ScheduleRebuild();

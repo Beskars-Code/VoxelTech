@@ -9,7 +9,6 @@
     "standing = (1 - moving) * grounded",
     "lapping = eat * standing",
     "resting = standing * (1 - eat) * (1 - crouch)",
-    "sit = smooth((wave(time / 19 + seed * 3 + 0.01) - 0.2) * 2.5)",
     "stretch = smooth((wave(time / 31 + seed * 7 + 0.55) - 0.75) * 5) * (1 - sit)",
     "duty = 0.6",
     "u_bl = frac(stride)",

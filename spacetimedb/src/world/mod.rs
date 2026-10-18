@@ -8,9 +8,10 @@ mod hanging;
 mod new_map;
 mod section;
 
-pub use body::body_fits;
-pub use edit::{put_block, standing_cell};
-pub use new_map::replace_map;
+pub use body::{body_fits, resting_height};
+pub use edit::{is_solid, put_block, standing_cell};
+pub use new_map::{is_getting_new_map, replace_map};
+pub use section::{locate, section_blocks};
 
 use content::WorldType;
 use spacetimedb::{ReducerContext, Table};
@@ -78,6 +79,13 @@ pub fn set_world_seed(ctx: &ReducerContext, world_id: u32, seed: u64) -> Result<
 }
 
 /// The block column (x, z) new players arrive at in a world, once the world generator recorded it.
+/// Where a player standing at the world's spawn has their feet; None before the world has a spawn.
+pub fn spawn_feet(ctx: &ReducerContext, world_id: u32) -> Option<[f64; 3]> {
+    let (x, z) = spawn_of(ctx, world_id)?;
+    let height = world_type_of(ctx, world_id).ok()?.height;
+    Some([x as f64 + 0.5, body::standing_height(ctx, world_id, [x, z], height), z as f64 + 0.5])
+}
+
 pub fn spawn_of(ctx: &ReducerContext, world_id: u32) -> Option<(i64, i64)> {
     ctx.db.world_spawn().world_id().find(world_id).map(|spawn| (spawn.x, spawn.z))
 }

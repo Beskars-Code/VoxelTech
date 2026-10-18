@@ -1,0 +1,74 @@
+{
+  "id": "voxeltech:firefly",
+  "name": "Firefly",
+  "body": { "width": 0.25, "height": 0.25, "eye_height": 0.2 },
+  "movement": { "walk": { "speed": 1, "jump_speed": 4, "fly_speed": 3 } },
+  "appearance": {
+    "slots": ["skin"],
+    "default": { "skin": "voxeltech:firefly_classic" }
+  },
+  "equipment": { "slots": [] },
+  "parts": [
+    { "name": "body", "size": [5, 4, 5], "at": [-1, 17, -2], "pivot": [1, 19, 0.5] },
+    { "name": "lantern", "size": [5, 4, 5], "at": [-6, 17, -2], "pivot": [-1.5, 19, 0.5], "parent": "body" },
+    { "name": "right_wing", "size": [6, 1, 3], "at": [-6, 21, 1], "pivot": [-1, 21.5, 1], "parent": "body" },
+    { "name": "left_wing", "size": [6, 1, 3], "at": [-6, 21, -3], "pivot": [-1, 21.5, 0], "parent": "body" },
+    { "name": "right_antenna", "size": [3, 3, 1], "at": [4, 19, 1], "pivot": [4, 19.5, 1.5], "parent": "body" },
+    { "name": "left_antenna", "size": [3, 3, 1], "at": [4, 19, -1], "pivot": [4, 19.5, -0.5], "parent": "body" },
+    { "name": "legs", "size": [5, 2, 5], "at": [-1, 15, -2], "pivot": [1, 17, 0.5], "parent": "body" }
+  ],
+  "animation": "voxeltech:firefly",
+  "life": {
+    "health": 5,
+    "temperament": "passive",
+    "category": "ambient",
+    "goals": [
+      {
+        "goal": "fly_around",
+        "weight": 5,
+        "radius": 6,
+        "height": [
+          0.6,
+          3
+        ],
+        "speed": 0.35,
+        "stops": 5
+      },
+      {
+        "goal": "idle",
+        "weight": 1,
+        "seconds": [
+          1,
+          3
+        ]
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block",
+          "voxeltech:mud",
+          "voxeltech:moonlit_grass"
+        ],
+        "biomes": [
+          "voxeltech:swamp",
+          "voxeltech:bayou",
+          "voxeltech:cypress_wetland",
+          "voxeltech:peat_bog",
+          "voxeltech:hot_springs",
+          "voxeltech:flower_meadow",
+          "voxeltech:forest",
+          "voxeltech:moonlit_grove",
+          "voxeltech:plains",
+          "voxeltech:lavender_fields"
+        ],
+        "time": "night",
+        "group": [
+          2,
+          5
+        ],
+        "weight": 10
+      }
+    ]
+  }
+}

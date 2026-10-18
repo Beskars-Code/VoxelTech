@@ -24,7 +24,7 @@
     "swivel = wave(time / 4.1 + seed * 3)",
     "flick = max(0, wave(time / 3.3 + seed * 7) * 6 - 5)",
     "droop = max(0, wave(time / 7.7 + seed * 2))",
-    "sit = smooth((wave(time / 13 + seed * 3 + 0.12) - 0.7) * 5) * (1 - eat)",
+    "upright = smooth((wave(time / 13 + seed * 3 + 0.12) - 0.7) * 5) * (1 - eat)",
     "chew = wave(time * 5)",
     "boing = land * wave(land * 2.5)"
   ],
@@ -40,14 +40,14 @@
       "name": "idle",
       "weight": "standing * (1 - eat)",
       "parts": {
-        "body": { "pitch": "30 * sit", "offset": [0, "0.25 * breath", 0] },
-        "head": { "pitch": "-24 * sit + 2 * sniff", "roll": "3 * wave(time / 5.9 + seed)", "offset": ["0.3 * sniff", 0, 0] },
-        "right_ear": { "yaw": "18 * swivel", "roll": "12 * droop", "pitch": "-6 * sit + 30 * flick" },
-        "left_ear": { "yaw": "-18 * wave(time / 4.1 + seed * 3 + 0.3)", "roll": "-12 * droop", "pitch": "-6 * sit" },
-        "front_right_leg": { "pitch": "-48 * sit" },
-        "front_left_leg": { "pitch": "-48 * sit" },
-        "back_right_foot": { "pitch": "-30 * sit" },
-        "back_left_foot": { "pitch": "-30 * sit" },
+        "body": { "pitch": "30 * upright", "offset": [0, "0.25 * breath", 0] },
+        "head": { "pitch": "-24 * upright + 2 * sniff", "roll": "3 * wave(time / 5.9 + seed)", "offset": ["0.3 * sniff", 0, 0] },
+        "right_ear": { "yaw": "18 * swivel", "roll": "12 * droop", "pitch": "-6 * upright + 30 * flick" },
+        "left_ear": { "yaw": "-18 * wave(time / 4.1 + seed * 3 + 0.3)", "roll": "-12 * droop", "pitch": "-6 * upright" },
+        "front_right_leg": { "pitch": "-48 * upright" },
+        "front_left_leg": { "pitch": "-48 * upright" },
+        "back_right_foot": { "pitch": "-30 * upright" },
+        "back_left_foot": { "pitch": "-30 * upright" },
         "tail": { "pitch": "-6 * max(0, wave(time / 1.7 + seed))", "yaw": "8 * wave(time / 2.9 + seed)" }
       }
     },

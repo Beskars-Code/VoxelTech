@@ -3,6 +3,7 @@
   "name": "Fern",
   "opaque": false,
   "plant": true,
+  "placement": { "hangs_on": ["top"], "replaceable": true, "stands_on": ["#voxeltech:fertile"] },
   "model": {
     "colors": {
       "fern_stem": "#3f6a26",

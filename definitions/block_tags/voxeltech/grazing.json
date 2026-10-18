@@ -1,0 +1,13 @@
+{
+  "id": "voxeltech:grazing",
+  "values": [
+    "voxeltech:grass_block",
+    "voxeltech:tall_grass",
+    "voxeltech:grass_tuft",
+    "voxeltech:prairie_grass",
+    "voxeltech:savanna_grass",
+    "voxeltech:jungle_grass",
+    "voxeltech:moonlit_grass",
+    "voxeltech:fern"
+  ]
+}

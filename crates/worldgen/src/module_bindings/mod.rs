@@ -7,6 +7,7 @@
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 pub mod add_bookmark_reducer;
+pub mod attack_creature_reducer;
 pub mod block_palette_table;
 pub mod block_palette_type;
 pub mod bookmark_kind_type;
@@ -25,14 +26,20 @@ pub mod container_kind_type;
 pub mod container_table;
 pub mod container_type;
 pub mod craft_grid_reducer;
+pub mod craft_job_item_type;
 pub mod craft_job_type;
 pub mod craft_timer_type;
 pub mod creative_clear_reducer;
 pub mod creative_take_reducer;
+pub mod creature_mind_type;
+pub mod creature_route_table;
+pub mod creature_route_type;
 pub mod creature_table;
 pub mod creature_type;
 pub mod definition_file_table;
 pub mod definition_file_type;
+pub mod despawn_timer_type;
+pub mod drop_item_reducer;
 pub mod empty_grid_reducer;
 pub mod facing_type;
 pub mod fill_grid_reducer;
@@ -42,6 +49,7 @@ pub mod game_mode_type;
 pub mod item_stack_table;
 pub mod item_stack_type;
 pub mod last_report_type;
+pub mod mood_type;
 pub mod move_stack_reducer;
 pub mod my_bookmark_table;
 pub mod my_chat_reply_table;
@@ -65,6 +73,8 @@ pub mod player_type;
 pub mod quick_move_reducer;
 pub mod remove_bookmark_reducer;
 pub mod report_location_reducer;
+pub mod route_gait_type;
+pub mod route_point_type;
 pub mod section_table;
 pub mod section_type;
 pub mod send_chat_reducer;
@@ -72,19 +82,24 @@ pub mod server_owner_type;
 pub mod set_spawn_reducer;
 pub mod set_world_seed_reducer;
 pub mod spawn_creature_reducer;
+pub mod spawn_timer_type;
 pub mod split_stack_reducer;
 pub mod submit_sections_reducer;
 pub mod sync_content_reducer;
+pub mod think_timer_type;
 pub mod weather_offset_table;
 pub mod weather_offset_type;
 pub mod world_clock_table;
 pub mod world_clock_type;
+pub mod world_item_table;
+pub mod world_item_type;
 pub mod world_spawn_table;
 pub mod world_spawn_type;
 pub mod world_table;
 pub mod world_type;
 
 pub use add_bookmark_reducer::add_bookmark;
+pub use attack_creature_reducer::attack_creature;
 pub use block_palette_table::*;
 pub use block_palette_type::BlockPalette;
 pub use bookmark_kind_type::BookmarkKind;
@@ -103,14 +118,20 @@ pub use container_kind_type::ContainerKind;
 pub use container_table::*;
 pub use container_type::Container;
 pub use craft_grid_reducer::craft_grid;
+pub use craft_job_item_type::CraftJobItem;
 pub use craft_job_type::CraftJob;
 pub use craft_timer_type::CraftTimer;
 pub use creative_clear_reducer::creative_clear;
 pub use creative_take_reducer::creative_take;
+pub use creature_mind_type::CreatureMind;
+pub use creature_route_table::*;
+pub use creature_route_type::CreatureRoute;
 pub use creature_table::*;
 pub use creature_type::Creature;
 pub use definition_file_table::*;
 pub use definition_file_type::DefinitionFile;
+pub use despawn_timer_type::DespawnTimer;
+pub use drop_item_reducer::drop_item;
 pub use empty_grid_reducer::empty_grid;
 pub use facing_type::Facing;
 pub use fill_grid_reducer::fill_grid;
@@ -120,6 +141,7 @@ pub use game_mode_type::GameMode;
 pub use item_stack_table::*;
 pub use item_stack_type::ItemStack;
 pub use last_report_type::LastReport;
+pub use mood_type::Mood;
 pub use move_stack_reducer::move_stack;
 pub use my_bookmark_table::*;
 pub use my_chat_reply_table::*;
@@ -143,6 +165,8 @@ pub use player_type::Player;
 pub use quick_move_reducer::quick_move;
 pub use remove_bookmark_reducer::remove_bookmark;
 pub use report_location_reducer::report_location;
+pub use route_gait_type::RouteGait;
+pub use route_point_type::RoutePoint;
 pub use section_table::*;
 pub use section_type::Section;
 pub use send_chat_reducer::send_chat;
@@ -150,13 +174,17 @@ pub use server_owner_type::ServerOwner;
 pub use set_spawn_reducer::set_spawn;
 pub use set_world_seed_reducer::set_world_seed;
 pub use spawn_creature_reducer::spawn_creature;
+pub use spawn_timer_type::SpawnTimer;
 pub use split_stack_reducer::split_stack;
 pub use submit_sections_reducer::submit_sections;
 pub use sync_content_reducer::sync_content;
+pub use think_timer_type::ThinkTimer;
 pub use weather_offset_table::*;
 pub use weather_offset_type::WeatherOffset;
 pub use world_clock_table::*;
 pub use world_clock_type::WorldClock;
+pub use world_item_table::*;
+pub use world_item_type::WorldItem;
 pub use world_spawn_table::*;
 pub use world_spawn_type::WorldSpawn;
 pub use world_table::*;
@@ -173,6 +201,9 @@ pub enum Reducer {
     AddBookmark {
         kind: BookmarkKind,
         target: String,
+    },
+    AttackCreature {
+        creature_id: u64,
     },
     BreakBlock {
         x: i64,
@@ -195,6 +226,12 @@ pub enum Reducer {
     CreativeTake {
         item: String,
         hotbar_slot: u32,
+    },
+    DropItem {
+        container: u64,
+        slot: u32,
+        whole_stack: bool,
+        yaw: f32,
     },
     EmptyGrid,
     FillGrid {
@@ -270,12 +307,14 @@ impl __sdk::Reducer for Reducer {
     fn reducer_name(&self) -> &'static str {
         match self {
             Reducer::AddBookmark { .. } => "add_bookmark",
+            Reducer::AttackCreature { .. } => "attack_creature",
             Reducer::BreakBlock { .. } => "break_block",
             Reducer::CancelCraft { .. } => "cancel_craft",
             Reducer::ClearSections { .. } => "clear_sections",
             Reducer::CraftGrid { .. } => "craft_grid",
             Reducer::CreativeClear { .. } => "creative_clear",
             Reducer::CreativeTake { .. } => "creative_take",
+            Reducer::DropItem { .. } => "drop_item",
             Reducer::EmptyGrid => "empty_grid",
             Reducer::FillGrid { .. } => "fill_grid",
             Reducer::MoveStack { .. } => "move_stack",
@@ -300,6 +339,11 @@ impl __sdk::Reducer for Reducer {
                 __sats::bsatn::to_vec(&add_bookmark_reducer::AddBookmarkArgs {
                     kind: kind.clone(),
                     target: target.clone(),
+                })
+            }
+            Reducer::AttackCreature { creature_id } => {
+                __sats::bsatn::to_vec(&attack_creature_reducer::AttackCreatureArgs {
+                    creature_id: creature_id.clone(),
                 })
             }
             Reducer::BreakBlock { x, y, z } => {
@@ -332,6 +376,17 @@ impl __sdk::Reducer for Reducer {
                     hotbar_slot: hotbar_slot.clone(),
                 })
             }
+            Reducer::DropItem {
+                container,
+                slot,
+                whole_stack,
+                yaw,
+            } => __sats::bsatn::to_vec(&drop_item_reducer::DropItemArgs {
+                container: container.clone(),
+                slot: slot.clone(),
+                whole_stack: whole_stack.clone(),
+                yaw: yaw.clone(),
+            }),
             Reducer::EmptyGrid => __sats::bsatn::to_vec(&empty_grid_reducer::EmptyGridArgs {}),
             Reducer::FillGrid { recipe, all } => {
                 __sats::bsatn::to_vec(&fill_grid_reducer::FillGridArgs {
@@ -454,6 +509,7 @@ pub struct DbUpdate {
     chat_message: __sdk::TableUpdate<ChatMessage>,
     container: __sdk::TableUpdate<Container>,
     creature: __sdk::TableUpdate<Creature>,
+    creature_route: __sdk::TableUpdate<CreatureRoute>,
     definition_file: __sdk::TableUpdate<DefinitionFile>,
     forced_weather: __sdk::TableUpdate<ForcedWeather>,
     item_stack: __sdk::TableUpdate<ItemStack>,
@@ -471,6 +527,7 @@ pub struct DbUpdate {
     weather_offset: __sdk::TableUpdate<WeatherOffset>,
     world: __sdk::TableUpdate<World>,
     world_clock: __sdk::TableUpdate<WorldClock>,
+    world_item: __sdk::TableUpdate<WorldItem>,
     world_spawn: __sdk::TableUpdate<WorldSpawn>,
 }
 
@@ -492,6 +549,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "creature" => db_update
                     .creature
                     .append(creature_table::parse_table_update(table_update)?),
+                "creature_route" => db_update
+                    .creature_route
+                    .append(creature_route_table::parse_table_update(table_update)?),
                 "definition_file" => db_update
                     .definition_file
                     .append(definition_file_table::parse_table_update(table_update)?),
@@ -543,6 +603,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "world_clock" => db_update
                     .world_clock
                     .append(world_clock_table::parse_table_update(table_update)?),
+                "world_item" => db_update
+                    .world_item
+                    .append(world_item_table::parse_table_update(table_update)?),
                 "world_spawn" => db_update
                     .world_spawn
                     .append(world_spawn_table::parse_table_update(table_update)?),
@@ -584,6 +647,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.creature = cache
             .apply_diff_to_table::<Creature>("creature", &self.creature)
             .with_updates_by_pk(|row| &row.id);
+        diff.creature_route = cache
+            .apply_diff_to_table::<CreatureRoute>("creature_route", &self.creature_route)
+            .with_updates_by_pk(|row| &row.creature_id);
         diff.definition_file = cache
             .apply_diff_to_table::<DefinitionFile>("definition_file", &self.definition_file)
             .with_updates_by_pk(|row| &row.path);
@@ -623,6 +689,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.world_clock = cache
             .apply_diff_to_table::<WorldClock>("world_clock", &self.world_clock)
             .with_updates_by_pk(|row| &row.world_id);
+        diff.world_item = cache
+            .apply_diff_to_table::<WorldItem>("world_item", &self.world_item)
+            .with_updates_by_pk(|row| &row.id);
         diff.world_spawn = cache
             .apply_diff_to_table::<WorldSpawn>("world_spawn", &self.world_spawn)
             .with_updates_by_pk(|row| &row.world_id);
@@ -650,6 +719,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "creature" => db_update
                     .creature
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "creature_route" => db_update
+                    .creature_route
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "definition_file" => db_update
                     .definition_file
@@ -701,6 +773,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "world_clock" => db_update
                     .world_clock
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "world_item" => db_update
+                    .world_item
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "world_spawn" => db_update
                     .world_spawn
@@ -730,6 +805,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "creature" => db_update
                     .creature
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "creature_route" => db_update
+                    .creature_route
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "definition_file" => db_update
                     .definition_file
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -781,6 +859,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "world_clock" => db_update
                     .world_clock
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "world_item" => db_update
+                    .world_item
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "world_spawn" => db_update
                     .world_spawn
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -803,6 +884,7 @@ pub struct AppliedDiff<'r> {
     chat_message: __sdk::TableAppliedDiff<'r, ChatMessage>,
     container: __sdk::TableAppliedDiff<'r, Container>,
     creature: __sdk::TableAppliedDiff<'r, Creature>,
+    creature_route: __sdk::TableAppliedDiff<'r, CreatureRoute>,
     definition_file: __sdk::TableAppliedDiff<'r, DefinitionFile>,
     forced_weather: __sdk::TableAppliedDiff<'r, ForcedWeather>,
     item_stack: __sdk::TableAppliedDiff<'r, ItemStack>,
@@ -820,6 +902,7 @@ pub struct AppliedDiff<'r> {
     weather_offset: __sdk::TableAppliedDiff<'r, WeatherOffset>,
     world: __sdk::TableAppliedDiff<'r, World>,
     world_clock: __sdk::TableAppliedDiff<'r, WorldClock>,
+    world_item: __sdk::TableAppliedDiff<'r, WorldItem>,
     world_spawn: __sdk::TableAppliedDiff<'r, WorldSpawn>,
     __unused: std::marker::PhantomData<&'r ()>,
 }
@@ -846,6 +929,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         );
         callbacks.invoke_table_row_callbacks::<Container>("container", &self.container, event);
         callbacks.invoke_table_row_callbacks::<Creature>("creature", &self.creature, event);
+        callbacks.invoke_table_row_callbacks::<CreatureRoute>(
+            "creature_route",
+            &self.creature_route,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<DefinitionFile>(
             "definition_file",
             &self.definition_file,
@@ -887,6 +975,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         );
         callbacks.invoke_table_row_callbacks::<World>("world", &self.world, event);
         callbacks.invoke_table_row_callbacks::<WorldClock>("world_clock", &self.world_clock, event);
+        callbacks.invoke_table_row_callbacks::<WorldItem>("world_item", &self.world_item, event);
         callbacks.invoke_table_row_callbacks::<WorldSpawn>("world_spawn", &self.world_spawn, event);
     }
 }
@@ -1552,6 +1641,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         chat_message_table::register_table(client_cache);
         container_table::register_table(client_cache);
         creature_table::register_table(client_cache);
+        creature_route_table::register_table(client_cache);
         definition_file_table::register_table(client_cache);
         forced_weather_table::register_table(client_cache);
         item_stack_table::register_table(client_cache);
@@ -1569,6 +1659,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         weather_offset_table::register_table(client_cache);
         world_table::register_table(client_cache);
         world_clock_table::register_table(client_cache);
+        world_item_table::register_table(client_cache);
         world_spawn_table::register_table(client_cache);
     }
     const ALL_TABLE_NAMES: &'static [&'static str] = &[
@@ -1576,6 +1667,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "chat_message",
         "container",
         "creature",
+        "creature_route",
         "definition_file",
         "forced_weather",
         "item_stack",
@@ -1593,6 +1685,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "weather_offset",
         "world",
         "world_clock",
+        "world_item",
         "world_spawn",
     ];
 }

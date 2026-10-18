@@ -1,0 +1,8 @@
+{
+  "id": "c:planks",
+  "name": "Planks",
+  "items": true,
+  "values": [
+    "voxeltech:planks"
+  ]
+}

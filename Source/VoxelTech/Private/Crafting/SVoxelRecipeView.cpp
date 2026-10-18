@@ -4,6 +4,7 @@
 #include "Crafting/VoxelCraftingSubsystem.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Gameplay/VoxelGameplaySubsystem.h"
 #include "Items/VoxelItemsSubsystem.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/SVoxelBevel.h"
@@ -17,9 +18,34 @@
 
 namespace
 {
-	bool Uses(const FVoxelRecipe& Recipe, const FString& Item)
+	/** The ingredients that take an item: the item itself, and "#" and each item tag holding it. */
+	TSet<FString> IngredientsTaking(const FVoxelGameplayCore& Core, const FString& Item)
 	{
-		return Recipe.Ingredients.ContainsByPredicate([&Item](const FVoxelItemCount& Ingredient) { return Ingredient.Item == Item; });
+		TSet<FString> Taking{Item};
+		for (const FVoxelTag& Each : Core.TagsHolding(EVoxelTagKind::Item, Item))
+		{
+			Taking.Add(TEXT("#") + Each.Id);
+		}
+		return Taking;
+	}
+
+	bool Uses(const FVoxelRecipe& Recipe, const TSet<FString>& Taking)
+	{
+		return Recipe.Ingredients.ContainsByPredicate([&Taking](const FVoxelItemCount& Ingredient) { return Taking.Contains(Ingredient.Item); });
+	}
+
+	/** One of the items each second, every cycling slot in step like JEI's, as they all read the same clock. */
+	TAttribute<FString> Cycling(TArray<FString> Choices)
+	{
+		if (Choices.Num() <= 1)
+		{
+			return Choices.IsEmpty() ? FString() : Choices[0];
+		}
+		return TAttribute<FString>::CreateLambda([Choices = MoveTemp(Choices)]()
+		{
+			const int64 Second = FMath::FloorToInt64(FSlateApplication::Get().GetCurrentTime());
+			return Choices[Second % Choices.Num()];
+		});
 	}
 
 	/** How many of the item one craft takes: the grid cells that hold it. */
@@ -164,14 +190,17 @@ void SVoxelRecipeView::Turn(int32 By)
 TArray<FVoxelRecipe> SVoxelRecipeView::Listed(EVoxelRecipeView Shown) const
 {
 	const UVoxelCraftingSubsystem* Crafting = World.IsValid() ? World->GetSubsystem<UVoxelCraftingSubsystem>() : nullptr;
-	if (!Crafting)
+	const FVoxelGameplayCore* Core = World.IsValid() ? World->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore() : nullptr;
+	if (!Crafting || !Core)
 	{
 		return {};
 	}
 	const FString& Wanted = Item;
-	return Crafting->GetRecipes().FilterByPredicate([Shown, &Wanted](const FVoxelRecipe& Recipe)
+	// Uses include the recipes taking any item of a tag that holds it.
+	const TSet<FString> Taking = IngredientsTaking(*Core, Wanted);
+	return Crafting->GetRecipes().FilterByPredicate([Shown, &Wanted, &Taking](const FVoxelRecipe& Recipe)
 	{
-		return Shown == EVoxelRecipeView::Recipes ? Recipe.Result.Item == Wanted : Uses(Recipe, Wanted);
+		return Shown == EVoxelRecipeView::Recipes ? Recipe.Result.Item == Wanted : Uses(Recipe, Taking);
 	});
 }
 
@@ -223,23 +252,36 @@ TSharedRef<SWidget> SVoxelRecipeView::MakeCard(const FVoxelRecipe& Recipe) const
 TSharedRef<SWidget> SVoxelRecipeView::MakePattern(const FVoxelRecipe& Recipe) const
 {
 	const TArray<FString> Cells = Recipe.bShaped ? ShapedCells(Recipe) : ShapelessCells(Recipe);
+	const FVoxelGameplayCore* Core = World.IsValid() ? World->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore() : nullptr;
 	const TWeakObjectPtr<UWorld> WeakWorld = World;
 	const TSharedRef<SUniformGridPanel> Pattern = SNew(SUniformGridPanel);
 	for (int32 Cell = 0; Cell < Cells.Num(); ++Cell)
 	{
 		const FString Ingredient = Cells[Cell];
 		const int32 Need = Needed(Recipe, Ingredient);
+		// The items the cell takes, looked up once here: each frame only counts them.
+		const TArray<FString> Choices = Core ? Core->ItemsOf(Ingredient) : TArray<FString>();
 		// Red where the player has too few for one craft, counting the grid as putting the recipe in it does.
-		const TAttribute<bool> Short = TAttribute<bool>::CreateLambda([WeakWorld, Ingredient, Need]()
+		const TAttribute<bool> Short = TAttribute<bool>::CreateLambda([WeakWorld, Ingredient, Choices, Need]()
 		{
-			return !Ingredient.IsEmpty() && WeakWorld.IsValid() && WeakWorld->GetSubsystem<UVoxelCraftingSubsystem>()->CountForGrid(Ingredient) < Need;
+			return !Ingredient.IsEmpty() && WeakWorld.IsValid() && WeakWorld->GetSubsystem<UVoxelCraftingSubsystem>()->CountForGrid(Choices) < Need;
 		});
 		Pattern->AddSlot(Cell % FVoxelGameplayCore::GridWidth, Cell / FVoxelGameplayCore::GridWidth)
 		[
-			MakeEntry(Ingredient, 0, Short, false)
+			MakeIngredient(Ingredient, Choices, Short)
 		];
 	}
 	return Pattern;
+}
+
+TSharedRef<SWidget> SVoxelRecipeView::MakeIngredient(const FString& Ingredient, const TArray<FString>& Choices, TAttribute<bool> Short) const
+{
+	if (!FVoxelGameplayCore::IsTagIngredient(Ingredient))
+	{
+		return MakeEntry(Ingredient, 0, Short, false);
+	}
+	// A tag's slot shows its items in turn, and its tooltip says it takes any of them.
+	return MakeEntry(Cycling(Choices), 0, Short, false, Ingredient.RightChop(1));
 }
 
 TSharedRef<SWidget> SVoxelRecipeView::MakeActions(const FVoxelRecipe& Recipe) const
@@ -275,7 +317,7 @@ TSharedRef<SWidget> SVoxelRecipeView::MakeActions(const FVoxelRecipe& Recipe) co
 		];
 }
 
-TSharedRef<SWidget> SVoxelRecipeView::MakeEntry(const FString& Shown, int32 Count, TAttribute<bool> Missing, bool bBig) const
+TSharedRef<SWidget> SVoxelRecipeView::MakeEntry(TAttribute<FString> Shown, int32 Count, TAttribute<bool> Missing, bool bBig, const FString& AnyOf) const
 {
 	return SNew(SVoxelItemEntry)
 		.Items(Items)
@@ -283,6 +325,7 @@ TSharedRef<SWidget> SVoxelRecipeView::MakeEntry(const FString& Shown, int32 Coun
 		.Count(Count)
 		.Missing(Missing)
 		.Big(bBig)
+		.AnyOf(AnyOf)
 		.OnClicked(OnClicked)
 		.OnHovered(OnHovered)
 		.OnUnhovered(OnUnhovered);

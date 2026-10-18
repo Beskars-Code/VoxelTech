@@ -2,13 +2,13 @@
   "id": "voxeltech:horse",
   "name": "Horse",
   "body": {"width": 1.3, "height": 1.6, "eye_height": 1.6},
-  "movement": {"walk": {"speed": 5, "jump_speed": 9}},
+  "movement": { "walk": { "speed": 5, "run_speed": 8.0, "jump_speed": 9 } },
   "appearance": {"slots": ["skin"], "default": {"skin": "voxeltech:horse_chestnut"}},
   "equipment": {"slots": []},
   "parts": [
     {"name": "body", "size": [54, 23, 25], "at": [-27, 26, -12], "pivot": [0, 37, 0]},
-    {"name": "neck", "size": [35, 33, 15], "at": [9, 36, -7], "pivot": [19, 44, 0], "parent": "body"},
-    {"name": "head", "size": [32, 28, 15], "at": [24, 44, -7], "pivot": [31, 61, 0], "parent": "neck"},
+    {"name": "neck", "size": [35, 33, 15], "at": [9, 36, -7], "pivot": [14, 44, 0], "parent": "body"},
+    {"name": "head", "size": [32, 28, 15], "at": [24, 44, -7], "pivot": [41, 62, 0], "parent": "neck"},
     {"name": "right_ear", "size": [5, 8, 4], "at": [29, 66, 2], "pivot": [31, 68, 3.5], "parent": "head"},
     {"name": "left_ear", "size": [5, 8, 4], "at": [29, 66, -6], "pivot": [31, 68, -3.5], "parent": "head"},
     {"name": "tail", "size": [10, 34, 7], "at": [-33, 14, -3], "pivot": [-26, 44, 0], "parent": "body", "bend": {"name": "tail_tip", "below": 18}},
@@ -18,5 +18,51 @@
     {"name": "back_left_leg", "size": [8, 34, 8], "at": [-22, 0, -9], "pivot": [-18.5, 31, -5.5], "bend": {"name": "back_left_hock", "below": 17}}
   ],
   "stride": 1.75,
-  "animation": "voxeltech:horse"
+  "animation": "voxeltech:horse",
+  "life": {
+    "health": 110,
+    "temperament": "passive",
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 3,
+        "radius": 16,
+        "speed": 0.5
+      },
+      {
+        "goal": "graze",
+        "weight": 3,
+        "on": [
+          "#voxeltech:grazing"
+        ]
+      },
+      {
+        "goal": "idle",
+        "weight": 2
+      },
+      {
+        "goal": "look_around",
+        "weight": 1
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block"
+        ],
+        "biomes": [
+          "voxeltech:plains",
+          "voxeltech:prairie",
+          "voxeltech:savanna",
+          "voxeltech:baobab_savanna",
+          "voxeltech:shrubland"
+        ],
+        "group": [
+          2,
+          4
+        ],
+        "weight": 5
+      }
+    ]
+  }
 }

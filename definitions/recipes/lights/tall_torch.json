@@ -2,7 +2,7 @@
   "id": "voxeltech:tall_torch",
   "station": "hand",
   "pattern": ["C", "S", "S"],
-  "key": { "C": "voxeltech:ore/coal", "S": "voxeltech:stick" },
+  "key": { "C": "voxeltech:ore/coal", "S": "#c:rods/wooden" },
   "result": { "item": "voxeltech:tall_torch", "count": 1 },
   "seconds": 1
 }

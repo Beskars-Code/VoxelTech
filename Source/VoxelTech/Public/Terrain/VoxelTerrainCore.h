@@ -126,7 +126,7 @@ struct FVoxelCachedSectionMesh
 	int64 Bytes() const;
 };
 
-/** The section cache and worker result; expanded only for a column's existing PMC upload. */
+/** The section cache and worker result; expanded only for a column's component uploads. */
 struct FVoxelCachedSectionMeshes : FVoxelSectionSpots
 {
 	FVoxelCachedSectionMesh Solid;

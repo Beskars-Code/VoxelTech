@@ -9,13 +9,16 @@ mod gameplay;
 mod horizon;
 mod icons;
 mod recipes;
+mod route;
 mod sky;
+mod tags;
 mod weather;
 mod world;
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{CString, c_char};
 use std::ptr;
+use std::sync::Arc;
 
 use content::{BlockType, Content, Facing};
 use mesher::{DETAIL_TILE_TEXELS, MeshData, Mesher, PADDED_SIDE, RELIEF_VOXELS, TILE_TEXELS};
@@ -57,7 +60,7 @@ pub struct VtMesh {
 }
 
 pub struct VtTerrain {
-    mesher: Mesher,
+    mesher: Arc<Mesher>,
     home_world_type: String,
     /// Palette numbers of blocks that play ambient effects (a torch, leaves).
     ambient_effects: HashSet<u16>,
@@ -91,9 +94,14 @@ pub unsafe extern "C" fn vt_terrain_new(
     error: *mut *mut c_char,
 ) -> *mut VtTerrain {
     let palette = unsafe { slice(palette, palette_count) };
-    match unsafe { parse_files(files, file_count, error) } {
-        Some(content) => Box::into_raw(Box::new(terrain(&content, palette))),
-        None => ptr::null_mut(),
+    let Some(content) = (unsafe { parse_files(files, file_count, error) }) else { return ptr::null_mut() };
+    match terrain(&content, palette) {
+        Ok(terrain) => Box::into_raw(Box::new(terrain)),
+        Err(reason) => {
+            let message = CString::new(reason.replace('\0', " ")).expect("no null bytes left");
+            unsafe { *error = message.into_raw() };
+            ptr::null_mut()
+        }
     }
 }
 
@@ -113,7 +121,7 @@ pub(crate) unsafe fn parse_files(files: *const VtDefinitionFile, file_count: usi
         .ok()
 }
 
-fn terrain(content: &Content, palette: &[VtPaletteEntry]) -> VtTerrain {
+fn terrain(content: &Content, palette: &[VtPaletteEntry]) -> Result<VtTerrain, String> {
     let entries: Vec<(u16, String)> = palette.iter().map(|entry| (entry.number, unsafe { text(&entry.variant) })).collect();
     let ambient_effects = entries
         .iter()
@@ -125,12 +133,12 @@ fn terrain(content: &Content, palette: &[VtPaletteEntry]) -> VtTerrain {
         .filter_map(|(number, variant)| content.block_of(variant).filter(|block| block.light.is_some()).map(|block| (*number, block)))
         .map(|(number, block)| (number, Facing::ALL.map(|facing| light_spot(block, facing))))
         .collect();
-    VtTerrain {
-        mesher: Mesher::new(content, entries),
+    Ok(VtTerrain {
+        mesher: Arc::new(Mesher::new(content, entries)?),
         home_world_type: content.home_world_type().id.as_str().to_string(),
         ambient_effects,
         light_spots,
-    }
+    })
 }
 
 /// # Safety
@@ -476,4 +484,9 @@ pub(crate) unsafe fn slice<'a, T>(data: *const T, count: usize) -> &'a [T] {
 
 pub(crate) unsafe fn text(text: &VtText) -> String {
     String::from_utf8_lossy(unsafe { slice(text.data, text.length) }).into_owned()
+}
+
+/// A text the game reads in place: it must live as long as the game uses it (content's texts live as long as the gameplay).
+pub(crate) fn borrowed(text: &str) -> VtText {
+    VtText { data: text.as_ptr(), length: text.len() }
 }

@@ -47,6 +47,7 @@ import unreal
 # run Tools/assets/setup_weather_assets.py first.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from setup_weather_assets import add_wind  # noqa: E402
+from tile_atlas import GLOW_STRENGTH, TILE_ATLAS_HLSL, tile_inputs  # noqa: E402
 
 MATERIAL_FOLDER = "/Game/Terrain"
 MATERIAL_NAME = "M_VoxelTerrain"
@@ -55,8 +56,6 @@ ENTITY_MATERIAL_FOLDER = "/Game/Entities"
 ENTITY_MATERIAL_NAME = "M_VoxelEntity"
 PLANT_MATERIAL_NAME = "M_VoxelPlant"
 GLOW_MODEL_MATERIAL_NAME = "M_VoxelGlowModel"
-# Glowing voxels (a torch's flame, a lamp's glass) shine this many times their color.
-GLOW_STRENGTH = 3.0
 EFFECT_MATERIAL_FOLDER = "/Game/Effects"
 EFFECT_MATERIAL_NAME = "M_VoxelEffect"
 EFFECT_SEE_THROUGH_MATERIAL_NAME = "M_VoxelEffectSeeThrough"
@@ -236,15 +235,7 @@ struct VoxelBlend
         if (abs(away.x) + abs(away.y) > 1.0) { return min(pastU, pastV) >= 0.0 ? last : -1.0; }
         return away.x != 0.0 ? pastU : pastV;
     }
-    // Where uv (0 to 1) falls in a tile of the atlas. Tile numbers arrive as
-    // interpolated vertex data, a little off a whole number: rounded first, or
-    // 127.99 would read the end of the row before tile 128.
-    float2 TileUV(float tile, float2 uv, float tilesPerRow, float tileRows, float fill)
-    {
-        tile = round(tile);
-        float2 tiles = float2(tilesPerRow, tileRows);
-        return float2(fmod(tile, tilesPerRow), floor(tile / tilesPerRow)) / tiles + saturate(uv) * (fill / tiles);
-    }
+""" + TILE_ATLAS_HLSL + """
     // A faint large-scale tint, so tiled blocks do not repeat every meter.
     float Tint(float2 plane)
     {
@@ -270,7 +261,6 @@ int blends = (int)round(Blends * 255.0);
 # their own tile a random quarter turn around, picked by the block's position.
 # Texels with alpha below 255 glow (a lamp's glass): Glow is their emissive color.
 BASE_HLSL = BLEND_HLSL + """
-float2 scale = TileFill / float2(TilesPerRow, TileRows);
 float2 dx = ddx(LocalUV);
 float2 dy = ddy(LocalUV);
 float2 uv = LocalUV;
@@ -283,7 +273,7 @@ if (Turns > 0.5 && tile == TileUV.x)
     dy = blend.Turn(dy, turns);
 }
 // Gradients turn with the uv, then scale to the atlas (whose tiles are not square in it).
-float4 texel = Tiles.SampleGrad(TilesSampler, blend.TileUV(tile, uv, TilesPerRow, TileRows, TileFill), dx * scale, dy * scale);
+float4 texel = blend.SampleTile(Tiles, TilesSampler, tile, uv, dx, dy, TilesPerRow, TileRows, TileFill);
 Glow = texel.rgb * (1.0 - texel.a) * GlowStrength;
 return texel.rgb * blend.Tint(plane);
 """
@@ -410,15 +400,6 @@ def blend_inputs(node, edit):
                            transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT,
                            transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
         edit.connect_material_expressions(constant, "", inputs[key], "")
-    return inputs
-
-
-def tile_inputs(node, texture_name, default_texture):
-    """The atlas texture and its layout parameters."""
-    inputs = {texture_name: node(unreal.MaterialExpressionTextureObjectParameter, -1200, -400,
-                                 parameter_name="Tiles" if texture_name == "Tiles" else texture_name, texture=default_texture)}
-    for index, (scalar, value) in enumerate([("TilesPerRow", 16.0), ("TileRows", 8.0), ("TileFill", 31.0 / 32.0)]):
-        inputs[scalar] = node(unreal.MaterialExpressionScalarParameter, -1200, -250 + index * 80, parameter_name=scalar, default_value=value)
     return inputs
 
 
@@ -677,7 +658,8 @@ def create_water_material():
 
 def create_entity_material():
     """Vertex colors arrive as sRGB bytes, and the material works in linear color. Vertex alpha below 255 glows
-    (a wearable's glow colors): emissive is the color times (1 - alpha) times GLOW_STRENGTH, like blocks."""
+    (a wearable's glow colors): emissive is the color times (1 - alpha) times GLOW_STRENGTH, like blocks. The scalar
+    parameter Hurt (0 to 1) tints it red, the flash of a creature that was just hit (UVoxelBodyComponent::FlashHurt)."""
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     path = f"{ENTITY_MATERIAL_FOLDER}/{ENTITY_MATERIAL_NAME}"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
@@ -688,7 +670,19 @@ def create_entity_material():
     to_linear = edit.create_material_expression(material, unreal.MaterialExpressionPower, -300, 0)
     to_linear.set_editor_property("const_exponent", 2.2)
     edit.connect_material_expressions(vertex_color, "", to_linear, "Base")
-    edit.connect_material_property(to_linear, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    hurt = edit.create_material_expression(material, unreal.MaterialExpressionScalarParameter, -600, -200)
+    hurt.set_editor_property("parameter_name", "Hurt")
+    hurt.set_editor_property("default_value", 0.0)
+    hurt_share = edit.create_material_expression(material, unreal.MaterialExpressionMultiply, -300, -200)
+    hurt_share.set_editor_property("const_b", 0.6)
+    edit.connect_material_expressions(hurt, "", hurt_share, "A")
+    red = edit.create_material_expression(material, unreal.MaterialExpressionConstant3Vector, -300, -350)
+    red.set_editor_property("constant", unreal.LinearColor(0.85, 0.06, 0.04, 1.0))
+    tinted = edit.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, -100, -100)
+    edit.connect_material_expressions(to_linear, "", tinted, "A")
+    edit.connect_material_expressions(red, "", tinted, "B")
+    edit.connect_material_expressions(hurt_share, "", tinted, "Alpha")
+    edit.connect_material_property(tinted, "", unreal.MaterialProperty.MP_BASE_COLOR)
     dimness = edit.create_material_expression(material, unreal.MaterialExpressionOneMinus, -300, 350)
     edit.connect_material_expressions(vertex_color, "A", dimness, "")
     shine = edit.create_material_expression(material, unreal.MaterialExpressionMultiply, -150, 300)

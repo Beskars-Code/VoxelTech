@@ -2,15 +2,17 @@
 //! mode and abilities, where they are, and their stats (health, energy).
 
 mod abilities;
+mod harm;
 mod location;
 mod names;
 mod operators;
-mod speed;
+mod retired;
 mod stats;
 
 use spacetimedb::{ConnectionId, Identity, ReducerContext, Table};
 
-pub use abilities::{GameMode, PlayerAbilities, abilities_of, save_abilities};
+pub use harm::hurt_player;
+pub use abilities::{GameMode, MOST_SPEED, NORMAL_SPEED, PlayerAbilities, abilities_of, save_abilities};
 pub use location::{PlayerLocation, hold_player, location_of, locations_in, move_player};
 pub use names::{find_player, name_of};
 pub use operators::{grant_operator, is_operator, revoke_operator};
@@ -49,8 +51,6 @@ pub fn client_connected(ctx: &ReducerContext) {
             operators::make_first_player_operator(ctx, identity);
         }
     }
-    // A returning player's first report must be where they left, however long ago that was.
-    speed::forget_last_report(ctx, identity);
     names::give_name(ctx, identity);
     abilities::give_abilities(ctx, identity);
     stats::give_stats(ctx, identity);

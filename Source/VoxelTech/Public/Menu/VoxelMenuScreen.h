@@ -8,7 +8,7 @@ class ULocalPlayer;
 
 enum class EVoxelMenu : uint8
 {
-	/** At launch, over the world as it loads: Play enters the game. Esc stays on it. */
+	/** At launch, over the world as it loads: Continue enters the game where the player left, New game first asks the server for a fresh map. Esc stays on it. */
 	Start,
 	/** Esc while playing: Back to game (or Esc again) returns to it. The world goes on meanwhile. */
 	Game,
@@ -28,6 +28,9 @@ public:
 	virtual bool HandleKey(const FKey& Key) override;
 
 private:
+	/** New game: a second click sends /newworld terra (a random seed; operators only, the answer shows in the chat) and enters the game; before the game is connected it says so and stays. */
+	TSharedRef<SWidget> BuildNewGameButton();
+
 	TWeakObjectPtr<ULocalPlayer> Player;
 	EVoxelMenu Kind;
 };

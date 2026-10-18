@@ -68,7 +68,9 @@ pub fn submit_sections(
     let world_type = content()
         .world_type(&world.world_type)
         .ok_or_else(|| format!("world {world_id} has unknown type '{}'", world.world_type))?;
+    let highest = highest_number(ctx);
     for ColumnSection { level, blocks, parts } in sections {
+        check_blocks(highest, &blocks)?;
         store_section(ctx, world_type, world_id, (chunk_x, chunk_z, level), blocks, parts)?;
     }
     Ok(())
@@ -83,7 +85,6 @@ fn store_section(
     parts: Vec<CellPart>,
 ) -> Result<(), String> {
     check_position(world_type, chunk_x, chunk_z, level)?;
-    check_blocks(ctx, &blocks)?;
     check_parts(ctx, &blocks, &parts)?;
     // Update in place, keeping the row's ID, so clients see one update instead of
     // an insert plus a delete that they could apply in the wrong order.
@@ -130,6 +131,23 @@ pub(super) fn block_at(ctx: &ReducerContext, world_id: u32, [x, y, z]: [i64; 3])
     if u8::try_from(y.div_euclid(i64::from(SECTION_BLOCKS))).is_err() { return 0; }
     let (key, index) = locate([x, y, z]);
     ctx.db.section().by_position().filter((world_id, key.0, key.1, key.2)).next().map_or(0, |row| row.blocks[index])
+}
+
+/// The height of the highest block of the column (x, z), at or below `y`, whose palette number `wanted` accepts,
+/// reading each stored section of the column once; `None` when there is none.
+pub(super) fn highest_below(ctx: &ReducerContext, world_id: u32, [x, y, z]: [i64; 3], wanted: impl Fn(u16) -> bool) -> Option<i64> {
+    let top_level = y.div_euclid(i64::from(SECTION_BLOCKS)).min(i64::from(u8::MAX));
+    (0..=top_level).rev().find_map(|level| highest_in_section(ctx, world_id, [x, y, z], level as u8, &wanted))
+}
+
+/// Like `highest_below`, within the section at `level` alone.
+fn highest_in_section(ctx: &ReducerContext, world_id: u32, [x, y, z]: [i64; 3], level: u8, wanted: &impl Fn(u16) -> bool) -> Option<i64> {
+    let side = i64::from(SECTION_BLOCKS);
+    let bottom = i64::from(level) * side;
+    let ((chunk_x, chunk_z, _), _) = locate([x, bottom, z]);
+    let row = ctx.db.section().by_position().filter((world_id, chunk_x, chunk_z, level)).next()?;
+    let highest = (y - bottom).min(side - 1);
+    (0..=highest).rev().map(|local| bottom + local).find(|&height| wanted(row.blocks[locate([x, height, z]).1]))
 }
 
 /// The way a block faces: up unless it was placed facing another way.
@@ -223,7 +241,14 @@ pub(super) fn set_block(ctx: &ReducerContext, world_id: u32, [x, y, z]: [i64; 3]
 }
 
 /// The section a block is in, as (chunk x, chunk z, level), and its index in the section.
-fn locate([x, y, z]: [i64; 3]) -> ((i32, i32, u8), usize) {
+/// The blocks of one stored section, by chunk x, chunk z and level, for readers of many blocks at once (creatures
+/// thinking); None when it holds only air.
+pub fn section_blocks(ctx: &ReducerContext, world_id: u32, (chunk_x, chunk_z, level): (i32, i32, u8)) -> Option<Vec<u16>> {
+    ctx.db.section().by_position().filter((world_id, chunk_x, chunk_z, level)).next().map(|row| row.blocks)
+}
+
+/// Which section holds a block (chunk x, chunk z, level), and the block's index in that section's `blocks`.
+pub fn locate([x, y, z]: [i64; 3]) -> ((i32, i32, u8), usize) {
     let side = i64::from(SECTION_BLOCKS);
     let key = (x.div_euclid(side) as i32, z.div_euclid(side) as i32, y.div_euclid(side) as u8);
     let [local_x, local_y, local_z] = [x, y, z].map(|coordinate| coordinate.rem_euclid(side) as usize);
@@ -254,11 +279,10 @@ fn check_parts(ctx: &ReducerContext, blocks: &[u16], parts: &[CellPart]) -> Resu
     Ok(())
 }
 
-fn check_blocks(ctx: &ReducerContext, blocks: &[u16]) -> Result<(), String> {
+fn check_blocks(highest: u16, blocks: &[u16]) -> Result<(), String> {
     if blocks.len() != BLOCKS_PER_SECTION {
         return Err(format!("a section has {BLOCKS_PER_SECTION} blocks, got {}", blocks.len()));
     }
-    let highest = highest_number(ctx);
     match blocks.iter().find(|&&block| block > highest) {
         Some(block) => Err(format!("block number {block} is not in the palette (highest is {highest})")),
         None => Ok(()),

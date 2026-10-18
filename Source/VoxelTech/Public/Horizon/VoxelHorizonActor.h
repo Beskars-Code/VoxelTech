@@ -16,12 +16,12 @@ class VOXELTECH_API AVoxelHorizonActor : public AActor
 
 public:
 	AVoxelHorizonActor();
-	/** Shows the tile with the materials every tile shares; `Span` is the tile's width in centimeters. */
-	void Show(FVoxelHorizonMeshes&& Meshes, UMaterialInterface* Solid, UMaterialInterface* Water, float Span);
-	void SetVisible(bool bVisible, bool bMorph);
+	/** Shows the tile with the materials every tile shares. */
+	void Show(FVoxelHorizonMeshes&& Meshes, UMaterialInterface* Solid, UMaterialInterface* Cutout,
+		UMaterialInterface* Water);
+	void SetVisible(bool bVisible);
 
 private:
 	UPROPERTY()
 	TObjectPtr<UVoxelHorizonMeshComponent> Mesh;
-	bool bCanMorph = false;
 };

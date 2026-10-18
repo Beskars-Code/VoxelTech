@@ -24,19 +24,22 @@ pub struct CraftTimer {
     job: u64,
 }
 
-/// Puts a job at the end of a player's queue, and starts it when the queue was empty.
-pub(super) fn add_job(ctx: &ReducerContext, owner: Identity, recipe: &Recipe, times: u32) {
+/// Puts a job at the end of a player's queue, and starts it when the queue was empty. Gives its ID.
+pub(super) fn add_job(ctx: &ReducerContext, owner: Identity, recipe: &Recipe, times: u32) -> u64 {
     let jobs: Vec<CraftJob> = ctx.db.craft_job().owner().filter(owner).collect();
     let position = jobs.iter().map(|job| job.position + 1).max().unwrap_or(0);
     let job = ctx.db.craft_job().insert(CraftJob { id: 0, owner, recipe: recipe.id.to_string(), remaining: times, position, done_at: None });
+    let id = job.id;
     if jobs.is_empty() {
         start_craft(ctx, job);
     }
+    id
 }
 
 /// Removes a job; when it was the one in progress, the next job starts.
 pub(super) fn end_job(ctx: &ReducerContext, job: CraftJob) {
     ctx.db.craft_job().id().delete(job.id);
+    super::inputs::forget(ctx, job.id);
     if job.done_at.is_none() {
         return;
     }

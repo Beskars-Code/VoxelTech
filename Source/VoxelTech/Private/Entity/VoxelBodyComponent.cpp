@@ -4,6 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVoxelBody, Log, All);
@@ -12,6 +13,8 @@ namespace
 {
 	/** Created by Tools/assets/setup_editor_assets.py: the vertex colors, as sRGB. */
 	const TCHAR* EntityMaterialPath = TEXT("/Game/Entities/M_VoxelEntity.M_VoxelEntity");
+	/** How long a hit tints a creature red, in seconds (as in Minecraft). */
+	constexpr float HurtSeconds = 0.4f;
 }
 
 UVoxelBodyComponent::UVoxelBodyComponent()
@@ -54,7 +57,7 @@ void UVoxelBodyComponent::Show(const FVoxelGameplayCore& Core, uint32 Entity, co
 	{
 		const FVoxelPartMesh& Mesh = Meshes[Index];
 		PartMeshes[Index]->CreateMeshSection(0, Mesh.Vertices, Mesh.Triangles, Mesh.Normals, {}, Mesh.Colors, {}, false);
-		PartMeshes[Index]->SetMaterial(0, Material);
+		PartMeshes[Index]->SetMaterial(0, HurtMaterial ? HurtMaterial.Get() : Material.Get());
 	}
 	ShownCore = &Core;
 	ShownEntity = Entity;
@@ -99,6 +102,20 @@ UProceduralMeshComponent* UVoxelBodyComponent::MakePart(const FVoxelPartInfo& In
 	return Mesh;
 }
 
+void UVoxelBodyComponent::FlashHurt()
+{
+	LoadMaterial();
+	if (!HurtMaterial)
+	{
+		HurtMaterial = UMaterialInstanceDynamic::Create(Material, this);
+		for (UProceduralMeshComponent* Mesh : PartMeshes)
+		{
+			Mesh->SetMaterial(0, HurtMaterial);
+		}
+	}
+	HurtLeft = HurtSeconds;
+}
+
 void UVoxelBodyComponent::SetSeenByOwner(bool bSeen)
 {
 	bSeenByOwner = bSeen;
@@ -117,7 +134,15 @@ void UVoxelBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		return;
 	}
 	const float BodyYaw = Core->Animate(*Animator, ShownEntity, DeltaTime, ObserveOwner(), Placements);
-	SetWorldRotation(FRotator(0.f, BodyYaw, 0.f));
+	// Tipping over, it rolls onto its side about the point between its feet, raised so its side rests on the ground.
+	SetWorldRotation(FRotator(0.f, BodyYaw, 90.f * Tip));
+	const float HalfWidth = Core->EntityInfo(ShownEntity).Width / 2.f;
+	SetRelativeLocation(FVoxelMotion::ToUnreal(FVector(0.0, HalfWidth * Tip, 0.0)));
+	if (HurtMaterial)
+	{
+		HurtLeft = FMath::Max(0.f, HurtLeft - DeltaTime);
+		HurtMaterial->SetScalarParameterValue(TEXT("Hurt"), HurtLeft / HurtSeconds);
+	}
 	for (int32 Index = 0; Index < Placements.Num() && Index < PartMeshes.Num(); ++Index)
 	{
 		PartMeshes[Index]->SetRelativeTransform(Placements[Index]);
@@ -126,6 +151,10 @@ void UVoxelBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 
 FVoxelCreatureState UVoxelBodyComponent::ObserveOwner() const
 {
+	if (GivenState)
+	{
+		return *GivenState;
+	}
 	FVoxelCreatureState State;
 	const AActor* Owner = GetOwner();
 	if (!Owner)

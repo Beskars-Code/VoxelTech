@@ -1,0 +1,23 @@
+{
+  "id": "c:spawn_eggs",
+  "name": "Spawn Eggs",
+  "values": [
+    "voxeltech:bear_spawn_egg",
+    "voxeltech:bird_spawn_egg",
+    "voxeltech:cat_spawn_egg",
+    "voxeltech:chicken_spawn_egg",
+    "voxeltech:cow_spawn_egg",
+    "voxeltech:crow_spawn_egg",
+    "voxeltech:dodo_spawn_egg",
+    "voxeltech:dog_spawn_egg",
+    "voxeltech:firefly_spawn_egg",
+    "voxeltech:frog_spawn_egg",
+    "voxeltech:horse_spawn_egg",
+    "voxeltech:llama_spawn_egg",
+    "voxeltech:panda_spawn_egg",
+    "voxeltech:pig_spawn_egg",
+    "voxeltech:rabbit_spawn_egg",
+    "voxeltech:sheep_spawn_egg",
+    "voxeltech:wolf_spawn_egg"
+  ]
+}

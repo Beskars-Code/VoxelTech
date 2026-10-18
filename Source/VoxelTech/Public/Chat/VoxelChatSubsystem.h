@@ -44,7 +44,7 @@ public:
 	/** Oldest first, the most recent lines only. */
 	const TArray<FVoxelChatLine>& GetLines() const { return Lines; }
 
-	/** Sends a line: a message, or a command when it starts with '/'. Returns its ticket for FindAnswer (0: not connected). */
+	/** Sends a line: a message, or a command when it starts with '/'. Returns its ticket for FindAnswer (0: not connected and subscribed yet, nothing sent). */
 	uint32 Send(const FString& Text);
 
 	/** The answer to the line a ticket names, once the server has run it; only the last few are kept. */
@@ -77,4 +77,6 @@ private:
 	FVoxelChatAnswer Pending;
 	TMap<uint32, FVoxelChatAnswer> Answers;
 	FDelegateHandle TablesReadyHandle;
+	/** Listening to the server's tables and answers: lines can be sent. */
+	bool bStarted = false;
 };

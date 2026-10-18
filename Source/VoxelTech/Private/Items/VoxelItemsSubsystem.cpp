@@ -47,6 +47,7 @@ void UVoxelItemsSubsystem::Deinitialize()
 			Db->Reducers->OnMoveStack.RemoveAll(this);
 			Db->Reducers->OnCreativeTake.RemoveAll(this);
 			Db->Reducers->OnSplitStack.RemoveAll(this);
+			Db->Reducers->OnDropItem.RemoveAll(this);
 		}
 	}
 	if (Icons)
@@ -77,6 +78,7 @@ void UVoxelItemsSubsystem::Start()
 	Db->Reducers->OnMoveStack.AddDynamic(this, &UVoxelItemsSubsystem::HandleMoveStack);
 	Db->Reducers->OnCreativeTake.AddDynamic(this, &UVoxelItemsSubsystem::HandleCreativeTake);
 	Db->Reducers->OnSplitStack.AddDynamic(this, &UVoxelItemsSubsystem::HandleSplitStack);
+	Db->Reducers->OnDropItem.AddDynamic(this, &UVoxelItemsSubsystem::HandleDropItem);
 	for (const FContainerType& Container : Db->Db->Container->Iter())
 	{
 		if (Container.Owner == Me)
@@ -153,6 +155,15 @@ void UVoxelItemsSubsystem::CreativeTake(const FString& Item, uint32 HotbarSlot)
 void UVoxelItemsSubsystem::SplitStack(uint64 Container, uint32 Slot)
 {
 	Connection()->Reducers->SplitStack(Container, Slot);
+}
+
+void UVoxelItemsSubsystem::DropFromHotbar(uint32 Slot, bool bWholeStack, float Yaw)
+{
+	const TOptional<uint64> Hotbar = FindContainer(EContainerKindType::Hotbar);
+	if (Hotbar && StackAt(*Hotbar, Slot))
+	{
+		Connection()->Reducers->DropItem(*Hotbar, Slot, bWholeStack, Yaw);
+	}
 }
 
 int32 UVoxelItemsSubsystem::CountCarried(const FString& Item) const
@@ -274,6 +285,11 @@ void UVoxelItemsSubsystem::HandleMoveStack(
 }
 
 void UVoxelItemsSubsystem::HandleSplitStack(const FReducerEventContext& Context, uint64 Container, uint32 Slot)
+{
+	NoteResult(Context);
+}
+
+void UVoxelItemsSubsystem::HandleDropItem(const FReducerEventContext& Context, uint64 Container, uint32 Slot, bool WholeStack, float Yaw)
 {
 	NoteResult(Context);
 }

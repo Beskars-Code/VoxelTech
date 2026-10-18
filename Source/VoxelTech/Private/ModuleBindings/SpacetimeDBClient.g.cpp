@@ -8,6 +8,7 @@
 #include "ModuleBindings/Tables/ChatMessageTable.g.h"
 #include "ModuleBindings/Tables/ContainerTable.g.h"
 #include "ModuleBindings/Tables/CreatureTable.g.h"
+#include "ModuleBindings/Tables/CreatureRouteTable.g.h"
 #include "ModuleBindings/Tables/DefinitionFileTable.g.h"
 #include "ModuleBindings/Tables/ForcedWeatherTable.g.h"
 #include "ModuleBindings/Tables/ItemStackTable.g.h"
@@ -25,6 +26,7 @@
 #include "ModuleBindings/Tables/WeatherOffsetTable.g.h"
 #include "ModuleBindings/Tables/WorldTable.g.h"
 #include "ModuleBindings/Tables/WorldClockTable.g.h"
+#include "ModuleBindings/Tables/WorldItemTable.g.h"
 #include "ModuleBindings/Tables/WorldSpawnTable.g.h"
 
 UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
@@ -42,6 +44,7 @@ UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Supe
 	RegisterTable<FChatMessageType, UChatMessageTable, FEventContext>(TEXT("chat_message"), Db->ChatMessage);
 	RegisterTable<FContainerType, UContainerTable, FEventContext>(TEXT("container"), Db->Container);
 	RegisterTable<FCreatureType, UCreatureTable, FEventContext>(TEXT("creature"), Db->Creature);
+	RegisterTable<FCreatureRouteType, UCreatureRouteTable, FEventContext>(TEXT("creature_route"), Db->CreatureRoute);
 	RegisterTable<FDefinitionFileType, UDefinitionFileTable, FEventContext>(TEXT("definition_file"), Db->DefinitionFile);
 	RegisterTable<FForcedWeatherType, UForcedWeatherTable, FEventContext>(TEXT("forced_weather"), Db->ForcedWeather);
 	RegisterTable<FItemStackType, UItemStackTable, FEventContext>(TEXT("item_stack"), Db->ItemStack);
@@ -59,6 +62,7 @@ UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Supe
 	RegisterTable<FWeatherOffsetType, UWeatherOffsetTable, FEventContext>(TEXT("weather_offset"), Db->WeatherOffset);
 	RegisterTable<FWorldType, UWorldTable, FEventContext>(TEXT("world"), Db->World);
 	RegisterTable<FWorldClockType, UWorldClockTable, FEventContext>(TEXT("world_clock"), Db->WorldClock);
+	RegisterTable<FWorldItemType, UWorldItemTable, FEventContext>(TEXT("world_item"), Db->WorldItem);
 	RegisterTable<FWorldSpawnType, UWorldSpawnTable, FEventContext>(TEXT("world_spawn"), Db->WorldSpawn);
 }
 
@@ -98,6 +102,7 @@ void URemoteTables::Initialize()
 	ChatMessage = NewObject<UChatMessageTable>(this);
 	Container = NewObject<UContainerTable>(this);
 	Creature = NewObject<UCreatureTable>(this);
+	CreatureRoute = NewObject<UCreatureRouteTable>(this);
 	DefinitionFile = NewObject<UDefinitionFileTable>(this);
 	ForcedWeather = NewObject<UForcedWeatherTable>(this);
 	ItemStack = NewObject<UItemStackTable>(this);
@@ -115,6 +120,7 @@ void URemoteTables::Initialize()
 	WeatherOffset = NewObject<UWeatherOffsetTable>(this);
 	World = NewObject<UWorldTable>(this);
 	WorldClock = NewObject<UWorldClockTable>(this);
+	WorldItem = NewObject<UWorldItemTable>(this);
 	WorldSpawn = NewObject<UWorldSpawnTable>(this);
 	/**/
 
@@ -123,6 +129,7 @@ void URemoteTables::Initialize()
 	ChatMessage->PostInitialize();
 	Container->PostInitialize();
 	Creature->PostInitialize();
+	CreatureRoute->PostInitialize();
 	DefinitionFile->PostInitialize();
 	ForcedWeather->PostInitialize();
 	ItemStack->PostInitialize();
@@ -140,6 +147,7 @@ void URemoteTables::Initialize()
 	WeatherOffset->PostInitialize();
 	World->PostInitialize();
 	WorldClock->PostInitialize();
+	WorldItem->PostInitialize();
 	WorldSpawn->PostInitialize();
 	/**/
 }
@@ -187,6 +195,52 @@ bool URemoteReducers::InvokeAddBookmarkWithArgs(const FReducerEventContext& Cont
     }
 
     OnAddBookmark.Broadcast(Context, Args.Kind, Args.Target);
+    return true;
+}
+
+void URemoteReducers::AttackCreature(const uint64 CreatureId)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FAttackCreatureArgs ReducerArgs(CreatureId);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("attack_creature"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::AttackCreature(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeAttackCreature(const FReducerEventContext& Context, const UAttackCreatureReducer* Args)
+{
+    if (!OnAttackCreature.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for AttackCreature"));
+        }
+        return false;
+    }
+
+    OnAttackCreature.Broadcast(Context, Args->CreatureId);
+    return true;
+}
+
+bool URemoteReducers::InvokeAttackCreatureWithArgs(const FReducerEventContext& Context, const FAttackCreatureArgs& Args)
+{
+    if (!OnAttackCreature.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for AttackCreature"));
+        }
+        return false;
+    }
+
+    OnAttackCreature.Broadcast(Context, Args.CreatureId);
     return true;
 }
 
@@ -463,6 +517,52 @@ bool URemoteReducers::InvokeCreativeTakeWithArgs(const FReducerEventContext& Con
     }
 
     OnCreativeTake.Broadcast(Context, Args.Item, Args.HotbarSlot);
+    return true;
+}
+
+void URemoteReducers::DropItem(const uint64 Container, const uint32 Slot, const bool WholeStack, const float Yaw)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FDropItemArgs ReducerArgs(Container, Slot, WholeStack, Yaw);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("drop_item"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::DropItem(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeDropItem(const FReducerEventContext& Context, const UDropItemReducer* Args)
+{
+    if (!OnDropItem.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for DropItem"));
+        }
+        return false;
+    }
+
+    OnDropItem.Broadcast(Context, Args->Container, Args->Slot, Args->WholeStack, Args->Yaw);
+    return true;
+}
+
+bool URemoteReducers::InvokeDropItemWithArgs(const FReducerEventContext& Context, const FDropItemArgs& Args)
+{
+    if (!OnDropItem.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for DropItem"));
+        }
+        return false;
+    }
+
+    OnDropItem.Broadcast(Context, Args.Container, Args.Slot, Args.WholeStack, Args.Yaw);
     return true;
 }
 
@@ -1203,6 +1303,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
         Reducers->InvokeAddBookmarkWithArgs(Context, Args);
         return;
     }
+    if (ReducerName == TEXT("attack_creature"))
+    {
+        FAttackCreatureArgs Args = ReducerEvent.Reducer.GetAsAttackCreature();
+        Reducers->InvokeAttackCreatureWithArgs(Context, Args);
+        return;
+    }
     if (ReducerName == TEXT("break_block"))
     {
         FBreakBlockArgs Args = ReducerEvent.Reducer.GetAsBreakBlock();
@@ -1237,6 +1343,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FCreativeTakeArgs Args = ReducerEvent.Reducer.GetAsCreativeTake();
         Reducers->InvokeCreativeTakeWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("drop_item"))
+    {
+        FDropItemArgs Args = ReducerEvent.Reducer.GetAsDropItem();
+        Reducers->InvokeDropItemWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("empty_grid"))
@@ -1457,6 +1569,14 @@ USubscriptionBuilder* USubscriptionBuilder::AddCreatureQuery(const FCreatureQuer
 	return AddBlueprintQuery(GenericQuery);
 }
 
+USubscriptionBuilder* USubscriptionBuilder::AddCreatureRouteQuery(const FCreatureRouteQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
 USubscriptionBuilder* USubscriptionBuilder::AddDefinitionFileQuery(const FDefinitionFileQuery& Query)
 {
 	FBlueprintQuery GenericQuery;
@@ -1586,6 +1706,14 @@ USubscriptionBuilder* USubscriptionBuilder::AddWorldQuery(const FWorldQuery& Que
 }
 
 USubscriptionBuilder* USubscriptionBuilder::AddWorldClockQuery(const FWorldClockQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddWorldItemQuery(const FWorldItemQuery& Query)
 {
 	FBlueprintQuery GenericQuery;
 	GenericQuery.Sql = Query.Sql;

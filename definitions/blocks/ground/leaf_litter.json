@@ -3,6 +3,7 @@
   "name": "Leaf Litter",
   "opaque": false,
   "plant": true,
+  "placement": { "hangs_on": ["top"], "replaceable": true, "stands_on": ["#voxeltech:fertile"] },
   "model": {
     "colors": {
       "litter": "#b07a3c",

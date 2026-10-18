@@ -10,6 +10,7 @@ mod follow;
 mod module_bindings;
 mod server;
 mod spawn;
+mod storage_benchmark;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -26,12 +27,15 @@ Finds spawn, generates the chunks within <radius> chunks of it (default 6), and 
 --rebuild first removes every stored section of the world (after the terrain definition changed).
 --extend reads the published server definitions and existing spawn, and skips known columns.
 --extend accepts radius 0..16 and cannot be combined with --rebuild or --definitions.
-Interrupted columns resume from Saved/Worldgen/pending-column.bin before starting new columns.
+Interrupted windows resume from Saved/Worldgen/pending-columns.bin before starting new columns.
+Legacy pending-column.bin journals are also recovered. Each durable window queues at most 16 column calls.
 --dry-run only reports the extension plan and pending journal; it never resumes or writes either.
 A real extension requires no other world writer, generator, or module publish.
 --follow keeps running: it generates the missing columns within <radius> chunks (0..26, default 26)
 of every online player, nearest first, from the published server definitions, like --extend.
 When the world has no spawn, or gets a new map (/newworld), it first stores the spawn area like a plain run.
+Only one follower may run per project. Tools/worldgen/manage.ps1 pause requests a stop after the current
+write batch; resume clears the persistent maintenance pause. This also applies to manual --follow runs.
 Run it from the repository root, with `spacetime start` running.";
 
 struct Options {
@@ -51,6 +55,9 @@ fn main() -> ExitCode {
 }
 
 fn run_command(args: Vec<String>) -> Result<(), String> {
+    if args.iter().any(|arg| arg == "--benchmark-storage") {
+        return storage_benchmark::run(args);
+    }
     if args.iter().any(|arg| arg == "--extend") {
         return extend::run(args);
     }

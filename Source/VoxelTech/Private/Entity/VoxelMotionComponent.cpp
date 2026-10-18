@@ -67,6 +67,7 @@ void UVoxelMotionComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	Input.bSprint = bSprinting;
 	Input.bFly = bFlying;
 	Input.Rise = Rise;
+	Input.Speed = Speed;
 	const auto BlockAt = [Terrain](const FIntVector& Block) { return Terrain->BlockAt(Block); };
 	Pending = FMath::Min(Pending + DeltaTime, MostCatchUpSeconds);
 	while (Pending >= FVoxelGameplayCore::StepSeconds)

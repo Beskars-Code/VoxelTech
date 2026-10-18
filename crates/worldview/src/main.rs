@@ -128,7 +128,7 @@ fn run(options: &Options) -> Result<(), String> {
         }
         return Ok(());
     }
-    let mesher = Mesher::new(&content, entries.iter().map(|(id, number)| (*number, id.clone())));
+    let mesher = Mesher::new(&content, entries.iter().map(|(id, number)| (*number, id.clone())))?;
     let colors = BlockColors::new(&mesher, entries.len() as u16);
     std::fs::create_dir_all(&options.out_dir).map_err(|err| format!("{}: {err}", options.out_dir.display()))?;
 

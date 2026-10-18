@@ -4,10 +4,12 @@
 //! (`spacetimedb/src/crafting/`); the server and the game match the grid here.
 
 mod grid;
+mod ingredient;
 mod recipe;
 mod shape;
 
 pub use grid::{GRID_CELLS, GRID_SIDE, GridItems, MOST_CRAFTS, crafts_allowed};
 pub(crate) use recipe::{check_hidden_recipes, parse_recipe};
 pub use recipe::{ItemCount, Recipe, Station};
-pub use shape::{GridPattern, RecipeShape};
+pub use ingredient::Ingredient;
+pub use shape::{GridPattern, IngredientCount, RecipeShape};

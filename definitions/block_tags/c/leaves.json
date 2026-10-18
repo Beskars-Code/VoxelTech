@@ -1,0 +1,8 @@
+{
+  "id": "c:leaves",
+  "name": "Leaves",
+  "items": true,
+  "values": [
+    "voxeltech:leaves"
+  ]
+}

@@ -73,7 +73,7 @@ fn run(options: &Options) -> Result<(), String> {
     let content = content::load_content(&options.definitions_dir).map_err(|err| err.to_string())?;
     let entries = palette_entries(&content);
     let plan = WorldPlan::new(&content, content.home_world_type(), options.seed, &Palette::new(entries.clone()))?;
-    let mesher = Mesher::new(&content, entries.iter().map(|(id, number)| (*number, id.clone())));
+    let mesher = Mesher::new(&content, entries.iter().map(|(id, number)| (*number, id.clone())))?;
     let (spawn_x, spawn_z) = plan.find_spawn();
     let center = (spawn_x.div_euclid(i64::from(SIDE)) as i32, spawn_z.div_euclid(i64::from(SIDE)) as i32);
     // One chunk more on each side, so the measured sections have their neighbors.

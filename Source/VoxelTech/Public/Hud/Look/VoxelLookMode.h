@@ -18,11 +18,16 @@ struct FVoxelLookBlock
 	bool operator==(const FVoxelLookBlock& Other) const { return Block == Other.Block && Face == Other.Face && Number == Other.Number; }
 };
 
-/**
- * What the crosshair is on. A block for now; a creature (its name, what it holds and wears, its health) becomes a
- * second alternative, and then every look mode has to describe it too: the build fails until each does.
- */
-using FVoxelLookTarget = TVariant<FVoxelLookBlock>;
+/** A creature the crosshair is on, within reach: the server's ID of it (its creature and creature_route rows). */
+struct FVoxelLookCreature
+{
+	uint64 Id = 0;
+
+	bool operator==(const FVoxelLookCreature& Other) const { return Id == Other.Id; }
+};
+
+/** What the crosshair is on: a block or a creature. Every look mode describes each; the build fails until it does. */
+using FVoxelLookTarget = TVariant<FVoxelLookBlock, FVoxelLookCreature>;
 
 /** What the look-at panel shows: a picture at the left, a title, and lines under it. */
 struct FVoxelLookInfo
@@ -33,6 +38,8 @@ struct FVoxelLookInfo
 
 	/** A block's item picture and name, which every mode starts from. */
 	static FVoxelLookInfo OfBlock(UWorld& World, const FVoxelLookBlock& Block);
+	/** A creature's name, which every mode starts from. */
+	static FVoxelLookInfo OfCreature(UWorld& World, const FVoxelLookCreature& Creature);
 };
 
 /**
@@ -44,6 +51,7 @@ class IVoxelLookMode
 public:
 	virtual ~IVoxelLookMode() = default;
 	virtual FVoxelLookInfo Describe(UWorld& World, const FVoxelLookBlock& Block) const = 0;
+	virtual FVoxelLookInfo Describe(UWorld& World, const FVoxelLookCreature& Creature) const = 0;
 	/** Seconds after which its lines may be stale while the target stays the same (light, edits), or 0 when they never are. */
 	virtual float RefreshSeconds() const { return 0.f; }
 };

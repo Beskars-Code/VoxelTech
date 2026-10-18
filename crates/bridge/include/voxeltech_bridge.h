@@ -235,40 +235,101 @@ typedef struct VtHorizonInfo
 
 VtHorizonInfo vt_horizon_info(const VtHorizon* horizon);
 
-/* The 15 blocks of one edited section's vertical line at sampled block column
- * (x, z), bottom to top: palette numbers, 0 for air. `level` is the section's
- * level (its bottom block is at y = 15 * level). */
-typedef struct VtHorizonStrip
+/* World-height intervals, including air, partition every column from zero to height.
+ * Facing uses VT_FACING_*. Reserved bytes must be zero. Native layout is 10 bytes, alignment 2. */
+typedef struct VtHorizonRun
 {
-    int32_t x;
-    int32_t z;
-    int32_t level;
-    uint16_t blocks[15];
-} VtHorizonStrip;
+    uint16_t bottom, top, number, part;
+    uint8_t facing, reserved;
+} VtHorizonRun;
 
-/* A tile is 15 * 2^level blocks wide, level 0..13. Coordinates index tiles,
- * including negative ones. Every sample is the generated column; at a sample
- * with strips, their blocks replace the generated ones at their levels, and
- * that sample gets no predicted trees or crowns. At most 17 * 17 samples times
- * the world's section levels (height / 15, rounded up) strips are read.
- * Heights are top block y + 1 (zero means air).
- * Every cell is a block column: a flat top at its sampled height, walls down to
- * lower neighbors, flat colors. Safe on several workers. */
-typedef struct VtHorizonTile
+typedef struct VtHorizonEditedFacing
 {
-    VtSectionMeshes meshes;
-    const float* column_tops; /* 16 * 16 column tops, row-major Z then X: the tile's 15 cells and its east/south border samples */
-    float min_height;
-    float max_height;
-    float coarsening_error; /* how far these columns sit from the parent's coarser columns, in blocks */
-    uint32_t flags; /* bit 0 shoreline, bit 1 morphs from the parent */
+    uint16_t cell;
+    uint8_t facing, reserved;
+} VtHorizonEditedFacing;
+
+typedef struct VtHorizonEditedPart
+{
+    uint16_t cell, part;
+} VtHorizonEditedPart;
+
+/* Complete authoritative 15-cubed section, x fastest, then z, then y. Sparse
+ * metadata is strictly sorted by unique cell index. Missing metadata means Up / part zero. */
+typedef struct VtHorizonEditedSection
+{
+    int32_t chunk_x, chunk_z, level;
+    const uint16_t* blocks; /* exactly 3375, including air */
+    const VtHorizonEditedFacing* facings;
+    size_t facing_count;
+    const VtHorizonEditedPart* parts;
+    size_t part_count;
+} VtHorizonEditedSection;
+
+/* A tile is 15 * 2^level blocks wide, level 0..13. Height is 1..65535.
+ * Provenance: 0 ExactLeaf, 1 ReducedChildren, 2 SampledBootstrap, 3 ReducedChildrenWithBootstrap.
+ * ExactLeaf is valid only at level zero. Columns are row-major Z then X. */
+typedef struct VtHorizonVolumeView
+{
+    int32_t tile_x, tile_z;
+    uint32_t level, height, provenance;
+    const uint32_t* column_offsets; /* exactly 226 entries, first 0 and last run_count */
+    const VtHorizonRun* runs;
+    size_t run_count;
+} VtHorizonVolumeView;
+
+typedef struct VtHorizonSourceRequest
+{
+    int32_t tile_x, tile_z;
+    uint32_t level;
+    const VtHorizonEditedSection* sections;
+    size_t section_count;
+    const VtHorizonVolumeView* children; /* null, or exactly four: NW, NE, SW, SE */
+    size_t max_runs;
+} VtHorizonSourceRequest;
+
+typedef struct VtHorizonOwnedVolume
+{
+    VtHorizonVolumeView volume;
     void* owner;
-} VtHorizonTile;
-/* parent_tops is null or the parent tile's 16 * 16 column tops: each vertex then carries in
- * u how far it starts above its place, so the tile can settle from the parent's shape. */
-VtHorizonTile vt_horizon_mesh(const VtHorizon* horizon, int32_t tile_x, int32_t tile_z,
-	uint8_t level, const VtHorizonStrip* strips, size_t strip_count, const float* parent_tops);
-void vt_horizon_tile_free(VtHorizonTile tile);
+} VtHorizonOwnedVolume;
+
+/* Exactly 16 bytes, alignment 4. Matches FVoxelHorizonFace in VoxelHorizonRendering. */
+typedef struct VtHorizonFace
+{
+    uint32_t origin, extent, height_and_tile, color;
+} VtHorizonFace;
+
+typedef struct VtHorizonMeshRequest
+{
+    VtHorizonVolumeView volume;
+    size_t max_faces; /* total across all three passes */
+} VtHorizonMeshRequest;
+
+typedef struct VtHorizonOwnedFaces
+{
+    const VtHorizonFace* solid;
+    size_t solid_count;
+    const VtHorizonFace* cutout;
+    size_t cutout_count;
+    const VtHorizonFace* water;
+    size_t water_count;
+    float min_height, max_height, coarsening_error;
+    uint32_t flags; /* bit 0 shoreline, bit 2 uniform exposed water/ice; all other bits zero */
+    void* owner;
+} VtHorizonOwnedFaces;
+
+/* Borrowed requests and cancellation context remain live for these synchronous calls.
+ * Limits apply during construction. False leaves a zeroed, unowned output.
+ * Meshes close each tile perimeter against air; no neighbor or morph inputs exist. */
+/* Rust scratch/output bound. Zero limits omit that phase; UINT64_MAX means invalid or overflow. */
+uint64_t vt_horizon_rust_work_bytes(const VtHorizon* horizon, size_t max_runs, size_t max_faces, size_t section_count);
+bool vt_horizon_build_source(const VtHorizon* horizon, const VtHorizonSourceRequest* request,
+    bool (*cancelled)(const void*), const void* context, VtHorizonOwnedVolume* output);
+bool vt_horizon_mesh_volume(const VtHorizon* horizon, const VtHorizonMeshRequest* request,
+    bool (*cancelled)(const void*), const void* context, VtHorizonOwnedFaces* output);
+void vt_horizon_free_volume(VtHorizonOwnedVolume volume);
+void vt_horizon_free_faces(VtHorizonOwnedFaces faces);
 
 /* ---- Creatures, items and movement (crates/bridge/src/gameplay.rs) ---- */
 
@@ -289,6 +350,7 @@ typedef struct VtEntityInfo
 	float eye_height;
 	uint32_t part_count;
 	uint32_t equipment_slot_count;
+	VtText name;      /* such as "Pig"; lives as long as the gameplay */
 } VtEntityInfo;
 
 VtEntityInfo vt_entity_info(const VtGameplay* gameplay, uint32_t entity);
@@ -356,7 +418,7 @@ typedef struct VtObserved
 	bool swinging;       /* breaking, placing or attacking: its arm swings again and again while this holds */
 	float look_yaw;      /* degrees around from east toward south */
 	float look_pitch;    /* degrees up */
-	uint32_t actions;    /* bit n set while it does action n of crates/content ACTIONS (crouch, eat, place) */
+	uint32_t actions;    /* bit n set while it does action n of crates/content ACTIONS (crouch, eat, place, sit) */
 } VtObserved;
 
 /* Where one part's mesh goes, in blocks from between the feet (x front, y up, z right): where the mesh's own
@@ -374,6 +436,31 @@ void vt_animator_free(VtAnimator* animator);
  * returns the yaw its body faces (degrees around from east toward south). */
 float vt_animator_step(VtAnimator* animator, const VtGameplay* gameplay, uint32_t entity, float seconds, const VtObserved* observed,
 	VtPlacement* out_parts);
+
+/* A creature's route, from the server's creature_route row (see crates/movement route.rs). */
+typedef struct VtRoute
+{
+	uint32_t gait;               /* 0 walking, 1 hopping, 2 flying */
+	double speed;                /* blocks per second */
+	double rest;                 /* hopping: seconds on the ground before each hop */
+	bool lands;                  /* flying: it lands on the last point instead of hovering there */
+	const double (*points)[3];   /* point_count feet points, x east, y up, z south; the first where it set off */
+	uint32_t point_count;
+} VtRoute;
+
+/* Where a creature is on its route, and how it moves there. */
+typedef struct VtRouteSample
+{
+	double position[3];   /* the point between its feet */
+	double velocity[3];   /* blocks per second */
+	bool on_ground;
+	bool flying;
+	bool arrived;         /* it reached the last point */
+} VtRouteSample;
+
+/* Where creature entity is seconds after it set off on route, in a world of type world_type (its gravity; the
+ * home world's when unknown): the same function the server reads creatures' positions with. */
+VtRouteSample vt_route_sample(const VtGameplay* gameplay, VtText world_type, uint32_t entity, const VtRoute* route, double seconds);
 
 /* Slot N of the creature is slot N of the server's equipment container. */
 VtText vt_entity_equipment_slot(const VtGameplay* gameplay, uint32_t entity, uint32_t slot);
@@ -451,11 +538,33 @@ typedef struct VtRecipe
 /* Recipes in ID order; their texts live as long as the gameplay. */
 uint32_t vt_recipe_count(const VtGameplay* gameplay);
 void vt_recipe(const VtGameplay* gameplay, uint32_t index, VtRecipe* out);
-/* What one craft uses: an item and how many grid cells hold it (one item per cell). */
+/* What one craft uses: an item, or '#' and an item tag's ID for any of its items (vt_tag_member), and how many grid
+ * cells hold it (one item per cell). */
 VtItemCount vt_recipe_ingredient(const VtGameplay* gameplay, uint32_t index, uint32_t ingredient);
-/* Cell N (below width * height) of a shaped recipe's drawing, row by row from the top left: its item, or an empty text
- * for an empty cell. */
+/* Cell N (below width * height) of a shaped recipe's drawing, row by row from the top left: its item (or '#' and an
+ * item tag's ID), or an empty text for an empty cell. */
 VtText vt_recipe_cell(const VtGameplay* gameplay, uint32_t index, uint32_t cell);
+
+/* Tags: kind 0 groups items (recipes, machines), kind 1 placed block variants (the look panel). A tag's ID is like
+ * "c:ores/iron"; its name is what players read, an empty text for a technical tag. Texts live as long as the gameplay. */
+typedef struct VtTag
+{
+	VtText id;
+	VtText name;
+} VtTag;
+
+#define VT_TAG_ITEM 0
+#define VT_TAG_BLOCK 1
+
+/* What a tag holds, in ID order; 0 members for no such tag. */
+uint32_t vt_tag_member_count(const VtGameplay* gameplay, uint8_t kind, VtText tag);
+VtText vt_tag_member(const VtGameplay* gameplay, uint8_t kind, VtText tag, uint32_t index);
+/* The tags holding an item or a block variant, in ID order. */
+uint32_t vt_tags_holding_count(const VtGameplay* gameplay, uint8_t kind, VtText member);
+VtTag vt_tag_holding(const VtGameplay* gameplay, uint8_t kind, VtText member, uint32_t index);
+/* Every tag of a kind, in ID order. */
+uint32_t vt_tag_count(const VtGameplay* gameplay, uint8_t kind);
+VtTag vt_tag(const VtGameplay* gameplay, uint8_t kind, uint32_t index);
 /* The recipe the crafting grid makes, as its index in ID order, or -1. items and counts each hold the grid's 9 cells,
  * row by row from the top left: each cell's item ID (an empty text for an empty cell) and how many it holds.
  * out_crafts gets how many crafts the grid allows (the smallest count among occupied cells, up to 64), 0 when it
@@ -477,6 +586,7 @@ typedef struct VtMoveInput
 	bool sprint;         /* run at the creature's run speed instead of walking */
 	bool fly;            /* fly instead of walk (creatures with a fly speed) */
 	double rise;         /* while flying: 1 up, -1 down, 0 hover */
+	double speed;        /* multiplies the speed along x and z (walking, running, flying); 1 is normal */
 } VtMoveInput;
 
 /* What aiming and breaking need to know about a palette number (zeroes for air). */

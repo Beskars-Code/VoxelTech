@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/sphalerite",
+  "name": "Sphalerite Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/sphalerite"
+  ]
+}

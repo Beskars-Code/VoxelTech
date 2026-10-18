@@ -28,9 +28,12 @@ struct VOXELTECH_API FPlayerAbilitiesType
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpacetimeDB")
     bool Invisible = false;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpacetimeDB")
+    uint8 Speed = 0;
+
     FORCEINLINE bool operator==(const FPlayerAbilitiesType& Other) const
     {
-        return Identity == Other.Identity && GameMode == Other.GameMode && CanFly == Other.CanFly && God == Other.God && Invisible == Other.Invisible;
+        return Identity == Other.Identity && GameMode == Other.GameMode && CanFly == Other.CanFly && God == Other.God && Invisible == Other.Invisible && Speed == Other.Speed;
     }
 
     FORCEINLINE bool operator!=(const FPlayerAbilitiesType& Other) const
@@ -52,6 +55,7 @@ FORCEINLINE uint32 GetTypeHash(const FPlayerAbilitiesType& PlayerAbilitiesType)
     Hash = HashCombine(Hash, GetTypeHash(PlayerAbilitiesType.CanFly));
     Hash = HashCombine(Hash, GetTypeHash(PlayerAbilitiesType.God));
     Hash = HashCombine(Hash, GetTypeHash(PlayerAbilitiesType.Invisible));
+    Hash = HashCombine(Hash, GetTypeHash(PlayerAbilitiesType.Speed));
     return Hash;
 }
 
@@ -59,5 +63,5 @@ namespace UE::SpacetimeDB
 {
     UE_SPACETIMEDB_ENABLE_TARRAY(FPlayerAbilitiesType);
 
-    UE_SPACETIMEDB_STRUCT(FPlayerAbilitiesType, Identity, GameMode, CanFly, God, Invisible);
+    UE_SPACETIMEDB_STRUCT(FPlayerAbilitiesType, Identity, GameMode, CanFly, God, Invisible, Speed);
 }

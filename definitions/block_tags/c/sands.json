@@ -1,0 +1,12 @@
+{
+  "id": "c:sands",
+  "name": "Sand",
+  "items": true,
+  "values": [
+    "voxeltech:sand",
+    "voxeltech:red_sand",
+    "voxeltech:white_sand",
+    "voxeltech:black_sand",
+    "voxeltech:orange_sand"
+  ]
+}

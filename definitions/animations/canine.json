@@ -17,7 +17,8 @@
     "resting = standing * (1 - eat)",
     "cycle = frac(time / 18 + seed)",
     "bowing = smooth((cycle - 0.04) * 14) * smooth((0.24 - cycle) * 14)",
-    "sitting = smooth((cycle - 0.42) * 10) * smooth((0.8 - cycle) * 10)",
+    "sitting = sit",
+    "bite = max(0, wave(swing / 2))",
     "pant = wave(time * 2.6)",
     "panting = smooth(clamp(0.5 + 2 * wave(time / 13 + seed * 7), 0, 1)) * (1 - sitting)",
     "happy = max(bowing, 0.6 * panting)",
@@ -166,6 +167,17 @@
         "back_left_shin": { "pitch": -24 },
         "right_ear": { "pitch": 15 },
         "left_ear": { "pitch": 15 }
+      }
+    },
+    {
+      "name": "bite",
+      "weight": "bite",
+      "parts": {
+        "body": { "offset": [2.5, 0, 0] },
+        "head": { "pitch": -10, "offset": [2, -0.5, 0] },
+        "jaw": { "pitch": -35 },
+        "right_ear": { "pitch": -12 },
+        "left_ear": { "pitch": -12 }
       }
     },
     {

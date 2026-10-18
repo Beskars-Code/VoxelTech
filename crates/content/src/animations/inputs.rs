@@ -33,9 +33,10 @@ pub struct Inputs {
     pub actions: [f64; ACTIONS.len()],
 }
 
-/// Things a creature does that the game turns on and off (crouching, eating, placing a block), each an input
-/// of this name. A new one is a name here; the game sets bit `n` of `Observed::actions` for `ACTIONS[n]`.
-pub const ACTIONS: [&str; 3] = ["crouch", "eat", "place"];
+/// Things a creature does that the game turns on and off (crouching, eating, placing a block, sitting), each an
+/// input of this name. A new one is a name here; the game sets bit `n` of `Observed::actions` for `ACTIONS[n]`,
+/// and the server's creature routes use the same bits.
+pub const ACTIONS: [&str; 4] = ["crouch", "eat", "place", "sit"];
 
 /// The inputs' names, in the order of `Inputs::values`: then the `ACTIONS`.
 const INPUT_NAMES: [&str; 12] =

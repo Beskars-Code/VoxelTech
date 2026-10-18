@@ -7,6 +7,9 @@ use spacetimedb::{Identity, ReducerContext, Table, ViewContext};
 
 use crate::definitions::content;
 
+/// The stat creatures take when they bite, such as the player's health.
+pub const HEALTH: &str = "health";
+
 /// Private: each player reads only their own through `my_stat`.
 #[spacetimedb::table(accessor = player_stat)]
 pub struct PlayerStat {
@@ -25,6 +28,16 @@ pub struct PlayerStat {
 #[spacetimedb::view(accessor = my_stat, public)]
 fn my_stat(ctx: &ViewContext) -> Vec<PlayerStat> {
     ctx.db.player_stat().owner().filter(ctx.sender()).collect()
+}
+
+/// Fills every stat of a player to its `max` (coming back after dying).
+pub fn refill_stats(ctx: &ReducerContext, player: Identity) {
+    give_stats(ctx, player);
+    for stat in &content().player_entity().stats {
+        if let Some(row) = ctx.db.player_stat().owner().filter(player).find(|row| row.stat == stat.id) {
+            ctx.db.player_stat().id().update(PlayerStat { value: stat.max, ..row });
+        }
+    }
 }
 
 /// Gives a player a full row for each stat they lack (a new player, or a stat

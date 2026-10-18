@@ -3,6 +3,7 @@
   "name": "Pumpkin",
   "opaque": false,
   "plant": true,
+  "placement": { "hangs_on": ["top"], "replaceable": true, "stands_on": ["#voxeltech:fertile"] },
   "model": {
     "colors": {
       "pumpkin_dark": "#c56312",

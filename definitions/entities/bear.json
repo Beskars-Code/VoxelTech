@@ -2,7 +2,7 @@
   "id": "voxeltech:bear",
   "name": "Bear",
   "body": { "width": 1.3, "height": 1.4, "eye_height": 1.05 },
-  "movement": { "walk": { "speed": 2.5, "jump_speed": 8 } },
+  "movement": { "walk": { "speed": 2.5, "run_speed": 5.0, "jump_speed": 8 } },
   "appearance": {
     "slots": ["skin"],
     "default": { "skin": "voxeltech:bear_brown" }
@@ -20,5 +20,67 @@
     { "name": "back_left_leg", "size": [13, 24, 13], "at": [-22, 0, -14], "pivot": [-15.5, 20, -7.5], "bend": { "name": "back_left_paw", "below": 10 } }
   ],
   "animation": "voxeltech:bear",
-  "stride": 1.29
+  "stride": 1.29,
+  "life": {
+    "health": 150,
+    "temperament": "aggressive",
+    "attack": {
+      "damage": 25,
+      "reach": 1.2,
+      "every": 1.4
+    },
+    "sight": 14,
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 3,
+        "radius": 14
+      },
+      {
+        "goal": "graze",
+        "weight": 1,
+        "on": [
+          "#voxeltech:grazing",
+          "voxeltech:berry_bush"
+        ]
+      },
+      {
+        "goal": "sit",
+        "weight": 1
+      },
+      {
+        "goal": "idle",
+        "weight": 2
+      },
+      {
+        "goal": "look_around",
+        "weight": 1
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block",
+          "voxeltech:podzol",
+          "voxeltech:snow",
+          "voxeltech:leaf_litter"
+        ],
+        "biomes": [
+          "voxeltech:taiga",
+          "voxeltech:snowy_taiga",
+          "voxeltech:giant_taiga",
+          "voxeltech:redwood_forest",
+          "voxeltech:forest",
+          "voxeltech:old_growth_forest",
+          "voxeltech:glacier",
+          "voxeltech:tundra"
+        ],
+        "group": [
+          1,
+          2
+        ],
+        "weight": 3
+      }
+    ]
+  }
 }

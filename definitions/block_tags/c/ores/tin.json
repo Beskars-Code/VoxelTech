@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/tin",
+  "name": "Tin Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/tin"
+  ]
+}

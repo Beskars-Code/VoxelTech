@@ -43,6 +43,12 @@ public:
 	void CreativeTake(const FString& Item, uint32 HotbarSlot);
 	/** Asks the server to move half a stack to a free slot. */
 	void SplitStack(uint64 Container, uint32 Slot);
+	/**
+	 * Asks the server to drop one item from a hotbar slot, or the whole stack, in front of the player (Minecraft's Q).
+	 * Yaw is the direction the player faces, in Unreal degrees as the controller holds it (0 along X, 90 along Y): the
+	 * server reads it as 0 east (+x), 90 south (+z), and takes where the item lands from the player's saved location.
+	 */
+	void DropFromHotbar(uint32 Slot, bool bWholeStack, float Yaw);
 
 	/** How many of an item the player carries (backpack and hotbar). */
 	int32 CountCarried(const FString& Item) const;
@@ -92,6 +98,9 @@ private:
 
 	UFUNCTION()
 	void HandleCreativeTake(const FReducerEventContext& Context, const FString& Item, uint32 HotbarSlot);
+
+	UFUNCTION()
+	void HandleDropItem(const FReducerEventContext& Context, uint64 Container, uint32 Slot, bool WholeStack, float Yaw);
 
 	UFUNCTION()
 	void HandleMoveStack(const FReducerEventContext& Context, uint64 FromContainer, uint32 FromSlot, uint64 ToContainer, uint32 ToSlot);

@@ -34,7 +34,7 @@ void SVoxelItemList::Construct(const FArguments& InArgs)
 		[
 			SNew(SEditableTextBox)
 			.Style(&FVoxelTheme::InputStyle())
-			.HintText(LOCTEXT("Search", "Search... @blocks @items"))
+			.HintText(LOCTEXT("Search", "Search... @blocks @items #tag"))
 			.OnTextChanged_Lambda([this](const FText& Text) { Search(Text.ToString()); })
 		]
 		// The entries take the height left, as many rows as fit (see Tick).
@@ -141,6 +141,7 @@ TSharedRef<SWidget> SVoxelItemList::MakeEntry(const FEntry& Entry) const
 void SVoxelItemList::Search(const FString& Text)
 {
 	Words.Reset();
+	Tagged.Reset();
 	SearchedKind.Reset();
 	TArray<FString> Typed;
 	Text.ParseIntoArrayWS(Typed);
@@ -151,10 +152,33 @@ void SVoxelItemList::Search(const FString& Text)
 			SearchedKind = Word.StartsWith(TEXT("@b"), ESearchCase::IgnoreCase) ? EKind::Blocks : EKind::Items;
 			continue;
 		}
+		if (Word.StartsWith(TEXT("#")))
+		{
+			Tagged.Add(ItemsTagged(Word.RightChop(1)));
+			continue;
+		}
 		Words.Add(Word);
 	}
 	Page = 0;
 	Fill();
+}
+
+TSet<FString> SVoxelItemList::ItemsTagged(const FString& Part) const
+{
+	const FVoxelGameplayCore* Core = World.IsValid() ? World->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore() : nullptr;
+	TSet<FString> Found;
+	if (!Core)
+	{
+		return Found;
+	}
+	for (const FVoxelTag& Each : Core->AllTags(EVoxelTagKind::Item))
+	{
+		if (Each.Id.Contains(Part))
+		{
+			Found.Append(Core->TagMembers(EVoxelTagKind::Item, Each.Id));
+		}
+	}
+	return Found;
 }
 
 void SVoxelItemList::Turn(int32 By)
@@ -249,7 +273,8 @@ bool SVoxelItemList::Matches(const FVoxelGameplayCore& Core, const FString& Id) 
 	{
 		return false;
 	}
-	return Algo::AllOf(Words, [&Info, &Id](const FString& Word) { return Info->Name.Contains(Word) || Id.Contains(Word); });
+	return Algo::AllOf(Words, [&Info, &Id](const FString& Word) { return Info->Name.Contains(Word) || Id.Contains(Word); })
+		&& Algo::AllOf(Tagged, [&Id](const TSet<FString>& Members) { return Members.Contains(Id); });
 }
 
 int32 SVoxelItemList::FittingRows() const
@@ -260,7 +285,7 @@ int32 SVoxelItemList::FittingRows() const
 
 FText SVoxelItemList::EmptyText() const
 {
-	if (!Words.IsEmpty() || SearchedKind)
+	if (!Words.IsEmpty() || !Tagged.IsEmpty() || SearchedKind)
 	{
 		return LOCTEXT("NoMatch", "Nothing here matches the search.");
 	}

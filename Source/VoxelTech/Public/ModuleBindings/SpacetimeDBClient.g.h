@@ -13,12 +13,14 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "ModuleBindings/ReducerBase.g.h"
 #include "ModuleBindings/Reducers/AddBookmark.g.h"
+#include "ModuleBindings/Reducers/AttackCreature.g.h"
 #include "ModuleBindings/Reducers/BreakBlock.g.h"
 #include "ModuleBindings/Reducers/CancelCraft.g.h"
 #include "ModuleBindings/Reducers/ClearSections.g.h"
 #include "ModuleBindings/Reducers/CraftGrid.g.h"
 #include "ModuleBindings/Reducers/CreativeClear.g.h"
 #include "ModuleBindings/Reducers/CreativeTake.g.h"
+#include "ModuleBindings/Reducers/DropItem.g.h"
 #include "ModuleBindings/Reducers/EmptyGrid.g.h"
 #include "ModuleBindings/Reducers/FillGrid.g.h"
 #include "ModuleBindings/Reducers/MoveStack.g.h"
@@ -41,6 +43,7 @@
 #include "ModuleBindings/Types/ColumnSectionType.g.h"
 #include "ModuleBindings/Types/ContainerType.g.h"
 #include "ModuleBindings/Types/CraftJobType.g.h"
+#include "ModuleBindings/Types/CreatureRouteType.g.h"
 #include "ModuleBindings/Types/CreatureType.g.h"
 #include "ModuleBindings/Types/DefinitionFileType.g.h"
 #include "ModuleBindings/Types/FacingType.g.h"
@@ -56,6 +59,7 @@
 #include "ModuleBindings/Types/SectionType.g.h"
 #include "ModuleBindings/Types/WeatherOffsetType.g.h"
 #include "ModuleBindings/Types/WorldClockType.g.h"
+#include "ModuleBindings/Types/WorldItemType.g.h"
 #include "ModuleBindings/Types/WorldSpawnType.g.h"
 #include "ModuleBindings/Types/WorldType.g.h"
 #include "QueryBuilder/query_builder.h"
@@ -75,6 +79,7 @@ class UBlockPaletteTable;
 class UChatMessageTable;
 class UContainerTable;
 class UCreatureTable;
+class UCreatureRouteTable;
 class UDefinitionFileTable;
 class UForcedWeatherTable;
 class UItemStackTable;
@@ -92,6 +97,7 @@ class USectionTable;
 class UWeatherOffsetTable;
 class UWorldTable;
 class UWorldClockTable;
+class UWorldItemTable;
 class UWorldSpawnTable;
 /***/
 
@@ -163,12 +169,14 @@ UENUM(BlueprintType, Category = "SpacetimeDB")
 enum class EReducerTag : uint8
 {
     AddBookmark,
+    AttackCreature,
     BreakBlock,
     CancelCraft,
     ClearSections,
     CraftGrid,
     CreativeClear,
     CreativeTake,
+    DropItem,
     EmptyGrid,
     FillGrid,
     MoveStack,
@@ -194,7 +202,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FAddBookmarkArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSetWorldSeedArgs, FSpawnCreatureArgs, FSplitStackArgs, FSubmitSectionsArgs, FSyncContentArgs> Data;
+    TVariant<FAddBookmarkArgs, FAttackCreatureArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FDropItemArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSetWorldSeedArgs, FSpawnCreatureArgs, FSplitStackArgs, FSubmitSectionsArgs, FSyncContentArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -216,6 +224,22 @@ public:
     {
         ensureMsgf(IsAddBookmark(), TEXT("Reducer does not hold AddBookmark!"));
         return Data.Get<FAddBookmarkArgs>();
+    }
+
+    static FReducer AttackCreature(const FAttackCreatureArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::AttackCreature;
+        Out.Data.Set<FAttackCreatureArgs>(Value);
+        Out.ReducerName = TEXT("attack_creature");
+        return Out;
+    }
+
+    FORCEINLINE bool IsAttackCreature() const { return Tag == EReducerTag::AttackCreature; }
+    FORCEINLINE FAttackCreatureArgs GetAsAttackCreature() const
+    {
+        ensureMsgf(IsAttackCreature(), TEXT("Reducer does not hold AttackCreature!"));
+        return Data.Get<FAttackCreatureArgs>();
     }
 
     static FReducer BreakBlock(const FBreakBlockArgs& Value)
@@ -312,6 +336,22 @@ public:
     {
         ensureMsgf(IsCreativeTake(), TEXT("Reducer does not hold CreativeTake!"));
         return Data.Get<FCreativeTakeArgs>();
+    }
+
+    static FReducer DropItem(const FDropItemArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::DropItem;
+        Out.Data.Set<FDropItemArgs>(Value);
+        Out.ReducerName = TEXT("drop_item");
+        return Out;
+    }
+
+    FORCEINLINE bool IsDropItem() const { return Tag == EReducerTag::DropItem; }
+    FORCEINLINE FDropItemArgs GetAsDropItem() const
+    {
+        ensureMsgf(IsDropItem(), TEXT("Reducer does not hold DropItem!"));
+        return Data.Get<FDropItemArgs>();
     }
 
     static FReducer EmptyGrid(const FEmptyGridArgs& Value)
@@ -545,6 +585,8 @@ public:
         {
         case EReducerTag::AddBookmark:
             return GetAsAddBookmark() == Other.GetAsAddBookmark();
+        case EReducerTag::AttackCreature:
+            return GetAsAttackCreature() == Other.GetAsAttackCreature();
         case EReducerTag::BreakBlock:
             return GetAsBreakBlock() == Other.GetAsBreakBlock();
         case EReducerTag::CancelCraft:
@@ -557,6 +599,8 @@ public:
             return GetAsCreativeClear() == Other.GetAsCreativeClear();
         case EReducerTag::CreativeTake:
             return GetAsCreativeTake() == Other.GetAsCreativeTake();
+        case EReducerTag::DropItem:
+            return GetAsDropItem() == Other.GetAsDropItem();
         case EReducerTag::EmptyGrid:
             return GetAsEmptyGrid() == Other.GetAsEmptyGrid();
         case EReducerTag::FillGrid:
@@ -609,6 +653,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FAddBookmarkArgs GetAsAddBookmark(const FReducer& Reducer) {
         return Reducer.GetAsAddBookmark();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer AttackCreature(const FAttackCreatureArgs& Value) {
+        return FReducer::AttackCreature(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsAttackCreature(const FReducer& Reducer) { return Reducer.IsAttackCreature(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FAttackCreatureArgs GetAsAttackCreature(const FReducer& Reducer) {
+        return Reducer.GetAsAttackCreature();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -687,6 +744,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FCreativeTakeArgs GetAsCreativeTake(const FReducer& Reducer) {
         return Reducer.GetAsCreativeTake();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer DropItem(const FDropItemArgs& Value) {
+        return FReducer::DropItem(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsDropItem(const FReducer& Reducer) { return Reducer.IsDropItem(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FDropItemArgs GetAsDropItem(const FReducer& Reducer) {
+        return Reducer.GetAsDropItem();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -1297,6 +1367,9 @@ public:
     UCreatureTable* Creature;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
+    UCreatureRouteTable* CreatureRoute;
+
+    UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     UDefinitionFileTable* DefinitionFile;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
@@ -1348,6 +1421,9 @@ public:
     UWorldClockTable* WorldClock;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
+    UWorldItemTable* WorldItem;
+
+    UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     UWorldSpawnTable* WorldSpawn;
 
 };
@@ -1374,6 +1450,20 @@ public:
 
     bool InvokeAddBookmark(const FReducerEventContext& Context, const UAddBookmarkReducer* Args);
     bool InvokeAddBookmarkWithArgs(const FReducerEventContext& Context, const FAddBookmarkArgs& Args);
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+        FAttackCreatureHandler,
+        const FReducerEventContext&, Context,
+        uint64, CreatureId
+    );
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    FAttackCreatureHandler OnAttackCreature;
+
+    // NOTE: Not exposed to Blueprint because uint64 types are not Blueprint-compatible
+    void AttackCreature(const uint64 CreatureId);
+
+    bool InvokeAttackCreature(const FReducerEventContext& Context, const UAttackCreatureReducer* Args);
+    bool InvokeAttackCreatureWithArgs(const FReducerEventContext& Context, const FAttackCreatureArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(
         FBreakBlockHandler,
@@ -1462,6 +1552,23 @@ public:
 
     bool InvokeCreativeTake(const FReducerEventContext& Context, const UCreativeTakeReducer* Args);
     bool InvokeCreativeTakeWithArgs(const FReducerEventContext& Context, const FCreativeTakeArgs& Args);
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(
+        FDropItemHandler,
+        const FReducerEventContext&, Context,
+        uint64, Container,
+        uint32, Slot,
+        bool, WholeStack,
+        float, Yaw
+    );
+    // NOTE: Not exposed to Blueprint because uint64, uint32 types are not Blueprint-compatible
+    FDropItemHandler OnDropItem;
+
+    // NOTE: Not exposed to Blueprint because uint64, uint32 types are not Blueprint-compatible
+    void DropItem(const uint64 Container, const uint32 Slot, const bool WholeStack, const float Yaw);
+
+    bool InvokeDropItem(const FReducerEventContext& Context, const UDropItemReducer* Args);
+    bool InvokeDropItemWithArgs(const FReducerEventContext& Context, const FDropItemArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
         FEmptyGridHandler,
@@ -1724,6 +1831,8 @@ struct VOXELTECH_API FContainerCols;
 struct VOXELTECH_API FContainerIxCols;
 struct VOXELTECH_API FCreatureCols;
 struct VOXELTECH_API FCreatureIxCols;
+struct VOXELTECH_API FCreatureRouteCols;
+struct VOXELTECH_API FCreatureRouteIxCols;
 struct VOXELTECH_API FDefinitionFileCols;
 struct VOXELTECH_API FDefinitionFileIxCols;
 struct VOXELTECH_API FForcedWeatherCols;
@@ -1758,6 +1867,8 @@ struct VOXELTECH_API FWorldCols;
 struct VOXELTECH_API FWorldIxCols;
 struct VOXELTECH_API FWorldClockCols;
 struct VOXELTECH_API FWorldClockIxCols;
+struct VOXELTECH_API FWorldItemCols;
+struct VOXELTECH_API FWorldItemIxCols;
 struct VOXELTECH_API FWorldSpawnCols;
 struct VOXELTECH_API FWorldSpawnIxCols;
 
@@ -1866,6 +1977,42 @@ namespace SpacetimeDB::query_builder
 {
     template<>
     struct CanBeLookupTable<Table<FCreatureType, FCreatureCols, FCreatureIxCols>> : std::true_type {};
+}
+
+struct VOXELTECH_API FCreatureRouteCols
+{
+    explicit FCreatureRouteCols(const char* TableName)
+        : CreatureId(TableName, "creature_id"), WorldId(TableName, "world_id"), Started(TableName, "started"), Gait(TableName, "gait"), Speed(TableName, "speed"), Rest(TableName, "rest"), Lands(TableName, "lands"), Points(TableName, "points"), Yaw(TableName, "yaw"), Watching(TableName, "watching"), Actions(TableName, "actions"), Bites(TableName, "bites"), Hurts(TableName, "hurts"), Dying(TableName, "dying") {}
+
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, uint64> CreatureId;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, uint32> WorldId;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, FSpacetimeDBTimestamp> Started;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, ERouteGaitType> Gait;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, double> Speed;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, double> Rest;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, bool> Lands;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, TArray<FRoutePointType>> Points;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, float> Yaw;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, FVoxelTechOptionalIdentity> Watching;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, uint32> Actions;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, uint32> Bites;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, uint32> Hurts;
+    ::SpacetimeDB::query_builder::Col<FCreatureRouteType, bool> Dying;
+};
+
+struct VOXELTECH_API FCreatureRouteIxCols
+{
+    explicit FCreatureRouteIxCols(const char* TableName)
+        : CreatureId(TableName, "creature_id"), WorldId(TableName, "world_id") {}
+
+    ::SpacetimeDB::query_builder::IxCol<FCreatureRouteType, uint64> CreatureId;
+    ::SpacetimeDB::query_builder::IxCol<FCreatureRouteType, uint32> WorldId;
+};
+
+namespace SpacetimeDB::query_builder
+{
+    template<>
+    struct CanBeLookupTable<Table<FCreatureRouteType, FCreatureRouteCols, FCreatureRouteIxCols>> : std::true_type {};
 }
 
 struct VOXELTECH_API FDefinitionFileCols
@@ -2113,13 +2260,14 @@ namespace SpacetimeDB::query_builder
 struct VOXELTECH_API FPlayerAbilitiesCols
 {
     explicit FPlayerAbilitiesCols(const char* TableName)
-        : Identity(TableName, "identity"), GameMode(TableName, "game_mode"), CanFly(TableName, "can_fly"), God(TableName, "god"), Invisible(TableName, "invisible") {}
+        : Identity(TableName, "identity"), GameMode(TableName, "game_mode"), CanFly(TableName, "can_fly"), God(TableName, "god"), Invisible(TableName, "invisible"), Speed(TableName, "speed") {}
 
     ::SpacetimeDB::query_builder::Col<FPlayerAbilitiesType, FSpacetimeDBIdentity> Identity;
     ::SpacetimeDB::query_builder::Col<FPlayerAbilitiesType, EGameModeType> GameMode;
     ::SpacetimeDB::query_builder::Col<FPlayerAbilitiesType, bool> CanFly;
     ::SpacetimeDB::query_builder::Col<FPlayerAbilitiesType, bool> God;
     ::SpacetimeDB::query_builder::Col<FPlayerAbilitiesType, bool> Invisible;
+    ::SpacetimeDB::query_builder::Col<FPlayerAbilitiesType, uint8> Speed;
 };
 
 struct VOXELTECH_API FPlayerAbilitiesIxCols
@@ -2288,6 +2436,40 @@ namespace SpacetimeDB::query_builder
     struct CanBeLookupTable<Table<FWorldClockType, FWorldClockCols, FWorldClockIxCols>> : std::true_type {};
 }
 
+struct VOXELTECH_API FWorldItemCols
+{
+    explicit FWorldItemCols(const char* TableName)
+        : Id(TableName, "id"), WorldId(TableName, "world_id"), CellX(TableName, "cell_x"), CellZ(TableName, "cell_z"), X(TableName, "x"), Y(TableName, "y"), Z(TableName, "z"), Item(TableName, "item"), Count(TableName, "count"), DroppedAt(TableName, "dropped_at"), Thrower(TableName, "thrower"), ThrowerWaitsUntil(TableName, "thrower_waits_until") {}
+
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, uint64> Id;
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, uint32> WorldId;
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, int32> CellX;
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, int32> CellZ;
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, double> X;
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, double> Y;
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, double> Z;
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, FString> Item;
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, uint32> Count;
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, FSpacetimeDBTimestamp> DroppedAt;
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, FVoxelTechOptionalIdentity> Thrower;
+    ::SpacetimeDB::query_builder::Col<FWorldItemType, FSpacetimeDBTimestamp> ThrowerWaitsUntil;
+};
+
+struct VOXELTECH_API FWorldItemIxCols
+{
+    explicit FWorldItemIxCols(const char* TableName)
+        : Id(TableName, "id"), WorldId(TableName, "world_id") {}
+
+    ::SpacetimeDB::query_builder::IxCol<FWorldItemType, uint64> Id;
+    ::SpacetimeDB::query_builder::IxCol<FWorldItemType, uint32> WorldId;
+};
+
+namespace SpacetimeDB::query_builder
+{
+    template<>
+    struct CanBeLookupTable<Table<FWorldItemType, FWorldItemCols, FWorldItemIxCols>> : std::true_type {};
+}
+
 struct VOXELTECH_API FWorldSpawnCols
 {
     explicit FWorldSpawnCols(const char* TableName)
@@ -2318,6 +2500,7 @@ struct VOXELTECH_API FFrom
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FChatMessageType, FChatMessageCols, FChatMessageIxCols> ChatMessage() const { return ::SpacetimeDB::query_builder::Table<FChatMessageType, FChatMessageCols, FChatMessageIxCols>("chat_message", FChatMessageCols("chat_message"), FChatMessageIxCols("chat_message")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FContainerType, FContainerCols, FContainerIxCols> Container() const { return ::SpacetimeDB::query_builder::Table<FContainerType, FContainerCols, FContainerIxCols>("container", FContainerCols("container"), FContainerIxCols("container")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FCreatureType, FCreatureCols, FCreatureIxCols> Creature() const { return ::SpacetimeDB::query_builder::Table<FCreatureType, FCreatureCols, FCreatureIxCols>("creature", FCreatureCols("creature"), FCreatureIxCols("creature")); }
+    [[nodiscard]] ::SpacetimeDB::query_builder::Table<FCreatureRouteType, FCreatureRouteCols, FCreatureRouteIxCols> CreatureRoute() const { return ::SpacetimeDB::query_builder::Table<FCreatureRouteType, FCreatureRouteCols, FCreatureRouteIxCols>("creature_route", FCreatureRouteCols("creature_route"), FCreatureRouteIxCols("creature_route")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FDefinitionFileType, FDefinitionFileCols, FDefinitionFileIxCols> DefinitionFile() const { return ::SpacetimeDB::query_builder::Table<FDefinitionFileType, FDefinitionFileCols, FDefinitionFileIxCols>("definition_file", FDefinitionFileCols("definition_file"), FDefinitionFileIxCols("definition_file")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FForcedWeatherType, FForcedWeatherCols, FForcedWeatherIxCols> ForcedWeather() const { return ::SpacetimeDB::query_builder::Table<FForcedWeatherType, FForcedWeatherCols, FForcedWeatherIxCols>("forced_weather", FForcedWeatherCols("forced_weather"), FForcedWeatherIxCols("forced_weather")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FItemStackType, FItemStackCols, FItemStackIxCols> ItemStack() const { return ::SpacetimeDB::query_builder::Table<FItemStackType, FItemStackCols, FItemStackIxCols>("item_stack", FItemStackCols("item_stack"), FItemStackIxCols("item_stack")); }
@@ -2335,6 +2518,7 @@ struct VOXELTECH_API FFrom
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FWeatherOffsetType, FWeatherOffsetCols, FWeatherOffsetIxCols> WeatherOffset() const { return ::SpacetimeDB::query_builder::Table<FWeatherOffsetType, FWeatherOffsetCols, FWeatherOffsetIxCols>("weather_offset", FWeatherOffsetCols("weather_offset"), FWeatherOffsetIxCols("weather_offset")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FWorldType, FWorldCols, FWorldIxCols> World() const { return ::SpacetimeDB::query_builder::Table<FWorldType, FWorldCols, FWorldIxCols>("world", FWorldCols("world"), FWorldIxCols("world")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FWorldClockType, FWorldClockCols, FWorldClockIxCols> WorldClock() const { return ::SpacetimeDB::query_builder::Table<FWorldClockType, FWorldClockCols, FWorldClockIxCols>("world_clock", FWorldClockCols("world_clock"), FWorldClockIxCols("world_clock")); }
+    [[nodiscard]] ::SpacetimeDB::query_builder::Table<FWorldItemType, FWorldItemCols, FWorldItemIxCols> WorldItem() const { return ::SpacetimeDB::query_builder::Table<FWorldItemType, FWorldItemCols, FWorldItemIxCols>("world_item", FWorldItemCols("world_item"), FWorldItemIxCols("world_item")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FWorldSpawnType, FWorldSpawnCols, FWorldSpawnIxCols> WorldSpawn() const { return ::SpacetimeDB::query_builder::Table<FWorldSpawnType, FWorldSpawnCols, FWorldSpawnIxCols>("world_spawn", FWorldSpawnCols("world_spawn"), FWorldSpawnIxCols("world_spawn")); }
 };
 
@@ -2349,6 +2533,7 @@ struct VOXELTECH_API FQueryBuilder
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.ChatMessage().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Container().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.Creature().into_sql().c_str())));
+        Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.CreatureRoute().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.DefinitionFile().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.ForcedWeather().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.ItemStack().into_sql().c_str())));
@@ -2366,6 +2551,7 @@ struct VOXELTECH_API FQueryBuilder
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.WeatherOffset().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.World().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.WorldClock().into_sql().c_str())));
+        Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.WorldItem().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.WorldSpawn().into_sql().c_str())));
         return Sql;
     }
@@ -2433,6 +2619,18 @@ struct VOXELTECH_API FContainerQuery
 
 USTRUCT(BlueprintType)
 struct VOXELTECH_API FCreatureQuery
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString Sql;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString ResultSourceName;
+};
+
+USTRUCT(BlueprintType)
+struct VOXELTECH_API FCreatureRouteQuery
 {
     GENERATED_BODY()
 
@@ -2637,6 +2835,18 @@ struct VOXELTECH_API FWorldQuery
 
 USTRUCT(BlueprintType)
 struct VOXELTECH_API FWorldClockQuery
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString Sql;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString ResultSourceName;
+};
+
+USTRUCT(BlueprintType)
+struct VOXELTECH_API FWorldItemQuery
 {
     GENERATED_BODY()
 
@@ -3004,6 +3214,89 @@ public:
 
     UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|Creature", meta=(DisplayName="Creature Where"))
     static FCreatureQuery CreatureWhere(FCreatureQuery Query, const FBlueprintPredicate& Predicate)
+    {
+        if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
+        {
+            return Query;
+        }
+        Query.Sql = AppendPredicate(Query.Sql, Predicate.Sql);
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CreatureRoute", meta=(DisplayName="From CreatureRoute"))
+    static FCreatureRouteQuery FromCreatureRoute()
+    {
+        FCreatureRouteQuery Query;
+        Query.Sql = FString(UTF8_TO_TCHAR(FQueryBuilder().From.CreatureRoute().into_sql().c_str()));
+        Query.ResultSourceName = TEXT("creature_route");
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CreatureRoute", meta=(DisplayName="To Query", BlueprintAutocast))
+    static FBlueprintQuery Conv_CreatureRouteQueryToBlueprintQuery(const FCreatureRouteQuery& Query)
+    {
+        FBlueprintQuery GenericQuery;
+        GenericQuery.Sql = Query.Sql;
+        GenericQuery.ResultSourceName = Query.ResultSourceName;
+        return GenericQuery;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CreatureRoute|Columns", meta=(DisplayName="CreatureRoute Started"))
+    static FBlueprintTimestampColumn CreatureRouteStarted(const FCreatureRouteQuery& Query)
+    {
+        FBlueprintTimestampColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("creature_route") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("started");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CreatureRoute|Columns", meta=(DisplayName="CreatureRoute Speed"))
+    static FBlueprintDoubleColumn CreatureRouteSpeed(const FCreatureRouteQuery& Query)
+    {
+        FBlueprintDoubleColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("creature_route") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("speed");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CreatureRoute|Columns", meta=(DisplayName="CreatureRoute Rest"))
+    static FBlueprintDoubleColumn CreatureRouteRest(const FCreatureRouteQuery& Query)
+    {
+        FBlueprintDoubleColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("creature_route") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("rest");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CreatureRoute|Columns", meta=(DisplayName="CreatureRoute Lands"))
+    static FBlueprintBoolColumn CreatureRouteLands(const FCreatureRouteQuery& Query)
+    {
+        FBlueprintBoolColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("creature_route") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("lands");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CreatureRoute|Columns", meta=(DisplayName="CreatureRoute Yaw"))
+    static FBlueprintFloatColumn CreatureRouteYaw(const FCreatureRouteQuery& Query)
+    {
+        FBlueprintFloatColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("creature_route") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("yaw");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CreatureRoute|Columns", meta=(DisplayName="CreatureRoute Dying"))
+    static FBlueprintBoolColumn CreatureRouteDying(const FCreatureRouteQuery& Query)
+    {
+        FBlueprintBoolColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("creature_route") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("dying");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|CreatureRoute", meta=(DisplayName="CreatureRoute Where"))
+    static FCreatureRouteQuery CreatureRouteWhere(FCreatureRouteQuery Query, const FBlueprintPredicate& Predicate)
     {
         if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
         {
@@ -3537,6 +3830,15 @@ public:
         return Column;
     }
 
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|PlayerAbilities|Columns", meta=(DisplayName="PlayerAbilities Speed"))
+    static FBlueprintUInt8Column PlayerAbilitiesSpeed(const FPlayerAbilitiesQuery& Query)
+    {
+        FBlueprintUInt8Column Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("player_abilities") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("speed");
+        return Column;
+    }
+
     UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|PlayerAbilities", meta=(DisplayName="PlayerAbilities Where"))
     static FPlayerAbilitiesQuery PlayerAbilitiesWhere(FPlayerAbilitiesQuery Query, const FBlueprintPredicate& Predicate)
     {
@@ -3839,6 +4141,107 @@ public:
 
     UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldClock", meta=(DisplayName="WorldClock Where"))
     static FWorldClockQuery WorldClockWhere(FWorldClockQuery Query, const FBlueprintPredicate& Predicate)
+    {
+        if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
+        {
+            return Query;
+        }
+        Query.Sql = AppendPredicate(Query.Sql, Predicate.Sql);
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldItem", meta=(DisplayName="From WorldItem"))
+    static FWorldItemQuery FromWorldItem()
+    {
+        FWorldItemQuery Query;
+        Query.Sql = FString(UTF8_TO_TCHAR(FQueryBuilder().From.WorldItem().into_sql().c_str()));
+        Query.ResultSourceName = TEXT("world_item");
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldItem", meta=(DisplayName="To Query", BlueprintAutocast))
+    static FBlueprintQuery Conv_WorldItemQueryToBlueprintQuery(const FWorldItemQuery& Query)
+    {
+        FBlueprintQuery GenericQuery;
+        GenericQuery.Sql = Query.Sql;
+        GenericQuery.ResultSourceName = Query.ResultSourceName;
+        return GenericQuery;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldItem|Columns", meta=(DisplayName="WorldItem CellX"))
+    static FBlueprintInt32Column WorldItemCellX(const FWorldItemQuery& Query)
+    {
+        FBlueprintInt32Column Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("world_item") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("cell_x");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldItem|Columns", meta=(DisplayName="WorldItem CellZ"))
+    static FBlueprintInt32Column WorldItemCellZ(const FWorldItemQuery& Query)
+    {
+        FBlueprintInt32Column Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("world_item") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("cell_z");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldItem|Columns", meta=(DisplayName="WorldItem X"))
+    static FBlueprintDoubleColumn WorldItemX(const FWorldItemQuery& Query)
+    {
+        FBlueprintDoubleColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("world_item") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("x");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldItem|Columns", meta=(DisplayName="WorldItem Y"))
+    static FBlueprintDoubleColumn WorldItemY(const FWorldItemQuery& Query)
+    {
+        FBlueprintDoubleColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("world_item") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("y");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldItem|Columns", meta=(DisplayName="WorldItem Z"))
+    static FBlueprintDoubleColumn WorldItemZ(const FWorldItemQuery& Query)
+    {
+        FBlueprintDoubleColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("world_item") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("z");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldItem|Columns", meta=(DisplayName="WorldItem Item"))
+    static FBlueprintStringColumn WorldItemItem(const FWorldItemQuery& Query)
+    {
+        FBlueprintStringColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("world_item") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("item");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldItem|Columns", meta=(DisplayName="WorldItem DroppedAt"))
+    static FBlueprintTimestampColumn WorldItemDroppedAt(const FWorldItemQuery& Query)
+    {
+        FBlueprintTimestampColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("world_item") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("dropped_at");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldItem|Columns", meta=(DisplayName="WorldItem ThrowerWaitsUntil"))
+    static FBlueprintTimestampColumn WorldItemThrowerWaitsUntil(const FWorldItemQuery& Query)
+    {
+        FBlueprintTimestampColumn Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("world_item") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("thrower_waits_until");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|WorldItem", meta=(DisplayName="WorldItem Where"))
+    static FWorldItemQuery WorldItemWhere(FWorldItemQuery Query, const FBlueprintPredicate& Predicate)
     {
         if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
         {
@@ -4289,6 +4692,8 @@ public:
 
     USubscriptionBuilder* AddCreatureQuery(const FCreatureQuery& Query);
 
+    USubscriptionBuilder* AddCreatureRouteQuery(const FCreatureRouteQuery& Query);
+
     USubscriptionBuilder* AddDefinitionFileQuery(const FDefinitionFileQuery& Query);
 
     USubscriptionBuilder* AddForcedWeatherQuery(const FForcedWeatherQuery& Query);
@@ -4322,6 +4727,8 @@ public:
     USubscriptionBuilder* AddWorldQuery(const FWorldQuery& Query);
 
     USubscriptionBuilder* AddWorldClockQuery(const FWorldClockQuery& Query);
+
+    USubscriptionBuilder* AddWorldItemQuery(const FWorldItemQuery& Query);
 
     USubscriptionBuilder* AddWorldSpawnQuery(const FWorldSpawnQuery& Query);
 

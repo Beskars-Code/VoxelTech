@@ -1,0 +1,8 @@
+{
+  "id": "c:logs",
+  "name": "Logs",
+  "items": true,
+  "values": [
+    "voxeltech:log"
+  ]
+}

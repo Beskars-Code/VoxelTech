@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/rock_salt",
+  "name": "Rock Salt Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/rock_salt"
+  ]
+}

@@ -15,9 +15,11 @@
 #include "ModuleBindings/Tables/WorldTable.g.h"
 #include "Player/VoxelCharacter.h"
 #include "Player/VoxelLocationSubsystem.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Tasks/Task.h"
 #include "TimerManager.h"
 #include "Terrain/VoxelChunkActor.h"
+#include "Terrain/VoxelChunkMeshes.h"
 #include "Terrain/VoxelPlantMesh.h"
 #include "Terrain/VoxelTerrainCore.h"
 #include "Terrain/VoxelWaterViewActor.h"
@@ -32,13 +34,6 @@ namespace
 	constexpr int32 Padded = FVoxelTerrainCore::PaddedSide;
 	constexpr int32 MaxMeshJobs = 16;
 	constexpr double RayTracingDistance = 12800.0;
-
-	int64 ChunkDistance(const FIntPoint& Chunk, const FIntPoint& Origin)
-	{
-		const int64 X = static_cast<int64>(Chunk.X) - Origin.X;
-		const int64 Y = static_cast<int64>(Chunk.Y) - Origin.Y;
-		return X * X + Y * Y;
-	}
 
 	/** Created by Tools/assets/setup_editor_assets.py. */
 	const TCHAR* TerrainMaterialPath = TEXT("/Game/Terrain/M_VoxelTerrain.M_VoxelTerrain");
@@ -57,6 +52,11 @@ namespace
 	TAutoConsoleVariable<float> CVarLightBrightness(
 		TEXT("voxel.Terrain.LightBrightness"), 4.f,
 		TEXT("Candela per light level of a block's point light (a torch is level 14). Read when the terrain starts."));
+
+	TAutoConsoleVariable<int32> CVarMeshBandSections(
+		TEXT("voxel.Terrain.MeshBandSections"), 4,
+		TEXT("Vertical sections per main terrain mesh. Smaller bands tighten shadow bounds; "
+			 "256 restores whole-column grouping for comparisons. Read when a column uploads."));
 
 	/** Gives a terrain material the voxel atlas and how far from the camera to step through it. */
 	void SetDetailParameters(UMaterialInstanceDynamic* Target, const FVoxelDetailAtlas& Detail)
@@ -333,20 +333,22 @@ FText UVoxelTerrainSubsystem::BuildCore(UDbConnection* Connection)
 	return FText::GetEmpty();
 }
 
+void UVoxelTerrainSubsystem::BindTileAtlas(UMaterialInstanceDynamic& Target) const
+{
+	const FVoxelAtlasLayout Layout = Core->AtlasLayout();
+	Target.SetTextureParameterValue(TEXT("Tiles"), Atlas);
+	Target.SetScalarParameterValue(TEXT("TilesPerRow"), Layout.TilesPerRow);
+	Target.SetScalarParameterValue(TEXT("TileRows"), Layout.TileRows);
+	Target.SetScalarParameterValue(TEXT("TileFill"), Layout.TileFill);
+}
+
 void UVoxelTerrainSubsystem::LoadMaterials()
 {
 	Atlas = Core->CreateAtlasTexture();
-	const FVoxelAtlasLayout Layout = Core->AtlasLayout();
 	Material = UMaterialInstanceDynamic::Create(LoadMaterialOrDefault(TerrainMaterialPath), this);
-	Material->SetTextureParameterValue(TEXT("Tiles"), Atlas);
-	Material->SetScalarParameterValue(TEXT("TilesPerRow"), Layout.TilesPerRow);
-	Material->SetScalarParameterValue(TEXT("TileRows"), Layout.TileRows);
-	Material->SetScalarParameterValue(TEXT("TileFill"), Layout.TileFill);
+	BindTileAtlas(*Material);
 	CutoutMaterial = UMaterialInstanceDynamic::Create(LoadMaterialOrDefault(CutoutMaterialPath), this);
-	CutoutMaterial->SetTextureParameterValue(TEXT("Tiles"), Atlas);
-	CutoutMaterial->SetScalarParameterValue(TEXT("TilesPerRow"), Layout.TilesPerRow);
-	CutoutMaterial->SetScalarParameterValue(TEXT("TileRows"), Layout.TileRows);
-	CutoutMaterial->SetScalarParameterValue(TEXT("TileFill"), Layout.TileFill);
+	BindTileAtlas(*CutoutMaterial);
 	const FVoxelDetailAtlas Detail = Core->CreateDetailAtlas();
 	DetailAtlas = Detail.Texture;
 	SetDetailParameters(CutoutMaterial, Detail);
@@ -475,6 +477,8 @@ void UVoxelTerrainSubsystem::EnqueueMesh(const FSectionKey& Key)
 {
 	if (!PendingMeshes.Contains(Key) || QueuedMeshes.Contains(Key)) { return; }
 	if (InFlightMeshes.Contains(Key) || !WantsColumn(FIntPoint(Key.X, Key.Z))) { return; }
+	const FIntPoint Column(Key.X, Key.Z);
+	if (!MeshColumnPriorities.Contains(Column)) { MeshColumnPriorities.Add(Column, ClassifyColumn(Column)); }
 	QueuedMeshes.Add(Key);
 	MeshQueue.HeapPush(Key, [this](const auto& A, const auto& B) { return MeshBefore(A, B); });
 	ScheduleMeshDispatch();
@@ -491,7 +495,7 @@ void UVoxelTerrainSubsystem::DispatchMeshes()
 {
 	bMeshDispatchQueued = false;
 	if (!Core) { return; }
-	if (MeshQueueOrigin != WorkOrigin()) { ReprioritizeMeshes(); }
+	RefreshMeshPriorities();
 	const double Began = FPlatformTime::Seconds();
 	int32 Inspected = 0;
 	while (InFlightMeshes.Num() < MaxMeshJobs && !MeshQueue.IsEmpty())
@@ -517,6 +521,9 @@ bool UVoxelTerrainSubsystem::DispatchMesh(const FSectionKey& Key)
 	if (!PendingMeshes.Remove(Key)) { return false; }
 	if (!Sections.Contains(Key)) { return false; }
 	InFlightMeshes.Add(Key);
+	++MeshDispatchCounts[ColumnPriority(FIntPoint(Key.X, Key.Z))];
+	UE_LOG(LogVoxelTerrain, Verbose, TEXT("Near mesh dispatch: column=%d,%d level=%d priority=%d queued=%d"),
+		Key.X, Key.Z, Key.Y, ColumnPriority(FIntPoint(Key.X, Key.Z)), MeshQueue.Num());
 	const uint32 Version = MeshVersions.FindRef(Key);
 	TWeakObjectPtr<UVoxelTerrainSubsystem> WeakThis(this);
 	UE::Tasks::Launch(UE_SOURCE_LOCATION, [WeakThis, CoreRef = Core, Key, Version, Blocks = PaddedBlocks(Key), Facings = SectionFacings.FindRef(Key),
@@ -586,7 +593,13 @@ FIntPoint UVoxelTerrainSubsystem::WorkOrigin() const
 
 void UVoxelTerrainSubsystem::ReprioritizeMeshes()
 {
-	MeshQueueOrigin = WorkOrigin();
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelNearMeshPriority);
+	const FIntPoint Origin = WorkOrigin();
+	const bool bMoved = MeshQueueOrigin != Origin;
+	MeshQueueOrigin = Origin;
+	RefreshMeshView();
+	const bool bChanged = CacheColumnPriorities();
+	if (!bMoved && !bChanged) { return; }
 	MeshQueue.Heapify([this](const auto& A, const auto& B) { return MeshBefore(A, B); });
 }
 
@@ -595,11 +608,7 @@ bool UVoxelTerrainSubsystem::MeshBefore(const FSectionKey& A, const FSectionKey&
 	const bool AInitial = IsInitialMesh(A);
 	const bool BInitial = IsInitialMesh(B);
 	if (AInitial != BInitial) { return AInitial; }
-	const int64 ADistance = ChunkDistance(FIntPoint(A.X, A.Z), MeshQueueOrigin);
-	const int64 BDistance = ChunkDistance(FIntPoint(B.X, B.Z), MeshQueueOrigin);
-	if (ADistance != BDistance) { return ADistance < BDistance; }
-	if (A.X != B.X) { return A.X < B.X; }
-	if (A.Z != B.Z) { return A.Z < B.Z; }
+	if (A.X != B.X || A.Z != B.Z) { return ColumnBefore(FIntPoint(A.X, A.Z), FIntPoint(B.X, B.Z)); }
 	return A.Y > B.Y;
 }
 
@@ -624,10 +633,10 @@ void UVoxelTerrainSubsystem::RebuildDirtyChunks()
 	bRebuildQueued = false;
 	if (!Core) { return; }
 	const double Began = FPlatformTime::Seconds();
-	const FIntPoint Origin = WorkOrigin();
+	RefreshMeshPriorities();
 	TArray<FIntPoint> Chunks = DirtyChunks.Array();
 	Chunks.RemoveAll([this](const auto& Chunk) { return !WantsColumn(Chunk); });
-	Chunks.Sort([&Origin](const auto& A, const auto& B) { return ChunkDistance(A, Origin) < ChunkDistance(B, Origin); });
+	Chunks.Sort([this](const auto& A, const auto& B) { return ColumnBefore(A, B); });
 	for (const FIntPoint& Chunk : Chunks)
 	{
 		if (!IsColumnReady(Chunk)) { continue; }
@@ -658,7 +667,7 @@ bool UVoxelTerrainSubsystem::IsSectionReady(const FSectionKey& Key) const
 
 void UVoxelTerrainSubsystem::RebuildChunk(const FIntPoint& Chunk)
 {
-	const FVoxelSectionMeshes Merged = MergeColumn(Chunk);
+	const FVoxelChunkMeshes Merged = MergeColumn(Chunk);
 	TellEffectSpots(Chunk, Merged.EffectSpots);
 	if (Merged.IsEmpty())
 	{
@@ -678,20 +687,23 @@ void UVoxelTerrainSubsystem::RebuildChunk(const FIntPoint& Chunk)
 	Actor->SetActorHiddenInGame(!IsDetailVisible(Chunk));
 }
 
-FVoxelSectionMeshes UVoxelTerrainSubsystem::MergeColumn(const FIntPoint& Chunk) const
+FVoxelChunkMeshes UVoxelTerrainSubsystem::MergeColumn(const FIntPoint& Chunk) const
 {
 	const double SectionSize = Side * FVoxelTerrainCore::BlockSize;
-	FVoxelSectionMeshes Merged;
+	FVoxelChunkMeshes Merged;
+	const int32 BandSections = FMath::Clamp(CVarMeshBandSections.GetValueOnGameThread(), 1, HighestLevel + 1);
+	Merged.Bands.SetNum(FMath::DivideAndRoundUp(HighestLevel + 1, BandSections));
 	for (int32 Level = 0; Level <= HighestLevel; ++Level)
 	{
 		if (const FVoxelCachedSectionMeshes* Section = SectionMeshes.Find(FSectionKey(Chunk.X, Level, Chunk.Y)))
 		{
 			const FVector Offset(0.0, 0.0, Level * SectionSize);
-			Section->Solid.AppendTo(Merged.Solid, Offset);
-			Section->Cutout.AppendTo(Merged.Cutout, Offset);
+			FVoxelChunkMeshBand& Band = Merged.Bands[Level / BandSections];
+			Section->Solid.AppendTo(Band.Solid, Offset);
+			Section->Cutout.AppendTo(Band.Cutout, Offset);
 			Section->Lit.AppendTo(Merged.Lit, Offset);
 			Section->Details.AppendTo(Merged.Details, Offset);
-			Section->Liquid.AppendTo(Merged.Liquid, Offset);
+			Section->Liquid.AppendTo(Band.Liquid, Offset);
 			const FIntVector Up(0, Level * Side, 0);
 			for (const FVoxelBlockSpot& Plant : Section->Plants)
 			{
@@ -815,6 +827,8 @@ void UVoxelTerrainSubsystem::LogWorkStats() const
 	UE_LOG(LogVoxelTerrain, Log, TEXT("Detail workload: raw=%d columns=%d wanted=%d pending=%d queued=%d inflight=%d dirty=%d meshes=%d uploaded=%d"),
 		Sections.Num(), StoredLevelsByColumn.Num(), WantedMeshColumns.Num(), PendingMeshes.Num(), QueuedMeshes.Num(),
 		InFlightMeshes.Num(), DirtyChunks.Num(), SectionMeshes.Num(), ChunkActors.Num());
+	UE_LOG(LogVoxelTerrain, Log, TEXT("Near scheduling: view_priority=%d dispatches=%lld,%lld,%lld,%lld"),
+		bViewPriority, MeshDispatchCounts[0], MeshDispatchCounts[1], MeshDispatchCounts[2], MeshDispatchCounts[3]);
 }
 
 void UVoxelTerrainSubsystem::FinishFirstLoad(const FSectionKey& Key)

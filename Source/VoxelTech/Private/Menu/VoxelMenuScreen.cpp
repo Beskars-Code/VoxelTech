@@ -1,5 +1,6 @@
 #include "Menu/VoxelMenuScreen.h"
 
+#include "Chat/VoxelChatSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -28,7 +29,15 @@ namespace
 		}
 	}
 
-	TSharedRef<SWidget> Button(const FText& Label, TFunction<void()> Clicked)
+	/** Asks the server for a new map of the home world with a random seed (operators); true once sent. */
+	bool StartNewGame(const TWeakObjectPtr<ULocalPlayer>& Player)
+	{
+		UWorld* World = Player.IsValid() ? Player->GetWorld() : nullptr;
+		UVoxelChatSubsystem* Chat = World ? World->GetSubsystem<UVoxelChatSubsystem>() : nullptr;
+		return Chat && Chat->Send(TEXT("/newworld terra")) != 0;
+	}
+
+	TSharedRef<SWidget> Button(const TAttribute<FText>& Label, TFunction<void()> Clicked)
 	{
 		return SNew(SBox)
 			.WidthOverride(FVoxelTheme::Px(FVoxelTheme::MenuButtonPixels))
@@ -57,13 +66,17 @@ TSharedRef<SWidget> FVoxelMenuScreen::BuildContent()
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()
 		[
-			Button(Kind == EVoxelMenu::Start ? LOCTEXT("Play", "Play") : LOCTEXT("Resume", "Back to game"), [WeakPlayer]()
+			Button(Kind == EVoxelMenu::Start ? LOCTEXT("Continue", "Continue") : LOCTEXT("Resume", "Back to game"), [WeakPlayer]()
 			{
 				if (UVoxelScreenSubsystem* Screens = ScreensOf(WeakPlayer))
 				{
 					Screens->Close();
 				}
 			})
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Kind == EVoxelMenu::Start ? Gap : 0.f, 0.f, 0.f)
+		[
+			Kind == EVoxelMenu::Start ? BuildNewGameButton() : SNullWidget::NullWidget
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)
 		[
@@ -81,6 +94,39 @@ TSharedRef<SWidget> FVoxelMenuScreen::BuildContent()
 		[
 			Button(LOCTEXT("Quit", "Quit game"), [WeakPlayer]() { Quit(WeakPlayer); })
 		];
+}
+
+TSharedRef<SWidget> FVoxelMenuScreen::BuildNewGameButton()
+{
+	// It throws the current map away, so the first click only asks for a second one.
+	enum class EStep : uint8 { Idle, Armed, NotConnected };
+	const TWeakObjectPtr<ULocalPlayer> WeakPlayer = Player;
+	const TSharedRef<EStep> Step = MakeShared<EStep>(EStep::Idle);
+	const TAttribute<FText> Label = TAttribute<FText>::CreateLambda([Step]()
+	{
+		switch (*Step)
+		{
+		case EStep::Armed: return LOCTEXT("NewGameSure", "Click again: new world");
+		case EStep::NotConnected: return LOCTEXT("NewGameWait", "Still connecting, try again");
+		default: return LOCTEXT("NewGame", "New game");
+		}
+	});
+	return Button(Label, [WeakPlayer, Step]()
+	{
+		UVoxelScreenSubsystem* Screens = ScreensOf(WeakPlayer);
+		if (*Step == EStep::Idle)
+		{
+			*Step = EStep::Armed;
+		}
+		else if (Screens && StartNewGame(WeakPlayer))
+		{
+			Screens->Close();
+		}
+		else
+		{
+			*Step = EStep::NotConnected;
+		}
+	});
 }
 
 bool FVoxelMenuScreen::HandleKey(const FKey& Key)

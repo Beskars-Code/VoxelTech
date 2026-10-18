@@ -6,6 +6,7 @@
 
 mod atlases;
 mod block_shape;
+mod coarse;
 
 mod direction;
 mod flat;
@@ -20,6 +21,7 @@ use std::collections::HashMap;
 use content::{BlockLight, BlockType, Content, Facing, VOXELS_PER_SIDE, Variant, VoxelModel};
 
 pub use atlases::{RELIEF_VOXELS, TILE_TEXELS, TileAtlas};
+pub use coarse::{CoarseClass, CoarseFace};
 use block_shape::{BlockShape, pack};
 pub use atlases::{DETAIL_ALPHA_PER_VOXEL, DETAIL_TILE_TEXELS, DetailsAtlas};
 pub use greedy::merge_faces;
@@ -51,12 +53,13 @@ pub struct Mesher {
     atlas: TileAtlas,
     details_atlas: DetailsAtlas,
     voxel_atlas: VoxelAtlas,
+    coarse: coarse::Profiles,
 }
 
 impl Mesher {
     /// Bakes the shape of every palette entry. Entries whose variant is not in
     /// `content` (removed from the definitions) are drawn as air.
-    pub fn new(content: &Content, palette: impl IntoIterator<Item = (u16, String)>) -> Self {
+    pub fn new(content: &Content, palette: impl IntoIterator<Item = (u16, String)>) -> Result<Self, String> {
         let variants = variants_by_id(content);
         let mut shapes: Vec<Option<BlockShape>> = Vec::new();
         let mut tile_base = 0;
@@ -77,10 +80,30 @@ impl Mesher {
         }
         let mut in_tile_order: Vec<&BlockShape> = shapes.iter().flatten().collect();
         in_tile_order.sort_by_key(|shape| shape.tile(direction::DIRECTIONS[0]));
+        let (coarse, coarse_tiles) = coarse::Profiles::new(&shapes, tile_base)?;
         let voxel_atlas = VoxelAtlas::new(&in_tile_order);
         let details_atlas = DetailsAtlas::new(&in_tile_order);
-        let atlas = TileAtlas::new(in_tile_order.into_iter());
-        Self { shapes, atlas, details_atlas, voxel_atlas }
+        let atlas = TileAtlas::new(in_tile_order.into_iter(), &coarse_tiles);
+        Ok(Self { shapes, atlas, details_atlas, voxel_atlas, coarse })
+    }
+
+    /// A packed-axis face (-X,+X,-Y,+Y,-Z,+Z). Models use their oriented part's coverage projection;
+    /// opaque terrain and liquids reuse their existing tiles. Raised detail shells stay near-only.
+    /// Standing models use their canonical turn; per-position random plant turns are not included.
+    pub fn coarse_face(&self, number: u16, part: u16, facing: Facing, face: u8) -> Option<CoarseFace> {
+        let direction = coarse::direction(face)?;
+        let shape = self.shape(number)?;
+        shape.footprint.offset(part, facing)?;
+        if shape.plant.is_some() || shape.is_see_through() {
+            return self.coarse.face(number, part, facing, face, shape.plant.is_some());
+        }
+        let class = if shape.liquid { CoarseClass::Liquid } else { CoarseClass::Opaque };
+        Some(CoarseFace {
+            tile: u16::try_from(shape.tile(direction)).expect("atlas tile limit checked at construction"),
+            class,
+            occludes: shape.opaque && !shape.liquid,
+            glow: 0,
+        })
     }
 
     pub fn atlas(&self) -> &TileAtlas {

@@ -1,10 +1,10 @@
 //! What a player holds: the hotbar item they place a block from, where the
-//! blocks they break go, and the items crafting counts, takes, gives and puts
-//! back.
+//! blocks they break go, the items crafting counts, takes, gives and puts
+//! back, and what they drop and pick up.
 
 use spacetimedb::{Identity, ReducerContext, Table};
 
-use super::container::{Container, ContainerKind, ItemStack, container_of_kind, item_stack, stack_at};
+use super::container::{Container, ContainerKind, ItemStack, container_of_kind, item_stack, owned_container, stack_at};
 use crate::definitions::content;
 
 /// The item in a hotbar slot, without taking it.
@@ -72,8 +72,31 @@ fn carried_containers(ctx: &ReducerContext, player: Identity) -> Result<[Contain
 /// Gives a player items, filling their hotbar first, then their backpack.
 /// Gives all of them or none: refused when they do not fit.
 pub fn give_items(ctx: &ReducerContext, player: Identity, item: &str, count: u32) -> Result<(), String> {
-    let containers = [container_of_kind(ctx, player, ContainerKind::Hotbar)?, container_of_kind(ctx, player, ContainerKind::Backpack)?];
-    put_all(ctx, &containers, item, count)
+    put_all(ctx, &given_containers(ctx, player)?, item, count)
+}
+
+/// Gives a player as many items as fit, filling their hotbar first, then their backpack; returns how many did not fit.
+pub fn give_what_fits(ctx: &ReducerContext, player: Identity, item: &str, count: u32) -> Result<u32, String> {
+    let largest = largest_stack(item)?;
+    let mut left = count;
+    for container in &given_containers(ctx, player)? {
+        left = fill(ctx, container, item, largest, left);
+    }
+    Ok(left)
+}
+
+/// A player's hotbar and backpack, in the order items given to them fill them.
+fn given_containers(ctx: &ReducerContext, player: Identity) -> Result<[Container; 2], String> {
+    Ok([container_of_kind(ctx, player, ContainerKind::Hotbar)?, container_of_kind(ctx, player, ContainerKind::Backpack)?])
+}
+
+/// Takes one item, or the whole stack, out of a slot of one of the caller's containers; returns which item and how many.
+pub fn take_from_slot(ctx: &ReducerContext, container: u64, slot: u32, whole_stack: bool) -> Result<(String, u32), String> {
+    let container = owned_container(ctx, container)?;
+    let stack = stack_at(ctx, container.id, slot).ok_or("that slot is empty")?;
+    let item = stack.item.clone();
+    let count = if whole_stack { stack.count } else { 1 };
+    Ok((item, take_from(ctx, stack, count)))
 }
 
 /// Puts items away in a player's backpack first, then their hotbar, such as

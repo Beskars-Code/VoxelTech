@@ -10,7 +10,7 @@ Once the first-time steps below are done, this starts everything and opens the g
 powershell -File Z:\Dev\VoxelTech\Tools\play.ps1
 ```
 
-It starts the server and `worldgen --follow` in minimized windows when they are not already running, and starts worldgen again if it stops. Add `-Editor` to open the Unreal Editor instead (then click **Play**). The sections below do the same steps by hand.
+It starts the server in its minimized window and ensures the hidden world-generation manager is running. It respects a maintenance pause. Add `-Editor` to open the Unreal Editor instead (then click **Play**). The sections below do the same steps by hand.
 
 ## 1. Start the SpacetimeDB server
 
@@ -31,26 +31,51 @@ Check it is up (in another window):
 spacetime sql --server local voxeltech "SELECT * FROM player"
 ```
 
-### Every session: keep the world generator running
+### One time: enable background world generation
 
-The world is generated around players as they move. That is the job of a second program that runs next to the server. Open another PowerShell window and run:
+The world is generated around players as they move. Install its hidden background manager once:
 
 ```powershell
 cd Z:\Dev\VoxelTech
-cargo run -q --release --manifest-path crates/Cargo.toml -p worldgen -- --follow
+powershell -NoProfile -File Tools/worldgen/manage.ps1 install
 ```
 
-Leave that window open too. Whenever a player is online, it generates and stores the missing land within 26 chunks (390 blocks) of them, nearest first, and prints one line per batch. It never regenerates land that is already stored. Without it, the world ends where the stored land ends: walking past it drops you through, and `/tp` to a new place leaves you hanging still in the air until it runs. `--radius <chunks>` (0 to 26) changes how far around each player it fills. Stop it with `Ctrl+C`; anything it was writing is finished on the next start.
+It starts now and at Windows sign-in, without a window. It stays running after the game closes and retries every 10 seconds when the worker stops or the local database is unavailable. Windows also restarts the manager after a failure. Direct editor launches and captures therefore have a follower too. Nothing starts the database automatically at sign-in; start it as above or use `Tools/play.ps1`.
 
-It needs the spawn area to exist, so on the very first session run the step below first. Do not run the other worldgen commands below while it is running: stop it, run them, then start it again.
+Whenever a player is online, the follower stores missing land within 26 chunks (390 blocks), nearest first. It never regenerates stored land. It also creates the initial spawn area when a world needs one. Status and the latest worker output are available here:
 
-### First time only (or after the database was wiped): generate the spawn area
+```powershell
+powershell -NoProfile -File Tools/worldgen/manage.ps1 status
+Get-Content Saved/Worldgen/Follow/worker.log -Tail 20
+```
+
+Before publishing, syncing definitions, rebuilding, extending, or running another world writer, pause and wait for success:
+
+```powershell
+powershell -NoProfile -File Tools/worldgen/manage.ps1 pause
+```
+
+The pause waits for the worker to exit after its current operation. Initial spawn creation can take longer. A timeout leaves the pause requested and explicitly warns that maintenance is not safe yet; inspect `status` and wait, or use `pause -WaitSeconds 600`. Launching the game and signing in again both respect the pause. After maintenance, explicitly resume:
+
+```powershell
+powershell -NoProfile -File Tools/worldgen/manage.ps1 resume
+```
+
+`uninstall` pauses and stops the manager and removes Windows startup. A manual `cargo ... -- --follow` also respects the project pause and cannot run alongside another follower.
+
+### Optional: generate or rebuild land manually
 
 In another PowerShell window, with the server running:
 
 ```powershell
 cd Z:\Dev\VoxelTech
-cargo run -q --release --manifest-path crates/Cargo.toml -p worldgen
+& {
+    powershell -NoProfile -File Tools/worldgen/manage.ps1 pause
+    if ($LASTEXITCODE -ne 0) { throw 'Worldgen has not paused. Do not generate or rebuild yet.' }
+    cargo run -q --release --manifest-path crates/Cargo.toml -p worldgen
+    if ($LASTEXITCODE -ne 0) { throw 'Generation failed. Leave the follower paused until this is resolved.' }
+    powershell -NoProfile -File Tools/worldgen/manage.ps1 resume
+}
 ```
 
 It prints where spawn is and how many sections it generated and stored. Running it again is safe: it produces the exact same world. After a change to how the world is shaped (`definitions/worlds/`), add `--rebuild` to clear the old terrain first.
@@ -58,10 +83,19 @@ It prints where spawn is and how many sections it generated and stored. Running 
 To add fully rendered chunks around the existing spawn, use extension mode. It reads the server's published definitions, seed and palette, skips known columns, and leaves the stored spawn unchanged:
 
 ```powershell
-cargo run -q --release --manifest-path crates/Cargo.toml -p worldgen -- --extend --radius 12 --dry-run
-./Tools/snapshot_sections.ps1 -Action Capture
-cargo run -q --release --manifest-path crates/Cargo.toml -p worldgen -- --extend --radius 12
-./Tools/snapshot_sections.ps1 -Action Compare
+& {
+    powershell -NoProfile -File Tools/worldgen/manage.ps1 pause
+    if ($LASTEXITCODE -ne 0) { throw 'Worldgen has not paused. Do not extend yet.' }
+    cargo run -q --release --manifest-path crates/Cargo.toml -p worldgen -- --extend --radius 12 --dry-run
+    if ($LASTEXITCODE -ne 0) { throw 'Extension planning failed. Leave the follower paused.' }
+    ./Tools/snapshot_sections.ps1 -Action Capture
+    if ($LASTEXITCODE -ne 0) { throw 'Snapshot capture failed. Leave the follower paused.' }
+    cargo run -q --release --manifest-path crates/Cargo.toml -p worldgen -- --extend --radius 12
+    if ($LASTEXITCODE -ne 0) { throw 'Extension failed. Leave the follower paused.' }
+    ./Tools/snapshot_sections.ps1 -Action Compare
+    if ($LASTEXITCODE -ne 0) { throw 'Snapshot comparison failed. Leave the follower paused.' }
+    powershell -NoProfile -File Tools/worldgen/manage.ps1 resume
+}
 ```
 
 Radius 12 covers 25 by 25 chunk columns (375 m across). The supported maximum is 16. Run an extension while no game, other world writer or module publish is active. Interrupted work is kept in `Saved/Worldgen/pending-column.bin` and reconciled on the next extension; an edited or conflicting column stops recovery instead of replacing it. The horizon outside stored chunks is visual terrain and has no collision.
@@ -122,7 +156,7 @@ Double-click `Z:\Dev\VoxelTech\VoxelTech.uproject`.
 
 ## 3. Play and check the connection
 
-1. Click **Play** (green triangle in the toolbar). After a moment the terrain appears and you land at spawn. Walk with **W A S D**, look with the mouse, jump with **Space**. Hold **Left Ctrl** or double-tap **W** to sprint, as in Minecraft: it lasts until you stop going forward or crouch (**Shift**), and the view widens a little while it does. **F5** switches between first person, behind you and in front of you. **Tab** opens your inventory: your picture on the left (drag it to turn) with what you wear under it, the 3x3 crafting grid above your backpack and belt (the hotbar) in the middle, and every item on the right with a search box and the **All**, **Bookmarks** and **History** tabs. Click a stack to send it where it belongs (what you wear goes to the backpack and back), drag it onto another slot or into the crafting grid to move it there, **right click** it to split it, or point at it and press **1** to **9** to put it in that belt slot. The grid's output shows what it makes: click it to craft once, **Shift**+click to craft as many as the grid allows. Point at any item and press **R** for its recipes, **U** for its uses, **A** to bookmark it; a recipe's **+ Put in grid** fills the grid from your backpack (**Shift**+click: as many as you carry). In survival a click on a listed item shows its recipes; in creative it gives you a full stack. **Tab** or **Esc** closes it, and what is left in the grid goes back to your backpack. **Left click** breaks the block you aim at, **right click** places the block in your hand, **1** to **9** or the **mouse wheel** pick the hotbar slot. **Middle click** picks the block you aim at, as in Minecraft: it selects that block in your belt, or brings it there from your backpack (in creative, a full stack). **E** opens and closes the inventory like **Tab**. **F1** hides the HUD, **F2** saves a screenshot in `Saved/Screenshots`, **F3** shows the frame rate and thread times, **F11** switches between full screen and a window (in the game started by `Tools\play.ps1`; the editor keeps its own F11). **T** or **Enter** opens the chat, **/** opens it for a command: `/help` lists them. You are an operator in your own world, so `/gamemode creative` gives you flying (double-tap **Space**, then **Space** up and **Shift** down) and the creative inventory on **Tab**; `/gamemode survival` takes them away. `/tp` moves you or another player (`/tp Alex`, `/tp Alex me`, `/tp ~ ~10 ~`), and you come back where you left when you play again. `/seed` tells the seed your world's map grows from, and `/newworld terra <seed>` swaps the whole map for the one another seed grows (a number or any word; leave it out for a random one): every build is lost, and everyone lands at the new spawn once `worldgen --follow` has made it, keeping their inventory and game mode. **Shift+F1** frees the mouse, **Esc** stops playing.
+1. Click **Play** (green triangle in the toolbar). After a moment the terrain appears and you land at spawn. Walk with **W A S D**, look with the mouse, jump with **Space**. Hold **Left Ctrl** or double-tap **W** to sprint, as in Minecraft: it lasts until you stop going forward or crouch (**Shift**), and the view widens a little while it does. **F5** switches between first person, behind you and in front of you. **Tab** opens your inventory: your picture on the left (drag it to turn) with what you wear under it, the 3x3 crafting grid above your backpack and belt (the hotbar) in the middle, and every item on the right with a search box and the **All**, **Bookmarks** and **History** tabs. Click a stack to send it where it belongs (what you wear goes to the backpack and back), drag it onto another slot or into the crafting grid to move it there, **right click** it to split it, or point at it and press **1** to **9** to put it in that belt slot. The grid's output shows what it makes: click it to craft once, **Shift**+click to craft as many as the grid allows. Point at any item and press **R** for its recipes, **U** for its uses, **A** to bookmark it; a recipe's **+ Put in grid** fills the grid from your backpack (**Shift**+click: as many as you carry). In survival a click on a listed item shows its recipes; in creative it gives you a full stack. **Tab** or **Esc** closes it, and what is left in the grid goes back to your backpack. **Left click** breaks the block you aim at, **right click** places the block in your hand, **1** to **9** or the **mouse wheel** pick the hotbar slot. **Q** drops one of the item in your hand in front of you (**Ctrl+Q** the whole stack); walk over an item to pick it up, and one left on the ground goes away after 5 minutes. **Middle click** picks the block you aim at, as in Minecraft: it selects that block in your belt, or brings it there from your backpack (in creative, a full stack). **E** opens and closes the inventory like **Tab**. **F1** hides the HUD, **F2** saves a screenshot in `Saved/Screenshots`, **F3** shows the frame rate and thread times, **F11** switches between full screen and a window (in the game started by `Tools\play.ps1`; the editor keeps its own F11). **T** or **Enter** opens the chat, **/** opens it for a command: `/help` lists them. You are an operator in your own world, so `/gamemode creative` gives you flying (double-tap **Space**, then **Space** up and **Shift** down) and the creative inventory on **Tab**; `/gamemode survival` takes them away. `/speed 5` makes you walk, run and fly five times faster (1 to 10; `/speed 1` is normal again). `/tp` moves you or another player (`/tp Alex`, `/tp Alex me`, `/tp ~ ~10 ~`), and you come back where you left when you play again. `/seed` tells the seed your world's map grows from, and `/newworld terra <seed>` swaps the whole map for the one another seed grows (a number or any word; leave it out for a random one): every build is lost, and everyone lands at the new spawn once `worldgen --follow` has made it, keeping their inventory and game mode. **Shift+F1** frees the mouse, **Esc** stops playing.
 2. Open **Window**, then **Output Log**, and type `LogVoxel` in the search box.
 3. You should see `Connected as 0x...`, `Subscribed: ...` and `Terrain ready: ... chunk columns`. A loading screen covers the window until you stand at spawn; if it stays, it says why (for example, run worldgen).
 

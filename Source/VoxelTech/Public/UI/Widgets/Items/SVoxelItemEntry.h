@@ -29,6 +29,8 @@ public:
 		SLATE_ARGUMENT(bool, Starred)
 		/** A bigger slot with a bigger icon: what the crafting grid or a recipe makes. */
 		SLATE_ARGUMENT(bool, Big)
+		/** The item tag a recipe's slot takes any item of (such as "c:planks"), its items cycling through Item: the tooltip says so. */
+		SLATE_ARGUMENT(FString, AnyOf)
 		SLATE_EVENT(FOnVoxelItemPicked, OnClicked)
 		SLATE_EVENT(FOnVoxelItemPicked, OnHovered)
 		SLATE_EVENT(FSimpleDelegate, OnUnhovered)

@@ -2,7 +2,7 @@
   "id": "voxeltech:wolf",
   "name": "Wolf",
   "body": { "width": 0.6, "height": 0.85, "eye_height": 0.75 },
-  "movement": { "walk": { "speed": 3.5, "jump_speed": 8 } },
+  "movement": { "walk": { "speed": 3.5, "run_speed": 6.0, "jump_speed": 8 } },
   "appearance": {
     "slots": ["skin"],
     "default": { "skin": "voxeltech:wolf_gray" }
@@ -22,5 +22,56 @@
     { "name": "back_left_leg", "size": [4, 14, 3], "at": [-13, 0, -4], "pivot": [-11, 12, -2.5], "bend": { "name": "back_left_shin", "below": 6 } }
   ],
   "animation": "voxeltech:canine",
-  "stride": 0.87
+  "stride": 0.87,
+  "life": {
+    "health": 40,
+    "temperament": "aggressive",
+    "attack": {
+      "damage": 15,
+      "reach": 1.0,
+      "every": 1.0
+    },
+    "sight": 20,
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 3,
+        "radius": 16
+      },
+      {
+        "goal": "sit",
+        "weight": 1
+      },
+      {
+        "goal": "idle",
+        "weight": 1
+      },
+      {
+        "goal": "look_around",
+        "weight": 2
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block",
+          "voxeltech:podzol",
+          "voxeltech:snow"
+        ],
+        "biomes": [
+          "voxeltech:taiga",
+          "voxeltech:snowy_taiga",
+          "voxeltech:giant_taiga",
+          "voxeltech:redwood_forest",
+          "voxeltech:forest",
+          "voxeltech:old_growth_forest"
+        ],
+        "group": [
+          2,
+          4
+        ],
+        "weight": 6
+      }
+    ]
+  }
 }

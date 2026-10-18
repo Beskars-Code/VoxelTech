@@ -11,7 +11,7 @@ A recipe is shaped (its items drawn in the grid) or shapeless (its items in any 
   "id": "voxeltech:torch",
   "station": "hand",
   "pattern": ["C", "P"],
-  "key": { "C": "voxeltech:ore/coal", "P": "voxeltech:planks/oak" },
+  "key": { "C": "voxeltech:ore/coal", "P": "#c:planks" },
   "result": { "item": "voxeltech:torch", "count": 4 },
   "seconds": 1
 }
@@ -32,12 +32,12 @@ A recipe is shaped (its items drawn in the grid) or shapeless (its items in any 
 | `id` | `namespace:name`, unique among recipes. Base game recipes use `voxeltech:`. |
 | `station` | Where it is made. Only `hand` exists: in the player's own grid, anywhere. |
 | `pattern` | Shaped: 1 to 3 rows, each with the same 1 to 3 characters. A space is an empty cell; any other character is a key. The first and last row and column each hold an item (no empty edges). |
-| `key` | Shaped: each character of `pattern` and the item it stands for. Every key is used in `pattern`. |
-| `ingredients` | Shapeless: items and counts, each item once. A count of N means N cells holding that item; 1 to 9 cells in all. |
+| `key` | Shaped: each character of `pattern` and the item it stands for, or `#` and an item tag's ID for any of its items (`#c:planks`). Every key is used in `pattern`. |
+| `ingredients` | Shapeless: items (or `#` and an item tag's ID) and counts, each once. A count of N means N cells holding that item; 1 to 9 cells in all. |
 | `result` | The one item one craft makes, and how many. |
 | `seconds` | How long one craft takes, from 0 to 600. |
 
-A recipe has `pattern` and `key`, or `ingredients`, never both. An item is an item file's ID or a block variant's ID (`voxeltech:log/oak`, or `voxeltech:torch` for a block without variants). Check the files with `blocktool validate`, then publish and run `sync_content` (see `AGENTS.md`).
+A recipe has `pattern` and `key`, or `ingredients`, never both. An item is an item file's ID or a block variant's ID (`voxeltech:log/oak`, or `voxeltech:torch` for a block without variants). A tag (`#c:planks`, [tags.md](tags.md)) takes any of its items, so the torch above takes every kind of planks, and cells may mix kinds (one oak and one birch plank make sticks): filling the grid for the recipe gives each cell one of the tag's items, the kind you carry most first, each queued craft remembers which items it took (`craft_job_item`), and cancelling gives those back. Check the files with `blocktool validate`, then publish and run `sync_content` (see `AGENTS.md`).
 
 A new station (a workbench, a furnace) is a new `Station` variant in `crates/content/src/recipes/` and its check in `spacetimedb/src/crafting/mod.rs` (`check_station`), such as standing next to one.
 

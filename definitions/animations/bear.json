@@ -19,8 +19,7 @@
     "calm = standing * (1 - eat)",
     "rear_phase = frac(time / 19 + seed)",
     "rear_raw = smooth((rear_phase - 0.5) * 7) * smooth((0.9 - rear_phase) * 7)",
-    "sit_phase = frac(time / 47 + seed * 3)",
-    "sit = smooth((sit_phase - 0.1) * 12) * smooth((0.42 - sit_phase) * 12)",
+    "bite = max(0, wave(swing / 2))",
     "rear = rear_raw * (1 - sit)",
     "upright = calm * rear",
     "sitting = calm * sit",
@@ -149,6 +148,16 @@
         "head": { "pitch": -14, "offset": [0, -1, 0] },
         "right_ear": { "roll": 22 },
         "left_ear": { "roll": -22 }
+      }
+    },
+    {
+      "name": "bite",
+      "weight": "bite",
+      "parts": {
+        "body": { "offset": [3, 0, 0] },
+        "head": { "pitch": -12, "offset": [3, -1, 0] },
+        "right_ear": { "pitch": -14 },
+        "left_ear": { "pitch": -14 }
       }
     },
     {

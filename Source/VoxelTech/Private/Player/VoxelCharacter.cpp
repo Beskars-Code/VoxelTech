@@ -101,6 +101,7 @@ AVoxelCharacter::AVoxelCharacter()
 	HotbarScrollAction = MakeAction(*this, TEXT("HotbarScroll"), EInputActionValueType::Axis1D);
 	InventoryAction = MakeAction(*this, TEXT("Inventory"));
 	PickAction = MakeAction(*this, TEXT("Pick"));
+	DropAction = MakeAction(*this, TEXT("Drop"));
 	HudAction = MakeAction(*this, TEXT("Hud"));
 	ScreenshotAction = MakeAction(*this, TEXT("Screenshot"));
 	StatsAction = MakeAction(*this, TEXT("Stats"));
@@ -130,6 +131,7 @@ AVoxelCharacter::AVoxelCharacter()
 	Controls->MapKey(MenuAction, EKeys::Escape);
 	Controls->MapKey(HotbarScrollAction, EKeys::MouseWheelAxis);
 	Controls->MapKey(PickAction, EKeys::MiddleMouseButton);
+	Controls->MapKey(DropAction, EKeys::Q);
 	Controls->MapKey(HudAction, EKeys::F1);
 	Controls->MapKey(ScreenshotAction, EKeys::F2);
 	Controls->MapKey(StatsAction, EKeys::F3);
@@ -231,6 +233,7 @@ void AVoxelCharacter::Tick(float DeltaSeconds)
 	{
 		Motion->SetFlying(false);
 	}
+	Motion->SetSpeed(GetWorld()->GetSubsystem<UVoxelAbilitiesSubsystem>()->GetSpeedMultiplier());
 	UpdateSprint(DeltaSeconds);
 	Body->SetSwinging(Building->IsSwinging());
 	Body->SetActions((IsCrouching() ? EVoxelAction::Crouch : 0) | (Building->IsPlacing() ? EVoxelAction::Place : 0));
@@ -250,12 +253,16 @@ bool AVoxelCharacter::IsCrouching() const
 	return bDescendHeld && !Motion->IsFlying();
 }
 
-void AVoxelCharacter::UpdateSprint(float DeltaSeconds)
+bool AVoxelCharacter::CanSprint() const
 {
 	// As in Minecraft: sprinting lasts while the player goes forward, standing in the world and not crouching
 	// or flying; releasing Ctrl does not end it.
-	const bool bCanSprint = ForwardInput > 0.f && bArrived && !bDescendHeld && !Motion->IsFlying();
-	Motion->SetSprinting(bCanSprint && (bRunHeld || Motion->IsSprinting()));
+	return ForwardInput > 0.f && bArrived && !bDescendHeld && !Motion->IsFlying();
+}
+
+void AVoxelCharacter::UpdateSprint(float DeltaSeconds)
+{
+	Motion->SetSprinting(CanSprint() && (bRunHeld || Motion->IsSprinting()));
 	ForwardInput = 0.f;
 	const float FieldOfView = UVoxelUserSettings::Get().GetOptions().FieldOfView * (Motion->IsSprinting() ? SprintFieldOfViewScale : 1.f);
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, FieldOfView, DeltaSeconds, FieldOfViewEaseRate));
@@ -372,6 +379,14 @@ void AVoxelCharacter::PickBlock()
 	Building->PickBlock();
 }
 
+void AVoxelCharacter::DropHeld()
+{
+	// As in Minecraft: Q throws one of the item in hand where the player looks, Ctrl+Q the whole stack.
+	const APlayerController* Player = Cast<APlayerController>(Controller);
+	const bool bWholeStack = Player && (Player->IsInputKeyDown(EKeys::LeftControl) || Player->IsInputKeyDown(EKeys::RightControl));
+	GetWorld()->GetSubsystem<UVoxelItemsSubsystem>()->DropFromHotbar(Building->GetSelectedSlot(), bWholeStack, GetControlRotation().Yaw);
+}
+
 void AVoxelCharacter::ToggleHud()
 {
 	if (ULocalPlayer* LocalPlayer = FindLocalPlayer())
@@ -452,6 +467,7 @@ void AVoxelCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	Input->BindAction(MenuAction, ETriggerEvent::Started, this, &AVoxelCharacter::OpenMenu);
 	Input->BindAction(HotbarScrollAction, ETriggerEvent::Triggered, this, &AVoxelCharacter::ScrollHotbar);
 	Input->BindAction(PickAction, ETriggerEvent::Started, this, &AVoxelCharacter::PickBlock);
+	Input->BindAction(DropAction, ETriggerEvent::Started, this, &AVoxelCharacter::DropHeld);
 	Input->BindAction(HudAction, ETriggerEvent::Started, this, &AVoxelCharacter::ToggleHud);
 	Input->BindAction(ScreenshotAction, ETriggerEvent::Started, this, &AVoxelCharacter::TakeScreenshot);
 	Input->BindAction(StatsAction, ETriggerEvent::Started, this, &AVoxelCharacter::ToggleStats);

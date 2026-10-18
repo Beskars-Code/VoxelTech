@@ -3,15 +3,19 @@
 //! decides the recipe (`content::Content::match_grid`); a request takes the
 //! grid's items at once and joins the player's queue, which makes one craft
 //! at a time (`queue.rs`). Only `hand` recipes exist so far: a workbench is a
-//! new `Station` in `crates/content` and its own check in `check_station`.
+//! new `Station` in `crates/content` and its own check in `check_station`. A
+//! recipe cell may take any item of a tag (`#c:planks`); each job remembers what
+//! it took (`inputs.rs`).
 
+mod fill;
+mod inputs;
 mod queue;
 
 use content::{Recipe, Station};
 use spacetimedb::{Identity, ReducerContext, Timestamp, ViewContext};
 
 use crate::definitions::content;
-use crate::items::{CraftingGrid, count_carried, give_items, put_in_grid, return_grid, return_what_fits, take_carried};
+use crate::items::{CraftingGrid, give_items, return_grid, return_what_fits};
 
 /// Crafts a player asked for, made one after another. Private: each player
 /// reads only their own queue through the `my_craft_job` view.
@@ -48,26 +52,23 @@ pub fn craft_grid(ctx: &ReducerContext, all: bool) -> Result<(), String> {
     let recipe = content().match_grid(&grid.items()).ok_or("what is in your crafting grid makes nothing")?;
     check_station(recipe)?;
     let times = if all { grid.crafts_allowed() } else { 1 };
+    let job = queue::add_job(ctx, ctx.sender(), recipe, times);
+    inputs::record(ctx, job, &grid.items());
     grid.take_from_each(ctx, times);
-    queue::add_job(ctx, ctx.sender(), recipe, times);
     Ok(())
 }
 
 /// Puts a recipe's items in your crafting grid from your backpack and hotbar:
 /// one set, or with `all` as many as you carry (each cell up to a full
-/// stack). What was in the grid goes back first; refused when it does not
-/// fit, or when you lack even one set.
+/// stack). A cell taking a tag gets one of its items, the kind you carry most first (`fill.rs`). What was
+/// in the grid goes back first; refused when it does not fit, or when you lack even one set.
 #[spacetimedb::reducer]
 pub fn fill_grid(ctx: &ReducerContext, recipe: String, all: bool) -> Result<(), String> {
     let player = ctx.sender();
     let recipe = hand_recipe(&recipe)?;
     return_grid(ctx, player)?;
-    let sets = if all { most_sets(ctx, player, recipe)? } else { 1 };
     // A missing ingredient returns an error, which undoes everything above.
-    for (item, cells) in recipe.shape.ingredients() {
-        take_carried(ctx, player, item, cells * sets)?;
-    }
-    put_in_grid(ctx, player, &recipe.shape.layout(), sets)
+    fill::fill(ctx, player, recipe, all)
 }
 
 /// Puts what is in your crafting grid back in your backpack, then your
@@ -85,24 +86,22 @@ pub fn cancel_craft(ctx: &ReducerContext, job: u64) -> Result<(), String> {
     if job.owner != ctx.sender() {
         return Err("that craft is not yours".to_string());
     }
-    // A recipe removed since the job started has nothing to give back.
-    let ingredients = content().recipe(&job.recipe).map(|recipe| recipe.shape.ingredients()).unwrap_or_default();
-    for (item, cells) in ingredients {
-        give_items(ctx, job.owner, item, cells * job.remaining).map_err(|reason| format!("no room to give the ingredients back: {reason}"))?;
+    for (item, per_craft) in taken(ctx, &job) {
+        give_items(ctx, job.owner, &item, per_craft * job.remaining).map_err(|reason| format!("no room to give the ingredients back: {reason}"))?;
     }
     queue::end_job(ctx, job);
     Ok(())
 }
 
-/// The most sets of a recipe's items a player carries, each cell holding at
-/// most one full stack; at least 1, so lacking a set is refused when taking it.
-fn most_sets(ctx: &ReducerContext, player: Identity, recipe: &Recipe) -> Result<u32, String> {
-    let mut most = u32::MAX;
-    for (item, cells) in recipe.shape.ingredients() {
-        let stack = content().item(item).map_or(1, |found| found.stack);
-        most = most.min(count_carried(ctx, player, item)? / cells).min(stack);
+/// What each craft of a job took. A job queued before that was recorded gives back its recipe's items (a tag's
+/// first), and one whose recipe was removed since gives nothing.
+fn taken(ctx: &ReducerContext, job: &CraftJob) -> Vec<(String, u32)> {
+    let recorded = inputs::taken(ctx, job.id);
+    if !recorded.is_empty() {
+        return recorded;
     }
-    Ok(most.max(1))
+    let ingredients = content().recipe(&job.recipe).map(|recipe| recipe.shape.ingredients()).unwrap_or_default();
+    ingredients.into_iter().map(|(ingredient, cells)| (ingredient.items()[0].clone(), cells)).collect()
 }
 
 /// A recipe the caller can make with their hands.

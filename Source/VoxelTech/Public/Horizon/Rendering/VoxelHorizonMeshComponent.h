@@ -14,9 +14,10 @@ public:
 	UVoxelHorizonMeshComponent();
 	void SetMeshes(FVoxelHorizonMeshes&& Meshes);
 	void OnComponentDestroyed(bool bDestroyingHierarchy) override;
+	void OnUnregister() override;
 	FPrimitiveSceneProxy* CreateSceneProxy() override;
 	FBoxSphereBounds CalcBounds(const FTransform& LocalToWorld) const override;
-	int32 GetNumMaterials() const override { return 2; }
+	int32 GetNumMaterials() const override { return 3; }
 	const FVoxelHorizonMeshes& GetMeshes() const { return Data.Get(); }
 
 private:

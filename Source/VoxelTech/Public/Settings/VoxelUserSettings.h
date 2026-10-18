@@ -32,7 +32,7 @@ struct FVoxelGameOptions
 
 	/** How far the far terrain reaches, in meters, 0 for the whole world: voxel.Horizon.Distance. */
 	UPROPERTY()
-	int32 FarTerrainMeters = 0;
+	int32 FarTerrainMeters = 8000;
 
 	/** Whether visual effects draw (a torch's fire, falling leaves, debris): voxel.Effects.Draw. */
 	UPROPERTY()

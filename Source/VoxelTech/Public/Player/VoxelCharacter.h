@@ -37,7 +37,7 @@ enum class EVoxelView : uint8
  * (double-tap to fly when allowed, then Space rises and Shift sinks), left
  * click breaks, right click places,
  * 1 to 9 and the wheel pick the hotbar slot, the middle button picks the block
- * aimed at, F5 changes the view, Tab or E opens the inventory (the creative one
+ * aimed at, Q drops one of the item in hand (Ctrl+Q the whole stack), F5 changes the view, Tab or E opens the inventory (the creative one
  * in creative), T or Enter opens the chat and / opens it ready for a command,
  * Esc opens the game menu, F1 hides the HUD, F2 saves a screenshot (in
  * Saved/Screenshots), F3 shows the frame rate and thread times, F11 switches
@@ -84,6 +84,7 @@ private:
 	void SetRunHeld(bool bHeld);
 	/** Starts or ends sprinting from this frame's input, then widens or narrows the view to match. */
 	void UpdateSprint(float DeltaSeconds);
+	bool CanSprint() const;
 	void SetDescend(bool bHeld);
 	void UpdateRise();
 	void CycleView();
@@ -93,6 +94,7 @@ private:
 	void SelectHotbarSlot(int32 Slot);
 	void ScrollHotbar(const FInputActionValue& Value);
 	void PickBlock();
+	void DropHeld();
 	void ToggleHud();
 	void TakeScreenshot();
 	void ToggleStats();
@@ -174,6 +176,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UInputAction> PickAction;
+
+	UPROPERTY()
+	TObjectPtr<UInputAction> DropAction;
 
 	UPROPERTY()
 	TObjectPtr<UInputAction> HudAction;

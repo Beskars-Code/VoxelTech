@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/galena",
+  "name": "Galena Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/galena"
+  ]
+}

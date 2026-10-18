@@ -164,6 +164,7 @@ pub struct VtEntityInfo {
     eye_height: f32,
     part_count: u32,
     equipment_slot_count: u32,
+    name: VtText,
 }
 
 /// # Safety
@@ -177,6 +178,7 @@ pub unsafe extern "C" fn vt_entity_info(gameplay: *const VtGameplay, entity_inde
         eye_height: entity.body.eye_height,
         part_count: entity.parts.len() as u32,
         equipment_slot_count: entity.equipment.slots.len() as u32,
+        name: VtText { data: entity.name.as_ptr(), length: entity.name.len() },
     }
 }
 
@@ -447,6 +449,8 @@ pub struct VtMoveInput {
     /// Fly instead of walk (only creatures with a fly speed); `rise` is 1 up, -1 down.
     fly: bool,
     rise: f64,
+    /// Multiplies the speed along x and z (walking, running, flying); 1 is normal.
+    speed: f64,
 }
 
 /// Returns the palette number of the block at a position, 0 for air.
@@ -486,7 +490,7 @@ pub unsafe extern "C" fn vt_entity_step(
     let physics: Physics = world.physics;
     let blocks = CallbackBlocks { solid: &gameplay.solid, block_at, context };
     let state = Motion { position: motion.position, velocity: motion.velocity, on_ground: motion.on_ground };
-    let input = Input { direction: input.direction, jump: input.jump, sprint: input.sprint, fly: input.fly, rise: input.rise };
+    let input = Input { direction: input.direction, jump: input.jump, sprint: input.sprint, fly: input.fly, rise: input.rise, speed: input.speed };
     let next = movement::step(&entity.body, &entity.movement, &physics, state, input, &blocks);
     VtMotion { position: next.position, velocity: next.velocity, on_ground: next.on_ground }
 }

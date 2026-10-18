@@ -13,6 +13,7 @@ mod server_owner;
 mod sky;
 mod weather;
 mod world;
+mod world_items;
 
 use spacetimedb::ReducerContext;
 
@@ -37,5 +38,6 @@ fn sync_with_definitions(ctx: &ReducerContext) -> Result<(), String> {
     definitions::publish_definition_files(ctx);
     block_palette::sync_block_palette(ctx)?;
     world::create_home_world(ctx);
+    creatures::sync_creatures(ctx);
     Ok(())
 }

@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/spodumene",
+  "name": "Spodumene Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/spodumene"
+  ]
+}

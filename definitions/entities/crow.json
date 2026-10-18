@@ -1,0 +1,244 @@
+{
+  "id": "voxeltech:crow",
+  "name": "Crow",
+  "body": {
+    "width": 0.45,
+    "height": 0.45,
+    "eye_height": 0.42
+  },
+  "movement": {
+    "walk": {
+      "speed": 2,
+      "jump_speed": 7,
+      "fly_speed": 6,
+      "hops": {
+        "length": 0.8,
+        "rest": 0.35
+      }
+    }
+  },
+  "appearance": {
+    "slots": [
+      "skin"
+    ],
+    "default": {
+      "skin": "voxeltech:crow_black"
+    }
+  },
+  "equipment": {
+    "slots": []
+  },
+  "parts": [
+    {
+      "name": "body",
+      "size": [
+        10,
+        6,
+        7
+      ],
+      "at": [
+        -5,
+        5,
+        -3
+      ],
+      "pivot": [
+        0,
+        5.5,
+        0.5
+      ]
+    },
+    {
+      "name": "head",
+      "size": [
+        10,
+        6,
+        5
+      ],
+      "at": [
+        3,
+        8,
+        -2
+      ],
+      "pivot": [
+        4.5,
+        9.5,
+        0.5
+      ],
+      "parent": "body"
+    },
+    {
+      "name": "right_wing",
+      "size": [
+        12,
+        5,
+        1
+      ],
+      "at": [
+        -8,
+        6,
+        4
+      ],
+      "pivot": [
+        2.5,
+        10.5,
+        4
+      ],
+      "parent": "body",
+      "bend": {
+        "name": "right_wingtip",
+        "below": 2
+      }
+    },
+    {
+      "name": "left_wing",
+      "size": [
+        12,
+        5,
+        1
+      ],
+      "at": [
+        -8,
+        6,
+        -4
+      ],
+      "pivot": [
+        2.5,
+        10.5,
+        -3
+      ],
+      "parent": "body",
+      "bend": {
+        "name": "left_wingtip",
+        "below": 2
+      }
+    },
+    {
+      "name": "tail",
+      "size": [
+        10,
+        2,
+        3
+      ],
+      "at": [
+        -14,
+        6,
+        -1
+      ],
+      "pivot": [
+        -4.5,
+        7,
+        0.5
+      ],
+      "parent": "body"
+    },
+    {
+      "name": "right_leg",
+      "size": [
+        4,
+        6,
+        1
+      ],
+      "at": [
+        -1,
+        0,
+        2
+      ],
+      "pivot": [
+        0.5,
+        5.5,
+        2.5
+      ],
+      "parent": "body"
+    },
+    {
+      "name": "left_leg",
+      "size": [
+        4,
+        6,
+        1
+      ],
+      "at": [
+        -1,
+        0,
+        -1
+      ],
+      "pivot": [
+        0.5,
+        5.5,
+        -0.5
+      ],
+      "parent": "body"
+    }
+  ],
+  "animation": "voxeltech:songbird",
+  "stride": 0.5,
+  "life": {
+    "health": 20,
+    "temperament": "passive",
+    "category": "ambient",
+    "sight": 20,
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 3,
+        "radius": 8
+      },
+      {
+        "goal": "graze",
+        "weight": 2,
+        "on": [
+          "#voxeltech:grazing"
+        ]
+      },
+      {
+        "goal": "perch",
+        "weight": 2,
+        "radius": 20,
+        "on": [
+          "#c:leaves",
+          "#c:logs"
+        ]
+      },
+      {
+        "goal": "fly_around",
+        "weight": 2,
+        "radius": 24,
+        "height": [
+          5,
+          14
+        ]
+      },
+      {
+        "goal": "look_around",
+        "weight": 2
+      },
+      {
+        "goal": "idle",
+        "weight": 1
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block"
+        ],
+        "biomes": [
+          "voxeltech:plains",
+          "voxeltech:prairie",
+          "voxeltech:pumpkin_patch",
+          "voxeltech:shrubland",
+          "voxeltech:forest",
+          "voxeltech:birch_forest",
+          "voxeltech:autumn_maple_woods",
+          "voxeltech:gloomy_woods"
+        ],
+        "time": "day",
+        "group": [
+          2,
+          4
+        ],
+        "weight": 5
+      }
+    ]
+  }
+}

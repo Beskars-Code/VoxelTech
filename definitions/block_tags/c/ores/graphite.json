@@ -1,0 +1,8 @@
+{
+  "id": "c:ores/graphite",
+  "name": "Graphite Ore",
+  "items": true,
+  "values": [
+    "voxeltech:ore/graphite"
+  ]
+}

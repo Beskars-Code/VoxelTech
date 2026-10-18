@@ -2,7 +2,7 @@
   "id": "voxeltech:frog",
   "name": "Frog",
   "body": { "width": 0.5, "height": 0.4, "eye_height": 0.36 },
-  "movement": { "walk": { "speed": 2.5, "jump_speed": 9 } },
+  "movement": { "walk": { "speed": 2.5, "run_speed": 3.5, "jump_speed": 9, "hops": { "length": 2.2, "rest": 0.9 } } },
   "appearance": {
     "slots": ["skin"],
     "default": { "skin": "voxeltech:frog_green" }
@@ -20,5 +20,55 @@
     { "name": "back_right_leg", "size": [14, 7, 4], "at": [-10, 0, 6], "pivot": [-6, 5, 7], "parent": "body", "bend": { "name": "back_right_foot", "below": 2 } },
     { "name": "back_left_leg", "size": [14, 7, 4], "at": [-10, 0, -10], "pivot": [-6, 5, -7], "parent": "body", "bend": { "name": "back_left_foot", "below": 2 } }
   ],
-  "animation": "voxeltech:frog"
+  "animation": "voxeltech:frog",
+  "life": {
+    "health": 50,
+    "temperament": "passive",
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 3,
+        "radius": 8
+      },
+      {
+        "goal": "idle",
+        "weight": 3,
+        "seconds": [
+          3,
+          10
+        ]
+      },
+      {
+        "goal": "look_around",
+        "weight": 1
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block",
+          "voxeltech:mud",
+          "voxeltech:peat"
+        ],
+        "biomes": [
+          "voxeltech:swamp",
+          "voxeltech:bayou",
+          "voxeltech:cypress_wetland",
+          "voxeltech:peat_bog",
+          "voxeltech:hot_springs"
+        ],
+        "group": [
+          1,
+          3
+        ],
+        "weight": 10,
+        "near": {
+          "blocks": [
+            "voxeltech:water"
+          ],
+          "within": 6
+        }
+      }
+    ]
+  }
 }

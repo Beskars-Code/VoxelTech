@@ -1,44 +1,30 @@
 #pragma once
 
 #include "Horizon/VoxelHorizonCore.h"
-#include "LocalVertexFactory.h"
-#include "RenderResource.h"
+#include "VoxelHorizonFaceVertexFactory.h"
 
-/** Rebuildable GPU streams backed by one immutable tile mesh. */
-class FVoxelHorizonBuffers final : public FLocalVertexFactory
+/** One rebuildable packed-face GPU buffer backed by its immutable CPU mesh. */
+class FVoxelHorizonBuffers final
 {
 public:
-	FVoxelHorizonBuffers(TSharedRef<const FVoxelHorizonMesh, ESPMode::ThreadSafe> InMesh, ERHIFeatureLevel::Type Level);
+	FVoxelHorizonBuffers(TSharedRef<const FVoxelHorizonMesh, ESPMode::ThreadSafe> Mesh,
+		const FVoxelHorizonGrid& Grid, ERHIFeatureLevel::Type Level);
 	void Initialize();
 	void Release();
-	void InitRHI(FRHICommandListBase& RHICmdList) override;
-	void ReleaseRHI() override;
-	const FIndexBuffer* GetIndexBuffer() const { return &Indices; }
+	const FVertexFactory* GetVertexFactory() const { return &Factory; }
+	const FIndexBuffer* GetIndexBuffer() const { return Factory.GetIndexBuffer(); }
 
 private:
-	class FPreVertexBuffer final : public FVertexBufferWithSRV
+	class FFaceBuffer final : public FVertexBuffer
 	{
 	public:
-		FPreVertexBuffer() { SetInitPhase(EInitPhase::Pre); }
-	};
-	class FPreIndexBuffer final : public FIndexBuffer
-	{
-	public:
-		FPreIndexBuffer() { SetInitPhase(EInitPhase::Pre); }
+		explicit FFaceBuffer(TSharedRef<const FVoxelHorizonMesh, ESPMode::ThreadSafe> InMesh);
+		void InitRHI(FRHICommandListBase& RHICmdList) override;
+
+	private:
+		TSharedRef<const FVoxelHorizonMesh, ESPMode::ThreadSafe> Mesh;
 	};
 
-	void InitPositions(FRHICommandListBase& RHICmdList);
-	void InitTangents(FRHICommandListBase& RHICmdList);
-	void InitUVs(FRHICommandListBase& RHICmdList);
-	void InitColors(FRHICommandListBase& RHICmdList);
-	void InitIndices(FRHICommandListBase& RHICmdList);
-	void BindBuffers();
-	int64 RequestedBytes() const;
-
-	TSharedRef<const FVoxelHorizonMesh, ESPMode::ThreadSafe> Mesh;
-	FPreVertexBuffer Positions;
-	FPreVertexBuffer Tangents;
-	FPreVertexBuffer UVs;
-	FPreVertexBuffer Colors;
-	FPreIndexBuffer Indices;
+	FFaceBuffer Faces;
+	FVoxelHorizonFaceVertexFactory Factory;
 };

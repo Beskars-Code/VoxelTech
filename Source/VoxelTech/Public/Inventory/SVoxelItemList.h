@@ -23,7 +23,8 @@ enum class EVoxelListSource : uint8
 };
 
 /**
- * A list of items like JEI's: a search box (words match the name; @blocks and @items keep one kind), as
+ * A list of items like JEI's: a search box (words match the name; @blocks and @items keep one kind; #planks
+ * keeps the items of the item tags whose ID contains "planks"), as
  * many rows of entries as its height allows, and pages. What a click does is up to the screen: take a stack
  * in creative, show recipes in survival.
  */
@@ -61,6 +62,8 @@ private:
 	TSharedRef<SWidget> MakePager();
 	TSharedRef<SWidget> MakeEntry(const FEntry& Entry) const;
 	void Search(const FString& Text);
+	/** The items of every item tag whose ID contains Part, such as all planks for "planks" or all ores for "c:ores". */
+	TSet<FString> ItemsTagged(const FString& Part) const;
 	void Turn(int32 By);
 	void Fill();
 	/** Fills the list again when the source that changed (the bookmarks or the history) is the one shown. */
@@ -87,8 +90,10 @@ private:
 	TSharedPtr<SUniformGridPanel> Grid;
 	TSharedPtr<STextBlock> Empty;
 	EVoxelListSource Source = EVoxelListSource::All;
-	/** The search's words without the @kind ones. */
+	/** The search's words without the @kind and #tag ones. */
 	TArray<FString> Words;
+	/** For each #tag word, the items it matches: those of every item tag whose ID contains the rest of the word. */
+	TArray<TSet<FString>> Tagged;
 	/** The kind the search text asked for with @. */
 	TOptional<EKind> SearchedKind;
 	int32 Rows = 1;

@@ -2,7 +2,7 @@
   "id": "voxeltech:dodo",
   "name": "Dodo",
   "body": { "width": 0.7, "height": 1.0, "eye_height": 0.87 },
-  "movement": { "walk": { "speed": 1.8, "jump_speed": 6 } },
+  "movement": { "walk": { "speed": 1.8, "run_speed": 3.5, "jump_speed": 6 } },
   "appearance": {
     "slots": ["skin"],
     "default": { "skin": "voxeltech:dodo_classic" }
@@ -18,5 +18,49 @@
     {"name": "left_leg", "size": [10, 12, 8], "at": [-4, 0, -8], "pivot": [-0.5, 11, -4.5]}
   ],
   "animation": "voxeltech:bird",
-  "stride": 0.67
+  "stride": 0.67,
+  "life": {
+    "health": 40,
+    "temperament": "passive",
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 3,
+        "radius": 10
+      },
+      {
+        "goal": "graze",
+        "weight": 2,
+        "on": [
+          "#voxeltech:grazing"
+        ]
+      },
+      {
+        "goal": "idle",
+        "weight": 2
+      },
+      {
+        "goal": "look_around",
+        "weight": 1
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block",
+          "#c:sands"
+        ],
+        "biomes": [
+          "voxeltech:tropical_beach",
+          "voxeltech:atoll_beach",
+          "voxeltech:jungle"
+        ],
+        "group": [
+          2,
+          3
+        ],
+        "weight": 5
+      }
+    ]
+  }
 }

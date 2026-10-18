@@ -3,6 +3,7 @@
   "name": "Grass Tuft",
   "opaque": false,
   "plant": true,
+  "placement": { "hangs_on": ["top"], "replaceable": true, "stands_on": ["#voxeltech:fertile"] },
   "model": {
     "colors": {},
     "steps": []

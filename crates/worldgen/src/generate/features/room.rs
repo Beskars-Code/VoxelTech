@@ -6,10 +6,10 @@
 //! its own room, so each one looks only at the grids wider than its own and stays
 //! a pure function of the seed and its neighborhood (Rule 4).
 
-use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
-use super::{Grid, Part, PlacedFeature, Site, feature_in_cell};
+use super::{Grid, Part, PlacedFeature, Site, try_feature_in_cell};
+use crate::generate::QueryWork;
 
 type Cell = (i64, i32, i64);
 
@@ -21,31 +21,33 @@ struct Taken {
 }
 
 impl Taken {
-    fn of(feature: &PlacedFeature) -> Self {
+    fn of(feature: &PlacedFeature, work: &QueryWork<'_>) -> Option<Self> {
         let mut taken = Self::default();
-        feature.blocks(|x, y, z, _, part| {
-            taken.any.insert((x, y, z));
+        feature.try_blocks(work, |x, y, z, _, part| {
+            work.insert(&mut taken.any, (x, y, z))?;
             if part != Part::Soft {
-                taken.hard.insert((x, y, z));
+                work.insert(&mut taken.hard, (x, y, z))?;
             }
-        });
-        taken
+            Some(())
+        })?;
+        Some(taken)
     }
 
     /// Whether `feature` puts a block in one of these cells, leaves on leaves aside.
-    fn meets(&self, feature: &PlacedFeature) -> bool {
+    fn meets(&self, feature: &PlacedFeature, work: &QueryWork<'_>) -> Option<bool> {
         let mut meets = false;
-        feature.blocks(|x, y, z, _, part| {
+        feature.try_blocks(work, |x, y, z, _, part| {
             meets = meets || if part == Part::Soft { self.hard.contains(&(x, y, z)) } else { self.any.contains(&(x, y, z)) };
-        });
-        meets
+            Some(())
+        })?;
+        Some(meets)
     }
 }
 
 /// A feature that stands first, with its cells drawn once it comes near another.
 struct Rival<'s> {
     feature: Found<'s>,
-    taken: OnceCell<Taken>,
+    taken: Option<Taken>,
 }
 
 enum Found<'s> {
@@ -61,10 +63,12 @@ impl Rival<'_> {
         }
     }
 
-    fn crowds(&self, feature: &PlacedFeature) -> bool {
+    fn crowds(&mut self, feature: &PlacedFeature, work: &QueryWork<'_>) -> Option<bool> {
         let rival = self.feature();
         let near = |a: i64, b: i64| (a - b).abs() <= rival.reach + feature.reach;
-        near(rival.x, feature.x) && near(rival.z, feature.z) && self.taken.get_or_init(|| Taken::of(rival)).meets(feature)
+        if !near(rival.x, feature.x) || !near(rival.z, feature.z) { return Some(false); }
+        if self.taken.is_none() { self.taken = Some(Taken::of(self.feature(), work)?); }
+        self.taken.as_ref().expect("initialized occupancy").meets(feature, work)
     }
 }
 
@@ -76,9 +80,10 @@ pub(super) struct Rivals<'s> {
 }
 
 impl<'s> Rivals<'s> {
-    pub(super) fn new(standing: &'s [PlacedFeature]) -> Self {
-        let standing = standing.iter().map(|feature| Rival { feature: Found::Standing(feature), taken: OnceCell::new() }).collect();
-        Self { standing, cells: HashMap::new() }
+    pub(super) fn new(standing: &'s [PlacedFeature], work: &QueryWork<'_>) -> Option<Self> {
+        let mut rivals = work.capacity(standing.len())?;
+        for feature in standing { work.step()?; rivals.push(Rival { feature: Found::Standing(feature), taken: None }); }
+        Some(Self { standing: rivals, cells: HashMap::new() })
     }
 
     /// Whether `feature` must give way to a standing feature or one on a `wider` grid.
@@ -88,23 +93,34 @@ impl<'s> Rivals<'s> {
         wider: &[Grid],
         (seed, height): (u64, i32),
         site: &impl Fn(i64, i64) -> Option<Site<'a>>,
-    ) -> bool {
-        if self.standing.iter().any(|rival| rival.crowds(feature)) {
-            return true;
+        work: &QueryWork<'_>,
+    ) -> Option<bool> {
+        for rival in &mut self.standing { work.step()?; if rival.crowds(feature, work)? { return Some(true); } }
+        for &grid in wider {
+            if self.crowd_grid(feature, grid, (seed, height), site, work)? { return Some(true); }
         }
-        for &Grid { spacing, reach } in wider {
-            let cells = |at: i64| (at - feature.reach - reach).div_euclid(spacing)..=(at + feature.reach + reach).div_euclid(spacing);
-            for cell_z in cells(feature.z) {
-                for cell_x in cells(feature.x) {
-                    let rival = self.cells.entry((spacing, cell_x, cell_z)).or_insert_with(|| {
-                        feature_in_cell(seed, height, spacing, (cell_x, cell_z), site).map(|placed| Rival { feature: Found::Placed(placed), taken: OnceCell::new() })
-                    });
-                    if rival.as_ref().is_some_and(|rival| rival.crowds(feature)) {
-                        return true;
-                    }
-                }
+        Some(false)
+    }
+
+    fn crowd_grid<'a>(&mut self, feature: &PlacedFeature, Grid { spacing, reach }: Grid, (seed, height): (u64, i32), site: &impl Fn(i64, i64) -> Option<Site<'a>>, work: &QueryWork<'_>) -> Option<bool> {
+        let cells = |at: i64| (at - feature.reach - reach).div_euclid(spacing)..=(at + feature.reach + reach).div_euclid(spacing);
+        for cell_z in cells(feature.z) {
+            for cell_x in cells(feature.x) {
+                work.step()?;
+                let rival = self.rival((spacing, cell_x, cell_z), (seed, height), site, work)?;
+                let Some(rival) = rival else { continue; };
+                if rival.crowds(feature, work)? { return Some(true); }
             }
         }
-        false
+        Some(false)
+    }
+
+    fn rival<'a>(&mut self, key: (i64, i64, i64), (seed, height): (u64, i32), site: &impl Fn(i64, i64) -> Option<Site<'a>>, work: &QueryWork<'_>) -> Option<&mut Option<Rival<'s>>> {
+        if !self.cells.contains_key(&key) {
+            work.map_room(&mut self.cells)?;
+            let placed = try_feature_in_cell(seed, height, key.0, (key.1, key.2), site, work)?;
+            self.cells.insert(key, placed.map(|placed| Rival { feature: Found::Placed(placed), taken: None }));
+        }
+        self.cells.get_mut(&key)
     }
 }
