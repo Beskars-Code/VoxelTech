@@ -144,7 +144,7 @@ Create the distant-terrain materials as well, with the editor still closed:
 & "Z:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\VoxelTech.uproject" -run=pythonscript -script="$PWD\Tools\assets\setup_horizon_assets.py" -unattended -nosplash -nullrhi
 ```
 
-This creates `Content/Horizon/` and exits. Run it again after changing `Tools/assets/setup_horizon_assets.py`. The horizon covers the whole world by default, including unexplored terrain. Detail follows the camera's altitude and projection, so climbing high enough reveals all of Terra. `voxel.Horizon 0` in Unreal's console turns it off, and `voxel.Horizon 1` turns it on. `voxel.Horizon.Distance 0` keeps whole-world coverage; a positive value limits the radius in meters.
+This creates `Content/Horizon/` (the two far terrain materials and their parameter collection) and exits. Run it again after changing `Tools/assets/setup_horizon_assets.py`. The horizon draws land out to 8 km by default (`voxel.Horizon.Distance 8000`), including terrain nobody has explored, because the game builds it from the world generator. Far land sinks below the horizon like on a planet, and the game keeps the tiles it built in `Saved/HorizonCache/`, so a later start reads them from disk. `voxel.Horizon 0` in Unreal's console turns it off, and `voxel.Horizon 1` turns it on. `voxel.Horizon.Distance 0` reaches the whole world; a positive value sets the reach in meters.
 
 ## 2. Open the project in Unreal
 

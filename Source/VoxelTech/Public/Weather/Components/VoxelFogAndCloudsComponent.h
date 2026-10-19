@@ -35,6 +35,9 @@ private:
 	void FindClouds(UWorld& World);
 	void ApplyFog(const FVoxelWeatherSample& Weather);
 	void ApplyDistanceFog(float UnderRock);
+	/** Where the height fog starts, in centimeters: well into the far terrain's reach in clear air, nearer as the
+	 *  weather's own fog thickens, and the cave fog's start under rock. */
+	float FogStart(float WeatherFog, float UnderRock) const;
 
 	TWeakObjectPtr<UExponentialHeightFogComponent> Fog;
 	TWeakObjectPtr<UVolumetricCloudComponent> Clouds;

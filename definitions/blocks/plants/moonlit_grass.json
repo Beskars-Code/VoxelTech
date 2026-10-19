@@ -3,6 +3,7 @@
   "name": "Moonlit Grass",
   "random_rotation": true,
   "blends_with": ["voxeltech:grass_block", "voxeltech:podzol"],
+  "surface": "voxeltech:grass",
   "model": {
     "colors": {
       "dirt_dark": "#5e4129",

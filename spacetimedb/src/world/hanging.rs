@@ -15,7 +15,9 @@ use crate::world_items;
 
 /// Breaks every block that hung on the blocks at `gone`, unless they are still solid, giving each to `finder`
 /// (the player who broke them, in survival); one that does not fit in their inventory drops where it stood.
-pub(super) fn break_hanging(ctx: &ReducerContext, world_id: u32, mut gone: Vec<[i64; 3]>, finder: Option<Identity>) -> Result<(), String> {
+/// Returns the cells it emptied.
+pub(super) fn break_hanging(ctx: &ReducerContext, world_id: u32, mut gone: Vec<[i64; 3]>, finder: Option<Identity>) -> Result<Vec<[i64; 3]>, String> {
+    let mut broken = Vec::new();
     while let Some(support) = gone.pop() {
         if is_solid(ctx, world_id, support) {
             continue;
@@ -24,12 +26,14 @@ pub(super) fn break_hanging(ctx: &ReducerContext, world_id: u32, mut gone: Vec<[
             if let Some(hanging) = hanging_on(ctx, world_id, support, facing)
                 && !(hanging.block.stacks() && is_same_block(ctx, world_id, support, hanging.block))
             {
-                gone.extend(remove_whole(ctx, world_id, &hanging));
+                let emptied = remove_whole(ctx, world_id, &hanging);
+                broken.extend_from_slice(&emptied);
+                gone.extend(emptied);
                 give(ctx, world_id, finder, &hanging)?;
             }
         }
     }
-    Ok(())
+    Ok(broken)
 }
 
 /// The block next to `support` along `facing` when it hangs on `support`: it faces that way and was placed there.

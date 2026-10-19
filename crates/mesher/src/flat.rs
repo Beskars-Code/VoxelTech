@@ -1,13 +1,14 @@
 //! Flat faces: one quad per visible block face, textured from its tile in the
 //! atlas. See-through blocks (leaves) go in their own mesh, for a material that
 //! cuts out their gaps, and so do solid blocks that give light (lamps), for a
-//! mesh that casts no shadows so their own light gets out. Blocks with details also get a shell quad a little
-//! above each visible face, where the details material draws them. Each face
-//! knows the faces flush beside it, so textures can blend across the edge.
+//! mesh that casts no shadows so their own light gets out. Blocks with details also get a closed volume over each
+//! visible face, where the details material draws them: a shell quad a little above the face, and a skirt down to
+//! the face along each edge the block is open past. Each face knows the faces flush beside it, so textures can
+//! blend across the edge.
 
 use content::DETAIL_VOXELS;
 
-use crate::block_shape::BlockShape;
+use crate::block_shape::{BlockShape, Packed};
 use crate::direction::{DIRECTIONS, Direction};
 use crate::mesh_data::{MeshData, WHOLE_FACE};
 use crate::section::{BlockPosition, Section};
@@ -61,21 +62,41 @@ fn add_face(meshes: &mut FlatMeshes, section: &Section, (block, shape): (BlockPo
     // Like a block turned around its vertical axis: only the top and bottom turn, sides keep their way up.
     let turns = shape.random_rotation && direction.axis == 1;
     mesh.mark_last_quad(open, blends, turns, tiles(|other, direction| Some(other.tile(direction))));
-    if let Some(detail_tile) = shape.detail_tile(direction) {
-        let outward = if direction.positive { SHELL } else { -SHELL };
-        let ((shell_u, texture_u), (shell_v, texture_v)) = (shell_span(u, u_axis, open), shell_span(v, v_axis, open));
-        meshes.details.add_quad(direction, plane + outward, [shell_u, shell_v], [texture_u, texture_v], shape.face_color(direction), detail_tile);
-        meshes.details.mark_last_quad(open, blends, false, tiles(BlockShape::detail_tile));
+    if let Some(tile) = shape.detail_tile(direction) {
+        let color = shape.face_color(direction);
+        let face = DetailsFace { direction, plane, span: [u, v], open, blends, beside: tiles(BlockShape::detail_tile), color, tile };
+        add_details(&mut meshes.details, &face);
     }
 }
 
-/// A details shell's span along one axis of its face (the face spans `span` on
-/// `axis`), and its texture coordinates there. Past an outer edge (the block
-/// open on that side) the shell reaches on by its height, so it meets the shell
-/// of the face around the corner; a covered side keeps it within the face.
-fn shell_span(span: [f32; 2], axis: usize, open: u8) -> ([f32; 2], [f32; 2]) {
-    let [low, high] = [false, true].map(|positive| if open & (1 << Direction { axis, positive }.index()) != 0 { SHELL } else { 0.0 });
-    ([span[0] - low, span[1] + high], [-low, 1.0 + high])
+/// A face, as its details volume needs it: where it lies, its block's open sides, its flush neighbors and its tile.
+struct DetailsFace {
+    direction: Direction,
+    plane: f32,
+    span: [[f32; 2]; 2],
+    open: u8,
+    blends: u8,
+    beside: [f32; 4],
+    color: Packed,
+    tile: u32,
+}
+
+/// A face's details volume, closed wherever a ray can come in: the shell quad `SHELL` above the face, and along each
+/// edge its block is open past a skirt from the face up to the shell, so a ray coming in low from the side (a block
+/// standing alone, a ledge seen from below its top) reaches the details too. Covered edges need none: a flush
+/// neighbor's volume goes on there, or a block stands in the way. Skirts shade as part of the face (its normal, texture
+/// axes and coordinates), and every vertex says in its color's blue how deep in the volume it lies (0 on the shell,
+/// 255 on the face), where the material starts the ray's walk down to the face.
+fn add_details(details: &mut MeshData, face: &DetailsFace) {
+    let &DetailsFace { direction, plane, span, open, blends, beside, color, tile } = face;
+    let outward = if direction.positive { SHELL } else { -SHELL };
+    let shell = details.positions.len();
+    details.add_quad(direction, plane + outward, span, WHOLE_FACE, color, tile);
+    details.mark_last_quad(open, blends, false, beside);
+    details.set_last_quad_depth(0);
+    for edge in DIRECTIONS.into_iter().filter(|edge| edge.axis != direction.axis && open & (1 << edge.index()) != 0) {
+        details.add_skirt(shell, direction.axis, edge, -outward);
+    }
 }
 
 /// The blocks whose faces lie flush beside a block's face past its +u, -u, +v

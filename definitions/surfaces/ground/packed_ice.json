@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:packed_ice",
+  "roughness": 0.3,
+  "specular": 0.5,
+  "variation": 0.1,
+  "facets": 0.3
+}

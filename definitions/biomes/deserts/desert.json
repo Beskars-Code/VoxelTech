@@ -35,5 +35,5 @@
   ],
   "relief": {"hills": 0.7, "cliffs": 9},
   "map_color": "#e3cf8c",
-  "weather": {"wind": 1.15, "precipitation": 0}
+  "weather": {"wind": 1.15, "precipitation": 0, "fog": 0.08, "fog_color": "#e0b072"}
 }

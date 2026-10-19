@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:wood",
+  "roughness": 0.7,
+  "specular": 0.4,
+  "variation": 0.1,
+  "facets": 0.1
+}

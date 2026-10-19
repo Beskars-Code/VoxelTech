@@ -23,9 +23,16 @@ namespace
 	constexpr float BaseDensity = 0.008f;
 	/** How much thicker fog gets at full weather fog. */
 	constexpr float ThickestFog = 40.f;
-	/** The renderer divides density by 1000 and integrates with ln(2) before exp2. */
-	constexpr double DistanceFogTransmission = 0.01;
+	/** How much of the far terrain's light reaches the camera from the end of its range when the fog starts at the
+	 *  camera (about 45% in clear air, where FogStart pushes the start out): a light haze, since far terrain fades out
+	 *  by itself over its last stretch (M_VoxelHorizon) and the planet's curve hides the rest.
+	 *  The renderer divides density by 1000 and integrates with ln(2) before exp2. */
+	constexpr double DistanceFogTransmission = 0.25;
 	const double DistanceFogDensityScale = -10.0 * FMath::Loge(DistanceFogTransmission) / FMath::Square(FMath::Loge(2.0));
+	/** In clear air the height fog starts this share of the far terrain's reach away, so the nearer land stays crisp
+	 *  (as Distant Horizons keeps its first 40% clear); weather fog of ClearFogLimit or more starts it at the camera. */
+	constexpr double ClearShare = 0.4;
+	constexpr float ClearFogLimit = 0.4f;
 	/** Under rock: where the fog starts (centimeters) and how thick it is, even at every height, so far walls fade to
 	 *  black from about 120 m and are gone by about 350 m. */
 	constexpr float CaveFogStart = 12000.f;
@@ -91,7 +98,7 @@ void UVoxelFogAndCloudsComponent::ApplyFog(const FVoxelWeatherSample& Weather)
 	Fog->SetFogDensity(FMath::Lerp(FogDensity * (1.f + ThickestFog * Thickness), CaveFogDensity, UnderRock));
 	// Thick fog hangs lower and lies more evenly.
 	Fog->SetFogHeightFalloff(FogFalloff * FMath::Lerp(1.f, 0.6f, Weather.Fog) * Open);
-	Fog->SetStartDistance(CaveFogStart * UnderRock);
+	Fog->SetStartDistance(FogStart(Weather.Fog, UnderRock));
 	// Fog glows in the weather's color in the light that reaches it: clear weather's is the haze of the sky near the
 	// horizon, so far land fades into the sky behind it. The sun's light through the air tints it (red at sunset),
 	// storms and the night dim it, and the sky atmosphere adds its own blue.
@@ -99,6 +106,14 @@ void UVoxelFogAndCloudsComponent::ApplyFog(const FVoxelWeatherSample& Weather)
 	Fog->SetSkyAtmosphereAmbientContributionColorScale(FLinearColor::White * Open);
 	Fog->SetVolumetricFog(Weather.Fog > 0.12f && !Sky->IsUnderRock());
 	ApplyDistanceFog(UnderRock);
+}
+
+float UVoxelFogAndCloudsComponent::FogStart(float WeatherFog, float UnderRock) const
+{
+	const double Reach = GetWorld()->GetSubsystem<UVoxelHorizonSubsystem>()->GetFogRange();
+	const float Clearness = FMath::Square(FMath::Clamp(1.f - WeatherFog / ClearFogLimit, 0.f, 1.f));
+	const float Clear = static_cast<float>(Reach * 100.0 * ClearShare) * Clearness;
+	return FMath::Lerp(Clear, CaveFogStart, UnderRock);
 }
 
 void UVoxelFogAndCloudsComponent::ApplyDistanceFog(float UnderRock)
@@ -110,6 +125,7 @@ void UVoxelFogAndCloudsComponent::ApplyDistanceFog(float UnderRock)
 	Fog->SetSecondFogDensity(VisibilityDensity);
 	Fog->SetSecondFogHeightFalloff(0.f);
 	Fog->SetFogMaxOpacity(bActive ? FMath::Max(FogOpacity, static_cast<float>(1.0 - DistanceFogTransmission)) : FogOpacity);
-	Fog->SetFogCutoffDistance(bActive ? 0.f : FogCutoff);
+	// Past the far terrain's range there is only sky, which keeps its own color instead of the haze's.
+	Fog->SetFogCutoffDistance(bActive ? static_cast<float>(Range * 100.0 * 1.05) : FogCutoff);
 	Fog->SetEndDistance(bActive ? 0.f : FogEnd);
 }

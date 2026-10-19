@@ -4,6 +4,14 @@
   "opaque": false,
   "plant": true,
   "placement": { "hangs_on": ["top"], "stacks": true, "replaceable": true, "stands_on": ["#voxeltech:fertile"] },
+  "surface": {
+    "preset": "voxeltech:waxy_plant",
+    "colors": {
+      "bamboo_leaf_dark": "voxeltech:foliage",
+      "bamboo_leaf": "voxeltech:foliage",
+      "bamboo_leaf_light": "voxeltech:foliage"
+    }
+  },
   "model": {
     "colors": {
       "bamboo_dark": "#5d8a2a",

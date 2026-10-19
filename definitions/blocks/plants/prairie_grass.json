@@ -9,6 +9,7 @@
     2,
     1
   ],
+  "surface": "voxeltech:grass",
   "model": {
     "colors": {
       "prairie_dark": "#9c7f3c",

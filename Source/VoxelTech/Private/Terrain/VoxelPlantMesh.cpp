@@ -18,6 +18,9 @@ UStaticMesh* MakeVoxelPlantMesh(const FVoxelSectionMesh& Mesh, UMaterialInterfac
 	TVertexAttributesRef<FVector3f> Positions = Attributes.GetVertexPositions();
 	TVertexInstanceAttributesRef<FVector3f> Normals = Attributes.GetVertexInstanceNormals();
 	TVertexInstanceAttributesRef<FVector4f> Colors = Attributes.GetVertexInstanceColors();
+	// How each voxel takes light: its surface's roughness and specular (crates/mesher), which the plant materials read.
+	TVertexInstanceAttributesRef<FVector2f> Surfaces = Attributes.GetVertexInstanceUVs();
+	Surfaces.SetNumChannels(1);
 	const FPolygonGroupID Group = Description.CreatePolygonGroup();
 	Attributes.GetPolygonGroupMaterialSlotNames()[Group] = PlantSlot;
 
@@ -33,6 +36,7 @@ UStaticMesh* MakeVoxelPlantMesh(const FVoxelSectionMesh& Mesh, UMaterialInterfac
 		// bytes, and the material turns them to linear, like creature parts.
 		const FColor Color = Mesh.Colors.IsValidIndex(Index) ? Mesh.Colors[Index] : FColor::White;
 		Colors[Corner] = FVector4f(FLinearColor(Color));
+		Surfaces.Set(Corner, 0, Mesh.UV0.IsValidIndex(Index) ? FVector2f(Mesh.UV0[Index]) : FVector2f(0.9f, 0.35f));
 		Corners.Add(Corner);
 	}
 	for (int32 Index = 0; Index + 2 < Mesh.Triangles.Num(); Index += 3)

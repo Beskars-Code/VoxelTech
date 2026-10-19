@@ -1,6 +1,13 @@
 {
   "id": "voxeltech:granite",
   "name": "Granite",
+  "surface": {
+    "preset": "voxeltech:rock",
+    "colors": {
+      "quartz": "voxeltech:crystal",
+      "mica": "voxeltech:crystal"
+    }
+  },
   "model": {
     "colors": {
       "dark": "#9a6c5c",

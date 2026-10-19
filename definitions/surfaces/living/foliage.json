@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:foliage",
+  "roughness": 0.65,
+  "specular": 0.4,
+  "variation": 0.15,
+  "facets": 0.2
+}

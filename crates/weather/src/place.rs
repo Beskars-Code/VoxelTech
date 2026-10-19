@@ -46,7 +46,7 @@ struct Map {
 
 impl PlacePlan {
     pub fn new(content: &Content, world_type: &WorldType, settings: &WorldWeather, seed: u64, palette: &Palette) -> Result<Self, String> {
-        let biomes = world_type.biomes.iter().map(|id| content.biome(id.as_str()).expect("checked at load").weather).collect();
+        let biomes = world_type.biomes.iter().map(|id| content.biome(id.as_str()).expect("checked at load").weather.clone()).collect();
         let WindSettings { base, map_size, map_range, per_block_up, .. } = settings.wind;
         let PrecipitationSettings { base: precipitation_base, map_size: precipitation_size, map_range: precipitation_range } = settings.precipitation;
         Ok(Self {
@@ -61,9 +61,14 @@ impl PlacePlan {
         })
     }
 
+    /// The weather section of the biome at `biome` (an index into the world type's biomes).
+    pub fn biome(&self, biome: usize) -> &BiomeWeather {
+        &self.biomes[biome]
+    }
+
     pub fn at(&self, x: f64, z: f64) -> Place {
         let point = self.climate.at(x, z);
-        let factors = self.biomes[point.biome];
+        let factors = &self.biomes[point.biome];
         let height = 1.0 + self.per_block_up * point.elevation.max(0.0);
         let wind = self.wind_base * f64::from(factors.wind) * self.wind.factor(self.seed, x, z) * height;
         let precipitation = self.precipitation_base * f64::from(factors.precipitation) * self.precipitation.factor(self.seed, x, z);

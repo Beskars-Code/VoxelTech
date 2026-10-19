@@ -2,6 +2,7 @@
   "id": "voxeltech:savanna_grass",
   "name": "Savanna Grass",
   "random_rotation": true,
+  "surface": "voxeltech:grass",
   "model": {
     "colors": {
       "dirt_dark": "#5e4129",

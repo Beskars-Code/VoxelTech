@@ -1,4 +1,4 @@
-# Measure frame rate at full quality (the 144 fps target): no frame cap, frame rate and per-thread times on screen.
+# Measure frame rate: no frame cap, frame rate and per-thread times on screen. Sets no quality: the 144 fps target holds at Medium, so add -Commands "scalability 1" to a capture (which runs at Epic).
 r.VSync 0
 t.MaxFPS 0
 stat fps

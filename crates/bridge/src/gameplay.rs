@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::ffi::{c_char, c_void};
 use std::ptr;
 
-use content::{Content, EntityType, Hardness, Look, Physics, VOXELS_PER_SIDE};
+use content::{Content, EntityType, FluidState, Hardness, Look, Physics, VOXELS_PER_SIDE};
 use movement::{Blocks, Input, Motion};
 use picture::{Figure, Voxels};
 
@@ -36,6 +36,8 @@ pub struct VtBlock {
     targetable: bool,
     /// Seconds to break by hand in survival; below 0 when it never breaks.
     hardness: f32,
+    /// A fluid's still source, which an empty bucket takes up.
+    fluid_source: bool,
 }
 
 /// # Safety
@@ -84,12 +86,15 @@ fn palette_blocks(content: &Content, palette: &[VtPaletteEntry]) -> Vec<VtBlock>
             blocks.resize(number + 1, VtBlock::default());
         }
         let variant = unsafe { text(&entry.variant) };
-        let Some(block) = content.blocks().find(|block| block.variants.iter().any(|known| known.id.as_str() == variant)) else { continue };
+        let Some((block, known)) = content.blocks().find_map(|block| Some((block, block.variants.iter().find(|known| known.id.as_str() == variant)?))) else {
+            continue;
+        };
         let hardness = match block.hardness {
             Hardness::Seconds(seconds) => seconds,
             Hardness::Unbreakable(_) => -1.0,
         };
-        blocks[number] = VtBlock { targetable: number != 0 && !block.liquid, hardness };
+        let fluid_source = known.fluid == Some(FluidState::Source);
+        blocks[number] = VtBlock { targetable: number != 0 && !block.liquid(), hardness, fluid_source };
     }
     blocks
 }
@@ -377,6 +382,10 @@ pub struct VtItem {
     block: bool,
     /// The creature it spawns (a spawn egg), or -1.
     spawns: i32,
+    /// Whether it holds a fluid it pours (a water bucket).
+    pours_fluid: bool,
+    /// Whether it is an empty container a fluid fills (a bucket).
+    takes_fluid: bool,
 }
 
 /// Fills `out` and returns true for a known item ID.
@@ -399,7 +408,8 @@ pub unsafe extern "C" fn vt_item(gameplay: *const VtGameplay, id: VtText, out: *
         .unwrap_or((-1, -1));
     let spawns = item.spawns.as_ref().and_then(|spawns| gameplay.entities.iter().position(|entity| entity == spawns.as_str())).map_or(-1, |index| index as i32);
     let name = VtText { data: item.name.as_ptr(), length: item.name.len() };
-    unsafe { *out = VtItem { name, stack: item.stack, worn_entity, worn_slot, block: item.places.is_some(), spawns } };
+    let (pours_fluid, takes_fluid) = (item.fluid.is_some(), gameplay.content.holds_fluids(&id));
+    unsafe { *out = VtItem { name, stack: item.stack, worn_entity, worn_slot, block: item.places.is_some(), spawns, pours_fluid, takes_fluid } };
     true
 }
 

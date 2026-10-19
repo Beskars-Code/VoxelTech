@@ -10,18 +10,19 @@ mod coarse;
 
 mod direction;
 mod flat;
+mod fluid;
 mod greedy;
-mod liquid;
 mod mesh_data;
 mod part;
 mod section;
 
 use std::collections::HashMap;
 
-use content::{BlockLight, BlockType, Content, Facing, VOXELS_PER_SIDE, Variant, VoxelModel};
+use content::{BlockLight, BlockType, Content, Facing, FluidState, VOXELS_PER_SIDE, Variant, VoxelModel};
 
 pub use atlases::{RELIEF_VOXELS, TILE_TEXELS, TileAtlas};
 pub use coarse::{CoarseClass, CoarseFace};
+pub use fluid::{FluidSurfaceCell, fluid_corner_heights, fluid_padded_edge};
 use block_shape::{BlockShape, pack};
 pub use atlases::{DETAIL_ALPHA_PER_VOXEL, DETAIL_TILE_TEXELS, DetailsAtlas};
 pub use greedy::merge_faces;
@@ -34,8 +35,9 @@ pub use atlases::VoxelAtlas;
 /// A section's meshes. `solid` (opaque blocks) gives collision; `cutout`
 /// holds see-through blocks (leaves) for a material that cuts out their gaps;
 /// `lit` holds solid blocks that give light (lamps), which gives collision but
-/// casts no shadows, or their own faces would hold their light in; `details` holds a shell quad above each visible face of blocks with raised
-/// details. Each solid, cutout, lit and details vertex carries its block's open
+/// casts no shadows, or their own faces would hold their light in (a fluid drawn as terrain, lava, goes in `solid` or
+/// `lit` too); `liquid` holds see-through fluids' surfaces (water), for the water material; `details` holds a closed volume over each visible face of blocks with
+/// raised details (a shell quad above the face, and a skirt down to it along each open edge). Each solid, cutout, lit and details vertex carries its block's open
 /// sides in its color's alpha (bit `i` for direction `i`), which flush
 /// neighbors blend with it in red, and their tiles in `neighbors`.
 pub struct SectionMeshes {
@@ -134,8 +136,9 @@ impl Mesher {
     pub fn mesh(&self, padded_blocks: &[u16]) -> SectionMeshes {
         assert_eq!(padded_blocks.len(), PADDED_SIDE.pow(3), "a padded section has 17 by 17 by 17 blocks");
         let section = Section { mesher: self, blocks: padded_blocks };
-        let flat = flat::mesh_flat(&section);
-        SectionMeshes { solid: flat.solid, cutout: flat.cutout, lit: flat.lit, details: flat.details, liquid: liquid::mesh_liquid(&section) }
+        let mut flat = flat::mesh_flat(&section);
+        let liquid = fluid::mesh_fluids(&section, &mut flat);
+        SectionMeshes { solid: flat.solid, cutout: flat.cutout, lit: flat.lit, details: flat.details, liquid }
     }
 
     /// A plant's voxel mesh (grass, flowers), centered on its block's bottom face:
@@ -193,14 +196,39 @@ impl Mesher {
         self.shape(number)?.light.as_ref()
     }
 
-    /// Whether a palette entry is a liquid (water), for telling when the camera is under it.
+    /// Whether some of a palette entry's colors glow (a lamp, lava): its tiles hold the glow in their alpha.
+    pub fn glows(&self, number: u16) -> bool {
+        self.shape(number).is_some_and(BlockShape::glows)
+    }
+
+    /// Whether a palette entry is a fluid (water or lava).
     pub fn is_liquid(&self, number: u16) -> bool {
         self.shape(number).is_some_and(|shape| shape.liquid)
+    }
+
+    pub fn fluid_state(&self, number: u16) -> Option<FluidState> {
+        self.shape(number)?.fluid.map(|fluid| fluid.state)
+    }
+
+    pub fn fluid_see_through(&self, number: u16) -> bool {
+        self.shape(number).and_then(|shape| shape.fluid).is_some_and(|fluid| fluid.see_through)
+    }
+
+    pub fn same_block(&self, number: u16, other: u16) -> bool {
+        self.shape(number).zip(self.shape(other)).is_some_and(|(a, b)| a.same_block(b))
     }
 
     /// Whether a palette entry is a see-through terrain block (leaves), drawn cut out: light from the sky passes it.
     pub fn is_see_through(&self, number: u16) -> bool {
         self.shape(number).is_some_and(BlockShape::is_see_through)
+    }
+
+    pub fn random_rotation(&self, number: u16) -> bool {
+        self.shape(number).is_some_and(|shape| shape.random_rotation)
+    }
+
+    pub fn blends_with(&self, number: u16, other: u16) -> bool {
+        self.shape(number).zip(self.shape(other)).is_some_and(|(a, b)| a.blends_with(b))
     }
 
     fn shape(&self, number: u16) -> Option<&BlockShape> {
@@ -226,12 +254,16 @@ fn drawn_turn(facing: Facing, turns: u8) -> Facing {
 }
 
 /// One of a plant's models as a mesh centered on its block's bottom face. A lit model's vertex alpha says
-/// which voxels glow (255, its light's glow colors) and which do not (0).
+/// which voxels glow (255, its light's glow colors) and which do not (0). Each vertex's uv says how its voxel takes
+/// light: its surface's roughness, then its specular.
 fn model_mesh(shape: &BlockShape, model: &VoxelModel) -> MeshData {
     let mut mesh = part::mesh_part(model, [-0.5, 0.0, -0.5]);
-    if shape.light.is_some() {
-        for color in &mut mesh.colors {
-            color[3] = shape.glow(pack([color[0], color[1], color[2]]));
+    for (color, uv) in mesh.colors.iter_mut().zip(&mut mesh.uvs) {
+        let voxel = pack([color[0], color[1], color[2]]);
+        let surface = shape.surface(voxel);
+        *uv = [surface.roughness, surface.specular];
+        if shape.light.is_some() {
+            color[3] = shape.glow(voxel);
         }
     }
     mesh

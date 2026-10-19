@@ -4,6 +4,7 @@
   "opaque": false,
   "plant": true,
   "placement": { "hangs_on": ["top"], "replaceable": true, "stands_on": ["#voxeltech:fertile"] },
+  "surface": "voxeltech:petal",
   "model": {
     "colors": {
       "stem": "#3f7a2a",

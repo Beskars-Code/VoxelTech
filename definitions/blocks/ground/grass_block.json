@@ -3,6 +3,15 @@
   "name": "Grass Block",
   "random_rotation": true,
   "blends_with": ["voxeltech:savanna_grass", "voxeltech:jungle_grass", "voxeltech:podzol", "voxeltech:snow", "voxeltech:coarse_dirt"],
+  "surface": {
+    "preset": "voxeltech:soil",
+    "colors": {
+      "grass_dark": "voxeltech:grass",
+      "grass": "voxeltech:grass",
+      "grass_light": "voxeltech:grass",
+      "blade_tip": "voxeltech:grass"
+    }
+  },
   "model": {
     "colors": {
       "dirt_dark": "#5e4129",

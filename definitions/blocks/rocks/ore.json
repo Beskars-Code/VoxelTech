@@ -20,7 +20,14 @@
           { "raise": { "colors": ["iron_dark", "iron", "iron_light"], "height": [3, 5], "scale": 1.5, "seed": 1101 } }
         ]
       },
-      "glow": { "colors": ["iron_dark", "iron", "iron_light"], "strength": 0.12 }
+      "glow": { "colors": ["iron_dark", "iron", "iron_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "iron_dark": "voxeltech:metallic_ore",
+          "iron": "voxeltech:metallic_ore",
+          "iron_light": "voxeltech:metallic_ore"
+        }
+      }
     },
     "copper": {
       "name": "Copper Ore",
@@ -37,7 +44,14 @@
           { "raise": { "colors": ["copper_dark", "copper", "copper_light"], "height": [3, 5], "scale": 1.5, "seed": 1102 } }
         ]
       },
-      "glow": { "colors": ["copper_dark", "copper", "copper_light"], "strength": 0.12 }
+      "glow": { "colors": ["copper_dark", "copper", "copper_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "copper_dark": "voxeltech:metal_ore",
+          "copper": "voxeltech:metal_ore",
+          "copper_light": "voxeltech:metal_ore"
+        }
+      }
     },
     "tin": {
       "name": "Tin Ore",
@@ -54,7 +68,14 @@
           { "raise": { "colors": ["tin_dark", "tin", "tin_light"], "height": [3, 5], "scale": 1.5, "seed": 1103 } }
         ]
       },
-      "glow": { "colors": ["tin_dark", "tin", "tin_light"], "strength": 0.12 }
+      "glow": { "colors": ["tin_dark", "tin", "tin_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "tin_dark": "voxeltech:metal_ore",
+          "tin": "voxeltech:metal_ore",
+          "tin_light": "voxeltech:metal_ore"
+        }
+      }
     },
     "coal": {
       "name": "Coal Ore",
@@ -73,7 +94,15 @@
           { "raise": { "colors": ["coal_dark", "coal", "coal_light", "coal_glint"], "height": [3, 5], "scale": 1.5, "seed": 1104 } }
         ]
       },
-      "glow": { "colors": ["coal_glint"], "strength": 0.35 }
+      "glow": { "colors": ["coal_glint"], "strength": 0.35 },
+      "surface": {
+        "colors": {
+          "coal_dark": "voxeltech:lustrous",
+          "coal": "voxeltech:lustrous",
+          "coal_light": "voxeltech:lustrous",
+          "coal_glint": "voxeltech:crystal"
+        }
+      }
     },
     "graphite": {
       "name": "Graphite Ore",
@@ -91,7 +120,14 @@
           { "raise": { "colors": ["graphite_dark", "graphite", "graphite_sheen"], "height": [3, 5], "scale": 1.5, "seed": 1201 } }
         ]
       },
-      "glow": { "colors": ["graphite_sheen"], "strength": 0.3 }
+      "glow": { "colors": ["graphite_sheen"], "strength": 0.3 },
+      "surface": {
+        "colors": {
+          "graphite_dark": "voxeltech:lustrous",
+          "graphite": "voxeltech:lustrous",
+          "graphite_sheen": "voxeltech:metallic_ore"
+        }
+      }
     },
     "diamond": {
       "name": "Diamond Ore",
@@ -108,7 +144,14 @@
           { "raise": { "colors": ["diamond_dark", "diamond", "diamond_light"], "height": [3, 5], "scale": 1.5, "seed": 1203 } }
         ]
       },
-      "glow": { "colors": ["diamond_dark", "diamond", "diamond_light"], "strength": 0.12 }
+      "glow": { "colors": ["diamond_dark", "diamond", "diamond_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "diamond_dark": "voxeltech:gem",
+          "diamond": "voxeltech:gem",
+          "diamond_light": "voxeltech:gem"
+        }
+      }
     },
     "magnetite": {
       "name": "Magnetite Ore",
@@ -126,7 +169,14 @@
           { "raise": { "colors": ["magnetite_dark", "magnetite", "magnetite_glint"], "height": [3, 5], "scale": 1.5, "seed": 1204 } }
         ]
       },
-      "glow": { "colors": ["magnetite_glint"], "strength": 0.3 }
+      "glow": { "colors": ["magnetite_glint"], "strength": 0.3 },
+      "surface": {
+        "colors": {
+          "magnetite_dark": "voxeltech:metallic_ore",
+          "magnetite": "voxeltech:metallic_ore",
+          "magnetite_glint": "voxeltech:metal_ore"
+        }
+      }
     },
     "limonite": {
       "name": "Limonite Ore",
@@ -143,7 +193,14 @@
           { "raise": { "colors": ["limonite_dark", "limonite", "limonite_light"], "height": [3, 5], "scale": 1.5, "seed": 1206 } }
         ]
       },
-      "glow": { "colors": ["limonite_dark", "limonite", "limonite_light"], "strength": 0.12 }
+      "glow": { "colors": ["limonite_dark", "limonite", "limonite_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "limonite_dark": "voxeltech:earthy_ore",
+          "limonite": "voxeltech:earthy_ore",
+          "limonite_light": "voxeltech:earthy_ore"
+        }
+      }
     },
     "gold": {
       "name": "Gold Ore",
@@ -160,7 +217,14 @@
           { "raise": { "colors": ["gold_dark", "gold", "gold_light"], "height": [3, 5], "scale": 1.5, "seed": 1207 } }
         ]
       },
-      "glow": { "colors": ["gold_dark", "gold", "gold_light"], "strength": 0.12 }
+      "glow": { "colors": ["gold_dark", "gold", "gold_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "gold_dark": "voxeltech:metal_ore",
+          "gold": "voxeltech:metal_ore",
+          "gold_light": "voxeltech:metal_ore"
+        }
+      }
     },
     "malachite": {
       "name": "Malachite Ore",
@@ -177,7 +241,14 @@
           { "raise": { "colors": ["malachite_dark", "malachite", "malachite_light"], "height": [3, 5], "scale": 1.5, "seed": 1208 } }
         ]
       },
-      "glow": { "colors": ["malachite_dark", "malachite", "malachite_light"], "strength": 0.12 }
+      "glow": { "colors": ["malachite_dark", "malachite", "malachite_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "malachite_dark": "voxeltech:lustrous",
+          "malachite": "voxeltech:lustrous",
+          "malachite_light": "voxeltech:lustrous"
+        }
+      }
     },
     "pyrite": {
       "name": "Pyrite Ore",
@@ -195,7 +266,14 @@
           { "raise": { "colors": ["pyrite_dark", "pyrite", "pyrite_light"], "height": [3, 5], "scale": 1.5, "seed": 1209 } }
         ]
       },
-      "glow": { "colors": ["pyrite_dark", "pyrite", "pyrite_light"], "strength": 0.12 }
+      "glow": { "colors": ["pyrite_dark", "pyrite", "pyrite_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "pyrite_dark": "voxeltech:metal_ore",
+          "pyrite": "voxeltech:metal_ore",
+          "pyrite_light": "voxeltech:metal_ore"
+        }
+      }
     },
     "sphalerite": {
       "name": "Sphalerite Ore",
@@ -212,7 +290,14 @@
           { "raise": { "colors": ["sphalerite_dark", "sphalerite", "sphalerite_light"], "height": [3, 5], "scale": 1.5, "seed": 1210 } }
         ]
       },
-      "glow": { "colors": ["sphalerite_light"], "strength": 0.25 }
+      "glow": { "colors": ["sphalerite_light"], "strength": 0.25 },
+      "surface": {
+        "colors": {
+          "sphalerite_dark": "voxeltech:lustrous",
+          "sphalerite": "voxeltech:lustrous",
+          "sphalerite_light": "voxeltech:lustrous"
+        }
+      }
     },
     "silver": {
       "name": "Silver Ore",
@@ -229,7 +314,14 @@
           { "raise": { "colors": ["silver_tarnish", "silver", "silver_light"], "height": [3, 5], "scale": 1.5, "seed": 1211 } }
         ]
       },
-      "glow": { "colors": ["silver_tarnish", "silver", "silver_light"], "strength": 0.12 }
+      "glow": { "colors": ["silver_tarnish", "silver", "silver_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "silver": "voxeltech:metal_ore",
+          "silver_light": "voxeltech:metal_ore",
+          "silver_tarnish": "voxeltech:metallic_ore"
+        }
+      }
     },
     "garnierite": {
       "name": "Garnierite Ore",
@@ -246,7 +338,14 @@
           { "raise": { "colors": ["garnierite_dark", "garnierite", "garnierite_light"], "height": [3, 5], "scale": 1.5, "seed": 1212 } }
         ]
       },
-      "glow": { "colors": ["garnierite_dark", "garnierite", "garnierite_light"], "strength": 0.12 }
+      "glow": { "colors": ["garnierite_dark", "garnierite", "garnierite_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "garnierite_dark": "voxeltech:earthy_ore",
+          "garnierite": "voxeltech:earthy_ore",
+          "garnierite_light": "voxeltech:earthy_ore"
+        }
+      }
     },
     "pentlandite": {
       "name": "Pentlandite Ore",
@@ -263,7 +362,14 @@
           { "raise": { "colors": ["pentlandite_rust", "pentlandite", "pentlandite_light"], "height": [3, 5], "scale": 1.5, "seed": 1213 } }
         ]
       },
-      "glow": { "colors": ["pentlandite_rust", "pentlandite", "pentlandite_light"], "strength": 0.12 }
+      "glow": { "colors": ["pentlandite_rust", "pentlandite", "pentlandite_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "pentlandite": "voxeltech:metallic_ore",
+          "pentlandite_light": "voxeltech:metallic_ore",
+          "pentlandite_rust": "voxeltech:earthy_ore"
+        }
+      }
     },
     "cobaltite": {
       "name": "Cobaltite Ore",
@@ -282,7 +388,15 @@
           { "raise": { "colors": ["cobaltite_dark", "cobaltite", "cobaltite_light", "cobaltite_metal"], "height": [3, 5], "scale": 1.5, "seed": 1214 } }
         ]
       },
-      "glow": { "colors": ["cobaltite_dark", "cobaltite", "cobaltite_light", "cobaltite_metal"], "strength": 0.12 }
+      "glow": { "colors": ["cobaltite_dark", "cobaltite", "cobaltite_light", "cobaltite_metal"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "cobaltite_dark": "voxeltech:lustrous",
+          "cobaltite": "voxeltech:lustrous",
+          "cobaltite_light": "voxeltech:lustrous",
+          "cobaltite_metal": "voxeltech:metal_ore"
+        }
+      }
     },
     "platinum": {
       "name": "Platinum Ore",
@@ -299,7 +413,14 @@
           { "raise": { "colors": ["platinum_dark", "platinum", "platinum_light"], "height": [3, 5], "scale": 1.5, "seed": 1216 } }
         ]
       },
-      "glow": { "colors": ["platinum_dark", "platinum", "platinum_light"], "strength": 0.12 }
+      "glow": { "colors": ["platinum_dark", "platinum", "platinum_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "platinum_dark": "voxeltech:metal_ore",
+          "platinum": "voxeltech:metal_ore",
+          "platinum_light": "voxeltech:metal_ore"
+        }
+      }
     },
     "galena": {
       "name": "Galena Ore",
@@ -317,7 +438,14 @@
           { "raise": { "colors": ["galena_dark", "galena", "galena_light"], "height": [3, 5], "scale": 1.5, "seed": 1217 } }
         ]
       },
-      "glow": { "colors": ["galena_dark", "galena", "galena_light"], "strength": 0.12 }
+      "glow": { "colors": ["galena_dark", "galena", "galena_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "galena_dark": "voxeltech:metal_ore",
+          "galena": "voxeltech:metal_ore",
+          "galena_light": "voxeltech:metal_ore"
+        }
+      }
     },
     "bauxite": {
       "name": "Bauxite Ore",
@@ -336,7 +464,15 @@
           { "raise": { "colors": ["bauxite_dark", "bauxite", "bauxite_light", "bauxite_pea"], "height": [3, 5], "scale": 1.5, "seed": 1218 } }
         ]
       },
-      "glow": { "colors": ["bauxite_dark", "bauxite", "bauxite_light", "bauxite_pea"], "strength": 0.12 }
+      "glow": { "colors": ["bauxite_dark", "bauxite", "bauxite_light", "bauxite_pea"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "bauxite_dark": "voxeltech:earthy_ore",
+          "bauxite": "voxeltech:earthy_ore",
+          "bauxite_light": "voxeltech:earthy_ore",
+          "bauxite_pea": "voxeltech:earthy_ore"
+        }
+      }
     },
     "ilmenite": {
       "name": "Ilmenite Ore",
@@ -353,7 +489,14 @@
           { "raise": { "colors": ["ilmenite_dark", "ilmenite", "ilmenite_light"], "height": [3, 5], "scale": 1.5, "seed": 1220 } }
         ]
       },
-      "glow": { "colors": ["ilmenite_light"], "strength": 0.3 }
+      "glow": { "colors": ["ilmenite_light"], "strength": 0.3 },
+      "surface": {
+        "colors": {
+          "ilmenite_dark": "voxeltech:metallic_ore",
+          "ilmenite": "voxeltech:metallic_ore",
+          "ilmenite_light": "voxeltech:metallic_ore"
+        }
+      }
     },
     "rutile": {
       "name": "Rutile Ore",
@@ -370,7 +513,14 @@
           { "raise": { "colors": ["rutile_dark", "rutile", "rutile_light"], "height": [3, 5], "scale": 1.5, "seed": 1221 } }
         ]
       },
-      "glow": { "colors": ["rutile_dark", "rutile", "rutile_light"], "strength": 0.12 }
+      "glow": { "colors": ["rutile_dark", "rutile", "rutile_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "rutile_dark": "voxeltech:crystal",
+          "rutile": "voxeltech:crystal",
+          "rutile_light": "voxeltech:crystal"
+        }
+      }
     },
     "rock_salt": {
       "name": "Rock Salt Ore",
@@ -387,7 +537,14 @@
           { "raise": { "colors": ["rock_salt_dark", "rock_salt", "rock_salt_light"], "height": [3, 5], "scale": 1.5, "seed": 1222 } }
         ]
       },
-      "glow": { "colors": ["rock_salt_dark", "rock_salt", "rock_salt_light"], "strength": 0.12 }
+      "glow": { "colors": ["rock_salt_dark", "rock_salt", "rock_salt_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "rock_salt_dark": "voxeltech:lustrous",
+          "rock_salt": "voxeltech:lustrous",
+          "rock_salt_light": "voxeltech:lustrous"
+        }
+      }
     },
     "salt": {
       "name": "Salt Ore",
@@ -404,7 +561,14 @@
           { "raise": { "colors": ["salt_shade", "salt", "salt_light"], "height": [3, 5], "scale": 1.5, "seed": 1223 } }
         ]
       },
-      "glow": { "colors": ["salt_shade", "salt", "salt_light"], "strength": 0.12 }
+      "glow": { "colors": ["salt_shade", "salt", "salt_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "salt_shade": "voxeltech:lustrous",
+          "salt": "voxeltech:lustrous",
+          "salt_light": "voxeltech:lustrous"
+        }
+      }
     },
     "lepidolite": {
       "name": "Lepidolite Ore",
@@ -421,7 +585,14 @@
           { "raise": { "colors": ["lepidolite_dark", "lepidolite", "lepidolite_light"], "height": [3, 5], "scale": 1.5, "seed": 1224 } }
         ]
       },
-      "glow": { "colors": ["lepidolite_dark", "lepidolite", "lepidolite_light"], "strength": 0.12 }
+      "glow": { "colors": ["lepidolite_dark", "lepidolite", "lepidolite_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "lepidolite_dark": "voxeltech:lustrous",
+          "lepidolite": "voxeltech:lustrous",
+          "lepidolite_light": "voxeltech:lustrous"
+        }
+      }
     },
     "spodumene": {
       "name": "Spodumene Ore",
@@ -438,7 +609,14 @@
           { "raise": { "colors": ["spodumene_dark", "spodumene", "spodumene_light"], "height": [3, 5], "scale": 1.5, "seed": 1225 } }
         ]
       },
-      "glow": { "colors": ["spodumene_dark", "spodumene", "spodumene_light"], "strength": 0.12 }
+      "glow": { "colors": ["spodumene_dark", "spodumene", "spodumene_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "spodumene_dark": "voxeltech:lustrous",
+          "spodumene": "voxeltech:lustrous",
+          "spodumene_light": "voxeltech:lustrous"
+        }
+      }
     }
   }
 }

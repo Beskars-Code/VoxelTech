@@ -1,0 +1,237 @@
+// Creatures (FVoxelCreatureVertexFactory): a whole creature in one draw. Each vertex sits in its part's own space
+// (centimeters from the part's joint) with its part's number; VoxelCreatureVF.Parts holds every part's placement in
+// the creature (the primitive's local space), the newest pose's and the one before, so the vertex is placed in the creature
+// and then by the primitive's own transform, the same in every pass (shadows too), and moves give motion vectors.
+
+#include "/Engine/Private/VertexFactoryCommon.ush"
+
+// Floats per part in VoxelCreatureVF.Parts: three rows of this frame's placement, then three of last frame's.
+#define CREATURE_PART_FLOATS 24u
+
+struct FVertexFactoryInput
+{
+	float3 Position : ATTRIBUTE0;
+	uint Part : ATTRIBUTE1;
+	float3 Normal : ATTRIBUTE2;
+	float4 Color : ATTRIBUTE3;
+	VF_GPUSCENE_DECLARE_INPUT_BLOCK(4)
+	VF_INSTANCED_STEREO_DECLARE_INPUT_BLOCK()
+	VF_MOBILE_MULTI_VIEW_DECLARE_INPUT_BLOCK()
+};
+
+struct FVertexFactoryIntermediates
+{
+	FSceneDataIntermediates SceneData;
+	/** Where the vertex is in the creature (local space), this frame and last frame. */
+	float3 Local;
+	float3 PreviousLocal;
+	float3 TranslatedWorld;
+	float3x3 TangentToWorld;
+	float TangentSign;
+	float4 Color;
+};
+
+struct FVertexFactoryInterpolantsVSToPS
+{
+#if INTERPOLATE_VERTEX_COLOR
+	float4 Color : COLOR0;
+#endif
+#if NUM_TEX_COORD_INTERPOLATORS
+	float4 TexCoords[(NUM_TEX_COORD_INTERPOLATORS + 1) / 2] : TEXCOORD0;
+#endif
+	TANGENTTOWORLD_INTERPOLATOR_BLOCK
+#if VF_USE_PRIMITIVE_SCENE_DATA
+	nointerpolation uint PrimitiveId : PRIMITIVE_ID;
+#endif
+};
+
+FPrimitiveSceneData GetPrimitiveData(FVertexFactoryIntermediates Intermediates)
+{
+	return Intermediates.SceneData.Primitive;
+}
+
+uint VertexFactoryGetPrimitiveId(FVertexFactoryInterpolantsVSToPS Interpolants)
+{
+#if VF_USE_PRIMITIVE_SCENE_DATA
+	return Interpolants.PrimitiveId;
+#else
+	return 0;
+#endif
+}
+
+/** One row of a part's placement: First is the part's first float, Row 0 to 5 (3 to 5 last frame's). */
+float4 CreatureRow(uint First, uint Row)
+{
+	const uint At = First + Row * 4u;
+	return float4(VoxelCreatureVF.Parts[At], VoxelCreatureVF.Parts[At + 1u], VoxelCreatureVF.Parts[At + 2u], VoxelCreatureVF.Parts[At + 3u]);
+}
+
+/** A point (W 1) or a direction (W 0) from the part's space into the creature's, by the placement starting at Row. */
+float3 CreaturePlace(uint First, uint Row, float3 Value, float W)
+{
+	const float4 Point = float4(Value, W);
+	return float3(dot(CreatureRow(First, Row), Point), dot(CreatureRow(First, Row + 1u), Point), dot(CreatureRow(First, Row + 2u), Point));
+}
+
+FVertexFactoryIntermediates GetVertexFactoryIntermediates(FVertexFactoryInput Input)
+{
+	FVertexFactoryIntermediates Intermediates = (FVertexFactoryIntermediates)0;
+	Intermediates.SceneData = VF_GPUSCENE_GET_INTERMEDIATES(Input);
+	const FPrimitiveSceneData Primitive = Intermediates.SceneData.Primitive;
+	const uint First = min(Input.Part, max(VoxelCreatureVF.PartCount, 1u) - 1u) * CREATURE_PART_FLOATS;
+	Intermediates.Local = CreaturePlace(First, 0u, Input.Position, 1.0);
+	Intermediates.PreviousLocal = CreaturePlace(First, 3u, Input.Position, 1.0);
+	Intermediates.TranslatedWorld = TransformLocalToTranslatedWorld(Intermediates.Local, Primitive.LocalToWorld).xyz;
+
+	const float3 Normal = normalize(RotateLocalToWorld(CreaturePlace(First, 0u, Input.Normal, 0.0), Primitive.LocalToWorld, Primitive.InvNonUniformScale));
+	// Any tangent across the normal: creature voxels have no texture to orient.
+	const float3 Across = abs(Normal.z) < 0.9 ? float3(0, 0, 1) : float3(1, 0, 0);
+	const float3 Tangent = normalize(cross(Across, Normal));
+	const float3 Bitangent = cross(Normal, Tangent);
+	Intermediates.TangentToWorld = float3x3(Tangent, Bitangent, Normal);
+	Intermediates.TangentSign = dot(cross(Normal, Tangent), Bitangent) < 0.0 ? -1.0 : 1.0;
+	Intermediates.Color = Input.Color FCOLOR_COMPONENT_SWIZZLE;
+	return Intermediates;
+}
+
+FMaterialVertexParameters GetMaterialVertexParameters(FVertexFactoryInput Input,
+	FVertexFactoryIntermediates Intermediates, float3 WorldPosition, float3x3 TangentToLocal,
+	bool bIsPreviousFrame = false)
+{
+	FMaterialVertexParameters Result = MakeInitializedMaterialVertexParameters();
+	Result.SceneData = Intermediates.SceneData;
+	Result.WorldPosition = WorldPosition;
+	Result.PositionInstanceSpace = bIsPreviousFrame ? Intermediates.PreviousLocal : Intermediates.Local;
+	Result.PositionPrimitiveSpace = Result.PositionInstanceSpace;
+	Result.VertexColor = Intermediates.Color;
+	Result.TangentToWorld = Intermediates.TangentToWorld;
+	Result.PreSkinnedPosition = Input.Position;
+	Result.PreSkinnedNormal = Input.Normal;
+	Result.PrevFrameLocalToWorld = GetPrimitiveData(Intermediates).PreviousLocalToWorld;
+#if NUM_MATERIAL_TEXCOORDS_VERTEX
+	UNROLL
+	for (uint CoordinateIndex = 0; CoordinateIndex < NUM_MATERIAL_TEXCOORDS_VERTEX; ++CoordinateIndex)
+	{
+		Result.TexCoords[CoordinateIndex] = 0;
+	}
+#endif
+	Result.LWCData = MakeMaterialLWCData(Result);
+	return Result;
+}
+
+float4 VertexFactoryGetWorldPosition(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return float4(Intermediates.TranslatedWorld, 1.0);
+}
+
+float4 VertexFactoryGetPreviousWorldPosition(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return TransformPreviousLocalPositionToTranslatedWorld(Intermediates.PreviousLocal, GetPrimitiveData(Intermediates).PreviousLocalToWorld);
+}
+
+float3 VertexFactoryGetInstanceSpacePosition(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return Intermediates.Local;
+}
+
+float3 VertexFactoryGetPreviousInstanceSpacePosition(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return Intermediates.PreviousLocal;
+}
+
+float3 VertexFactoryGetWorldNormal(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return Intermediates.TangentToWorld[2];
+}
+
+float3x3 VertexFactoryGetTangentToLocal(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return Intermediates.TangentToWorld;
+}
+
+float4 VertexFactoryGetRasterizedWorldPosition(FVertexFactoryInput Input,
+	FVertexFactoryIntermediates Intermediates, float4 TranslatedWorldPosition)
+{
+	return TranslatedWorldPosition;
+}
+
+float3 VertexFactoryGetPositionForVertexLighting(FVertexFactoryInput Input,
+	FVertexFactoryIntermediates Intermediates, float3 TranslatedWorldPosition)
+{
+	return TranslatedWorldPosition;
+}
+
+#if NUM_TEX_COORD_INTERPOLATORS
+float2 GetUV(FVertexFactoryInterpolantsVSToPS Interpolants, uint UVIndex)
+{
+	float4 Packed = Interpolants.TexCoords[UVIndex / 2];
+	return UVIndex % 2 ? Packed.zw : Packed.xy;
+}
+
+void SetUV(inout FVertexFactoryInterpolantsVSToPS Interpolants, uint UVIndex, float2 Value)
+{
+	if (UVIndex % 2) { Interpolants.TexCoords[UVIndex / 2].zw = Value; }
+	else { Interpolants.TexCoords[UVIndex / 2].xy = Value; }
+}
+#endif
+
+FVertexFactoryInterpolantsVSToPS VertexFactoryGetInterpolantsVSToPS(FVertexFactoryInput Input,
+	FVertexFactoryIntermediates Intermediates, FMaterialVertexParameters VertexParameters)
+{
+	FVertexFactoryInterpolantsVSToPS Interpolants = (FVertexFactoryInterpolantsVSToPS)0;
+#if NUM_TEX_COORD_INTERPOLATORS
+	float2 CustomizedUVs[NUM_TEX_COORD_INTERPOLATORS];
+	GetMaterialCustomizedUVs(VertexParameters, CustomizedUVs);
+	GetCustomInterpolators(VertexParameters, CustomizedUVs);
+	UNROLL
+	for (uint CoordinateIndex = 0; CoordinateIndex < NUM_TEX_COORD_INTERPOLATORS; ++CoordinateIndex)
+	{
+		SetUV(Interpolants, CoordinateIndex, CustomizedUVs[CoordinateIndex]);
+	}
+#endif
+	Interpolants.TangentToWorld0 = float4(Intermediates.TangentToWorld[0], 0);
+	Interpolants.TangentToWorld2 = float4(Intermediates.TangentToWorld[2], Intermediates.TangentSign);
+#if USE_WORLDVERTEXNORMAL_CENTER_INTERPOLATION
+	Interpolants.TangentToWorld2_Center = Interpolants.TangentToWorld2;
+#endif
+#if INTERPOLATE_VERTEX_COLOR
+	Interpolants.Color = Intermediates.Color;
+#endif
+#if VF_USE_PRIMITIVE_SCENE_DATA
+	Interpolants.PrimitiveId = Intermediates.SceneData.PrimitiveId;
+#endif
+	return Interpolants;
+}
+
+FMaterialPixelParameters GetMaterialPixelParameters(FVertexFactoryInterpolantsVSToPS Interpolants, float4 SvPosition)
+{
+	FMaterialPixelParameters Result = MakeInitializedMaterialPixelParameters();
+#if NUM_TEX_COORD_INTERPOLATORS
+	UNROLL
+	for (uint CoordinateIndex = 0; CoordinateIndex < NUM_TEX_COORD_INTERPOLATORS; ++CoordinateIndex)
+	{
+		Result.TexCoords[CoordinateIndex] = GetUV(Interpolants, CoordinateIndex);
+	}
+#endif
+	Result.TangentToWorld = AssembleTangentToWorld(Interpolants.TangentToWorld0.xyz, Interpolants.TangentToWorld2);
+	Result.UnMirrored = Interpolants.TangentToWorld2.w;
+	Result.TwoSidedSign = 1;
+#if USE_WORLDVERTEXNORMAL_CENTER_INTERPOLATION
+	Result.WorldVertexNormal_Center = Interpolants.TangentToWorld2_Center.xyz;
+#endif
+#if INTERPOLATE_VERTEX_COLOR
+	Result.VertexColor = Interpolants.Color;
+#endif
+#if VF_USE_PRIMITIVE_SCENE_DATA
+	Result.PrimitiveId = Interpolants.PrimitiveId;
+#endif
+	return Result;
+}
+
+float4 VertexFactoryGetTranslatedPrimitiveVolumeBounds(FVertexFactoryInterpolantsVSToPS Interpolants)
+{
+	FPrimitiveSceneData PrimitiveData = GetPrimitiveData(VertexFactoryGetPrimitiveId(Interpolants));
+	return float4(DFFastToTranslatedWorld(PrimitiveData.ObjectWorldPosition, ResolvedView.PreViewTranslation), PrimitiveData.ObjectRadius);
+}
+
+#include "/Engine/Private/VertexFactoryDefaultInterface.ush"

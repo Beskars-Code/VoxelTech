@@ -3,6 +3,14 @@
   "name": "Magma",
   "light": { "level": 7, "color": "#ff7a2e", "glow": ["crack_edge", "crack", "crack_core"], "flicker": 0.06 },
   "blends_with": ["voxeltech:basalt"],
+  "surface": {
+    "preset": "voxeltech:rock",
+    "colors": {
+      "crack_edge": "voxeltech:lustrous",
+      "crack": "voxeltech:lustrous",
+      "crack_core": "voxeltech:lustrous"
+    }
+  },
   "model": {
     "colors": {
       "deep": "#1c1a1a",

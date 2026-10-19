@@ -3,11 +3,12 @@
 //! their outermost voxel layer: alpha 255 minus how brightly the voxel glows
 //! (0 for a lamp's glass). See-through blocks look a few voxels deep, with alpha 0 in a gap.
 //! Appended coarse cutout profiles use coverage alpha and leave those original tiles unchanged.
+//! A second atlas laid out the same says how each texel's voxel takes light (its block's `surface`).
 
-use content::VOXELS_PER_SIDE;
+use content::{Surface, VOXELS_PER_SIDE};
 
 use crate::block_shape::{BlockShape, Packed};
-use crate::direction::DIRECTIONS;
+use crate::direction::{DIRECTIONS, Direction};
 
 /// Texels per tile side: the 31 voxels plus one padding texel that repeats the edge.
 pub const TILE_TEXELS: usize = 32;
@@ -28,6 +29,9 @@ pub struct TileAtlas {
     pub tile_rows: u32,
     /// Mip 0 first. Each level halves both sides.
     pub mips: Vec<Vec<u8>>,
+    /// How each texel takes light, laid out like `mips`: roughness (varied per voxel), specular, metallic and facets
+    /// (0 to 255).
+    pub surfaces: Vec<Vec<u8>>,
 }
 
 impl TileAtlas {
@@ -38,24 +42,34 @@ impl TileAtlas {
         let tile_rows = tile_count.div_ceil(TILES_PER_ROW).max(1).next_power_of_two();
         let width = TILES_PER_ROW * TILE_TEXELS;
         let mut top = vec![0u8; width * tile_rows * TILE_TEXELS * 4];
+        let mut surface_top = vec![0u8; top.len()];
         for (shape_index, shape) in shapes.iter().enumerate() {
             for direction in DIRECTIONS {
                 let tile = shape_index * DIRECTIONS.len() + direction.index();
                 let origin = ((tile % TILES_PER_ROW) * TILE_TEXELS, (tile / TILES_PER_ROW) * TILE_TEXELS);
-                for (row, col, texel) in face_texels(shape, direction) {
-                    let at = ((origin.1 + row) * width + origin.0 + col) * 4;
-                    top[at..at + 4].copy_from_slice(&texel);
+                for row in 0..TILE_TEXELS {
+                    for col in 0..TILE_TEXELS {
+                        let at = ((origin.1 + row) * width + origin.0 + col) * 4;
+                        let (u, v) = (col.min(LAST), row.min(LAST));
+                        top[at..at + 4].copy_from_slice(&face_texel(shape, direction, u, v));
+                        surface_top[at..at + 4].copy_from_slice(&face_surface(shape, direction, u, v));
+                    }
                 }
             }
         }
         let tall = tile_rows * TILE_TEXELS;
         let mut mips = mip_chain(top, width, tall);
+        let mut surfaces = mip_chain(surface_top, width, tall);
+        // Coarse profiles stand for plants far away, where the far terrain's own material lights them.
+        let plain_surface = Surface::DEFAULT.bytes();
         for (index, tile) in coarse.iter().enumerate() {
             for (level, pixels) in tile.mips.iter().enumerate() {
                 put_tile(&mut mips[level], width >> level, base_tiles + index, TILE_TEXELS >> level, pixels);
+                let plain = plain_surface.repeat(pixels.len() / 4);
+                put_tile(&mut surfaces[level], width >> level, base_tiles + index, TILE_TEXELS >> level, &plain);
             }
         }
-        Self { tiles_per_row: TILES_PER_ROW as u32, tile_rows: tile_rows as u32, mips }
+        Self { tiles_per_row: TILES_PER_ROW as u32, tile_rows: tile_rows as u32, mips, surfaces }
     }
 }
 
@@ -69,35 +83,37 @@ fn mip_chain(top: Vec<u8>, width: usize, height: usize) -> Vec<Vec<u8>> {
     mips
 }
 
-/// Every texel of one face's tile as `(row, column, rgba)`. Row is the face's `v`, column its `u`.
-fn face_texels(shape: &BlockShape, direction: crate::direction::Direction) -> Vec<(usize, usize, [u8; 4])> {
-    let mut texels = Vec::with_capacity(TILE_TEXELS * TILE_TEXELS);
-    for row in 0..TILE_TEXELS {
-        for col in 0..TILE_TEXELS {
-            texels.push((row, col, face_texel(shape, direction, col.min(LAST), row.min(LAST))));
-        }
-    }
-    texels
-}
-
 /// The texel showing voxel `(u, v)` of a face. A solid block shows its
 /// outermost layer, with alpha 255 minus how brightly the voxel glows (0 for
 /// a light's glow color: a lamp's glass). A see-through block looks a few
 /// voxels deep: alpha is the height (255 on the face, lower in dents), and 0
 /// for a gap.
-pub(crate) fn face_texel(shape: &BlockShape, direction: crate::direction::Direction, u: usize, v: usize) -> [u8; 4] {
+pub(crate) fn face_texel(shape: &BlockShape, direction: Direction, u: usize, v: usize) -> [u8; 4] {
+    let see_through = shape.is_see_through();
+    let Some((depth, color)) = face_voxel(shape, direction, u, v) else { return [0; 4] };
+    let alpha = if see_through { 255 - (depth.min(RELIEF_VOXELS) * 240 / RELIEF_VOXELS) as u8 } else { 255 - shape.glow(color) };
+    [(color >> 16) as u8, (color >> 8) as u8, color as u8, alpha]
+}
+
+/// How the voxel a face's texel `(u, v)` shows takes light: roughness (varied for that voxel), specular, metallic and
+/// facets. The same voxel seen from two faces (on an edge) varies the same. A gap in a see-through block takes the
+/// block's own surface (it is cut out anyway).
+fn face_surface(shape: &BlockShape, direction: Direction, u: usize, v: usize) -> [u8; 4] {
+    let Some((depth, color)) = face_voxel(shape, direction, u, v) else { return shape.surface(0).bytes() };
+    let [x, y, z] = direction.cell(LAST - depth, u, v).map(|axis| axis as u32);
+    shape.surface(color).varied(super::pick([x, y, z, color])).bytes()
+}
+
+/// The voxel a face's texel `(u, v)` shows and how deep it lies: the outermost layer of a solid block (its face's
+/// average color where that is empty), a few voxels deep for a see-through block (`None` for a gap).
+fn face_voxel(shape: &BlockShape, direction: Direction, u: usize, v: usize) -> Option<(usize, Packed)> {
     let see_through = shape.is_see_through();
     let look = if see_through { SEE_THROUGH_VOXELS } else { 0 };
     let hit = (0..=look).find_map(|depth| {
         let color = shape.voxel(direction.cell(LAST - depth, u, v));
         (color != 0).then_some((depth, color))
     });
-    if hit.is_none() && see_through {
-        return [0; 4];
-    }
-    let (depth, color): (usize, Packed) = hit.unwrap_or((0, shape.face_color(direction)));
-    let alpha = if see_through { 255 - (depth.min(RELIEF_VOXELS) * 240 / RELIEF_VOXELS) as u8 } else { 255 - shape.glow(color) };
-    [(color >> 16) as u8, (color >> 8) as u8, color as u8, alpha]
+    if see_through { hit } else { Some(hit.unwrap_or((0, shape.face_color(direction)))) }
 }
 
 fn put_tile(atlas: &mut [u8], width: usize, tile: usize, side: usize, pixels: &[u8]) {

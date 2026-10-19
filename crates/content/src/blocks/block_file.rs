@@ -10,6 +10,7 @@ use super::hardness::Hardness;
 use super::icon::IconFile;
 use super::light::LightFile;
 use super::placement::PlacementFile;
+use super::surface::SurfaceFile;
 use crate::model::{DetailsFile, Step};
 
 #[derive(Deserialize)]
@@ -20,9 +21,6 @@ pub(crate) struct BlockFile {
     /// False for see-through blocks such as leaves, so their neighbors still draw the faces behind them.
     #[serde(default = "opaque_by_default")]
     pub opaque: bool,
-    /// True for liquids such as water: drawn as a surface you move through, not a solid block.
-    #[serde(default)]
-    pub liquid: bool,
     /// True for plants such as grass and flowers: drawn as their voxel model, never hiding the blocks behind them.
     #[serde(default)]
     pub plant: bool,
@@ -43,6 +41,9 @@ pub(crate) struct BlockFile {
     /// Solid blocks only: shared model colors that glow by themselves, without giving light.
     #[serde(default)]
     pub glow: Option<GlowFile>,
+    /// How its voxels take light (roughness, specular, metallic), for all of them and by color.
+    #[serde(default)]
+    pub surface: Option<SurfaceFile>,
     /// Block IDs whose textures mix with this block's where the two meet on one surface.
     #[serde(default)]
     pub blends_with: Vec<String>,
@@ -93,6 +94,9 @@ pub(crate) struct VariantFile {
     /// Its own glowing colors, besides the block's.
     #[serde(default)]
     pub glow: Option<GlowFile>,
+    /// How its voxels take light, on top of the block's.
+    #[serde(default)]
+    pub surface: Option<SurfaceFile>,
 }
 
 fn opaque_by_default() -> bool {

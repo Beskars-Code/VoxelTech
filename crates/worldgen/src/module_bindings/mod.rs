@@ -8,6 +8,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
 pub mod add_bookmark_reducer;
 pub mod attack_creature_reducer;
+pub mod backfill_generated_columns_reducer;
 pub mod block_palette_table;
 pub mod block_palette_type;
 pub mod bookmark_kind_type;
@@ -43,9 +44,13 @@ pub mod drop_item_reducer;
 pub mod empty_grid_reducer;
 pub mod facing_type;
 pub mod fill_grid_reducer;
+pub mod fluid_timer_type;
+pub mod fluid_wake_type;
 pub mod forced_weather_table;
 pub mod forced_weather_type;
 pub mod game_mode_type;
+pub mod generated_column_table;
+pub mod generated_column_type;
 pub mod item_stack_table;
 pub mod item_stack_type;
 pub mod last_report_type;
@@ -87,6 +92,7 @@ pub mod split_stack_reducer;
 pub mod submit_sections_reducer;
 pub mod sync_content_reducer;
 pub mod think_timer_type;
+pub mod use_bucket_reducer;
 pub mod weather_offset_table;
 pub mod weather_offset_type;
 pub mod world_clock_table;
@@ -100,6 +106,7 @@ pub mod world_type;
 
 pub use add_bookmark_reducer::add_bookmark;
 pub use attack_creature_reducer::attack_creature;
+pub use backfill_generated_columns_reducer::backfill_generated_columns;
 pub use block_palette_table::*;
 pub use block_palette_type::BlockPalette;
 pub use bookmark_kind_type::BookmarkKind;
@@ -135,9 +142,13 @@ pub use drop_item_reducer::drop_item;
 pub use empty_grid_reducer::empty_grid;
 pub use facing_type::Facing;
 pub use fill_grid_reducer::fill_grid;
+pub use fluid_timer_type::FluidTimer;
+pub use fluid_wake_type::FluidWake;
 pub use forced_weather_table::*;
 pub use forced_weather_type::ForcedWeather;
 pub use game_mode_type::GameMode;
+pub use generated_column_table::*;
+pub use generated_column_type::GeneratedColumn;
 pub use item_stack_table::*;
 pub use item_stack_type::ItemStack;
 pub use last_report_type::LastReport;
@@ -179,6 +190,7 @@ pub use split_stack_reducer::split_stack;
 pub use submit_sections_reducer::submit_sections;
 pub use sync_content_reducer::sync_content;
 pub use think_timer_type::ThinkTimer;
+pub use use_bucket_reducer::use_bucket;
 pub use weather_offset_table::*;
 pub use weather_offset_type::WeatherOffset;
 pub use world_clock_table::*;
@@ -204,6 +216,13 @@ pub enum Reducer {
     },
     AttackCreature {
         creature_id: u64,
+    },
+    BackfillGeneratedColumns {
+        world_id: u32,
+        seed: u64,
+        min_x: i32,
+        min_z: i32,
+        side: u8,
     },
     BreakBlock {
         x: i64,
@@ -297,6 +316,12 @@ pub enum Reducer {
         sections: Vec<ColumnSection>,
     },
     SyncContent,
+    UseBucket {
+        x: i64,
+        y: i64,
+        z: i64,
+        hotbar_slot: u32,
+    },
 }
 
 impl __sdk::InModule for Reducer {
@@ -308,6 +333,7 @@ impl __sdk::Reducer for Reducer {
         match self {
             Reducer::AddBookmark { .. } => "add_bookmark",
             Reducer::AttackCreature { .. } => "attack_creature",
+            Reducer::BackfillGeneratedColumns { .. } => "backfill_generated_columns",
             Reducer::BreakBlock { .. } => "break_block",
             Reducer::CancelCraft { .. } => "cancel_craft",
             Reducer::ClearSections { .. } => "clear_sections",
@@ -329,6 +355,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::SplitStack { .. } => "split_stack",
             Reducer::SubmitSections { .. } => "submit_sections",
             Reducer::SyncContent => "sync_content",
+            Reducer::UseBucket { .. } => "use_bucket",
             _ => unreachable!(),
         }
     }
@@ -346,6 +373,21 @@ impl __sdk::Reducer for Reducer {
                     creature_id: creature_id.clone(),
                 })
             }
+            Reducer::BackfillGeneratedColumns {
+                world_id,
+                seed,
+                min_x,
+                min_z,
+                side,
+            } => __sats::bsatn::to_vec(
+                &backfill_generated_columns_reducer::BackfillGeneratedColumnsArgs {
+                    world_id: world_id.clone(),
+                    seed: seed.clone(),
+                    min_x: min_x.clone(),
+                    min_z: min_z.clone(),
+                    side: side.clone(),
+                },
+            ),
             Reducer::BreakBlock { x, y, z } => {
                 __sats::bsatn::to_vec(&break_block_reducer::BreakBlockArgs {
                     x: x.clone(),
@@ -496,6 +538,17 @@ impl __sdk::Reducer for Reducer {
             Reducer::SyncContent => {
                 __sats::bsatn::to_vec(&sync_content_reducer::SyncContentArgs {})
             }
+            Reducer::UseBucket {
+                x,
+                y,
+                z,
+                hotbar_slot,
+            } => __sats::bsatn::to_vec(&use_bucket_reducer::UseBucketArgs {
+                x: x.clone(),
+                y: y.clone(),
+                z: z.clone(),
+                hotbar_slot: hotbar_slot.clone(),
+            }),
             _ => unreachable!(),
         }
     }
@@ -512,6 +565,7 @@ pub struct DbUpdate {
     creature_route: __sdk::TableUpdate<CreatureRoute>,
     definition_file: __sdk::TableUpdate<DefinitionFile>,
     forced_weather: __sdk::TableUpdate<ForcedWeather>,
+    generated_column: __sdk::TableUpdate<GeneratedColumn>,
     item_stack: __sdk::TableUpdate<ItemStack>,
     my_bookmark: __sdk::TableUpdate<Bookmark>,
     my_chat_reply: __sdk::TableUpdate<ChatReply>,
@@ -558,6 +612,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "forced_weather" => db_update
                     .forced_weather
                     .append(forced_weather_table::parse_table_update(table_update)?),
+                "generated_column" => db_update
+                    .generated_column
+                    .append(generated_column_table::parse_table_update(table_update)?),
                 "item_stack" => db_update
                     .item_stack
                     .append(item_stack_table::parse_table_update(table_update)?),
@@ -656,6 +713,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.forced_weather = cache
             .apply_diff_to_table::<ForcedWeather>("forced_weather", &self.forced_weather)
             .with_updates_by_pk(|row| &row.world_id);
+        diff.generated_column = cache
+            .apply_diff_to_table::<GeneratedColumn>("generated_column", &self.generated_column)
+            .with_updates_by_pk(|row| &row.id);
         diff.item_stack = cache
             .apply_diff_to_table::<ItemStack>("item_stack", &self.item_stack)
             .with_updates_by_pk(|row| &row.id);
@@ -728,6 +788,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "forced_weather" => db_update
                     .forced_weather
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "generated_column" => db_update
+                    .generated_column
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "item_stack" => db_update
                     .item_stack
@@ -814,6 +877,9 @@ impl __sdk::DbUpdate for DbUpdate {
                 "forced_weather" => db_update
                     .forced_weather
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "generated_column" => db_update
+                    .generated_column
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "item_stack" => db_update
                     .item_stack
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -887,6 +953,7 @@ pub struct AppliedDiff<'r> {
     creature_route: __sdk::TableAppliedDiff<'r, CreatureRoute>,
     definition_file: __sdk::TableAppliedDiff<'r, DefinitionFile>,
     forced_weather: __sdk::TableAppliedDiff<'r, ForcedWeather>,
+    generated_column: __sdk::TableAppliedDiff<'r, GeneratedColumn>,
     item_stack: __sdk::TableAppliedDiff<'r, ItemStack>,
     my_bookmark: __sdk::TableAppliedDiff<'r, Bookmark>,
     my_chat_reply: __sdk::TableAppliedDiff<'r, ChatReply>,
@@ -942,6 +1009,11 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         callbacks.invoke_table_row_callbacks::<ForcedWeather>(
             "forced_weather",
             &self.forced_weather,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<GeneratedColumn>(
+            "generated_column",
+            &self.generated_column,
             event,
         );
         callbacks.invoke_table_row_callbacks::<ItemStack>("item_stack", &self.item_stack, event);
@@ -1644,6 +1716,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         creature_route_table::register_table(client_cache);
         definition_file_table::register_table(client_cache);
         forced_weather_table::register_table(client_cache);
+        generated_column_table::register_table(client_cache);
         item_stack_table::register_table(client_cache);
         my_bookmark_table::register_table(client_cache);
         my_chat_reply_table::register_table(client_cache);
@@ -1670,6 +1743,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "creature_route",
         "definition_file",
         "forced_weather",
+        "generated_column",
         "item_stack",
         "my_bookmark",
         "my_chat_reply",

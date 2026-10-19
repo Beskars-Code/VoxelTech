@@ -4,6 +4,13 @@
   "opaque": false,
   "plant": true,
   "placement": { "hangs_on": ["top"], "replaceable": true, "stands_on": ["#voxeltech:fertile"] },
+  "surface": {
+    "preset": "voxeltech:foliage",
+    "colors": {
+      "berry": "voxeltech:berry",
+      "berry_light": "voxeltech:berry"
+    }
+  },
   "model": {
     "colors": {
       "berry_twig": "#5b4430",

@@ -53,7 +53,7 @@ How the land is dressed and shaped, and how to add to it. A new biome, landform 
 | `features` | Layers: `spacing` (grid cell width), `chance` per cell, `kinds` (feature IDs, picked by their `weight`). One layer per spacing. |
 | `ground_cover` | Plants tried in order, the first that grows wins: `plant` (variants from the bottom up; a stack taller than the list repeats the second to last, so `["voxeltech:bamboo/stalk", "voxeltech:bamboo/top"]` grows any height), `chance`, `clumps` (0 even to 1 in patches), `height` (`[shortest, tallest]` stack), `on` (`ground` or `water` for shallow inland water), `vein` (only above that ore vein). A plant taking several cells (tall grass, prairie grass, cattail: a block `size` of `[1, 2, 1]`, see [blocks.md](blocks.md#blocks-taking-several-cells)) grows whole: it is the only `plant`, with `height` its own (`[2, 2]`), and the generator stores which part each of its upper cells holds. |
 | `map_color` | Its color on worldview's biome map. |
-| `weather` | `wind` and `precipitation` factors (`docs/weather.md`). |
+| `weather` | `wind` and `precipitation` factors, and the biome's haze: `fog` (0 to 1, on the weather types' scale, added to the weather's fog) and `fog_color` (`#rrggbb`, tinting the fog by its share of the thickness: sandy over deserts, green over jungles, brown over bogs). The fog eases to a new biome's haze as the player walks in (`voxel.Weather.Fade`, 6 s). See `docs/weather.md`. |
 
 ## Landforms (`definitions/landforms/`)
 

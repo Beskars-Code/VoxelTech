@@ -24,7 +24,7 @@ impl Palette {
         let by_variant: HashMap<&'static str, (&'static str, Block)> = content()
             .blocks()
             .flat_map(|block| {
-                let kind = if block.liquid {
+                let kind = if block.liquid() {
                     Block::Liquid
                 } else if block.passable {
                     Block::Open

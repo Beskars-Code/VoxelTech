@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:clay",
+  "roughness": 0.9,
+  "specular": 0.3,
+  "variation": 0.05,
+  "facets": 0.1
+}

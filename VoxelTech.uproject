@@ -10,6 +10,11 @@
 			"LoadingPhase": "PostConfigInit"
 		},
 		{
+			"Name": "VoxelCreatureRendering",
+			"Type": "Runtime",
+			"LoadingPhase": "PostConfigInit"
+		},
+		{
 			"Name": "VoxelTech",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"

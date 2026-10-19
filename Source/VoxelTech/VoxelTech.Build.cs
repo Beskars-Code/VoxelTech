@@ -12,7 +12,7 @@ public class VoxelTech : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
-			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "ProceduralMeshComponent", "MeshDescription", "StaticMeshDescription", "Slate", "SlateCore", "SpacetimeDbSdk", "VoxelHorizonRendering"
+			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "ProceduralMeshComponent", "MeshDescription", "StaticMeshDescription", "Slate", "SlateCore", "SpacetimeDbSdk", "VoxelHorizonRendering", "VoxelCreatureRendering"
 		});
 
 		// Weather: the weather map upload (render commands), the generated weather sound, and effect settings (JSON).

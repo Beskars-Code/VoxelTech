@@ -1,6 +1,15 @@
 {
   "id": "voxeltech:mossy_stone",
   "name": "Mossy Stone",
+  "surface": {
+    "preset": "voxeltech:rock",
+    "colors": {
+      "moss_dark": "voxeltech:moss",
+      "moss": "voxeltech:moss",
+      "moss_light": "voxeltech:moss",
+      "moss_tip": "voxeltech:moss"
+    }
+  },
   "model": {
     "base": "voxeltech:stone",
     "colors": {

@@ -103,13 +103,28 @@ int32 UVoxelTerrainSubsystem::ClassifyColumn(const FIntPoint& Column) const
 {
 	if (!bViewPriority) { return 0; }
 	if (IsRequiredColumn(Column)) { return 0; }
-	if (DetailHeldColumns.Contains(Column)) { return 1; }
+	if (DetailHeldColumns.Contains(Column) || IsPredictedGroundColumn(Column)) { return 1; }
+	return ViewColumnPriority(Column);
+}
+
+int32 UVoxelTerrainSubsystem::ViewColumnPriority(const FIntPoint& Column) const
+{
 	if (!bMeshViewValid) { return 2; }
 	const double Span = FVoxelTerrainCore::SectionBlocks * FVoxelTerrainCore::BlockSize;
 	const double Height = (MeshViewHeight + 1) * Span;
 	const FVector Center((Column.X + 0.5) * Span, (Column.Y + 0.5) * Span, Height * 0.5);
 	const FVector Extent(Span * 1.5, Span * 1.5, Height * 0.5 + Span);
 	return MeshView.IntersectBox(Center, Extent) ? 2 : 3;
+}
+
+bool UVoxelTerrainSubsystem::IsPredictedGroundColumn(const FIntPoint& Column) const
+{
+	if (!IsTravellingFast()) { return false; }
+	const double Span = FVoxelTerrainCore::SectionBlocks * FVoxelTerrainCore::BlockSize;
+	const FVector2D Offset((Column.X + 0.5) * Span - GenerationPosition.X, (Column.Y + 0.5) * Span - GenerationPosition.Y);
+	const FVector2D Ahead = GenerationVelocity * 0.75;
+	const double Along = FMath::Clamp(FVector2D::DotProduct(Offset, Ahead) / Ahead.SizeSquared(), 0.0, 1.0);
+	return (Offset - Ahead * Along).SizeSquared() <= FMath::Square(Span * 2.0);
 }
 
 int32 UVoxelTerrainSubsystem::ColumnPriority(const FIntPoint& Column) const

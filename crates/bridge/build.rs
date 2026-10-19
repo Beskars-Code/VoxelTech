@@ -1,12 +1,12 @@
 //! Hashes the source files far terrain tiles come from, so the game's tile cache on disk
-//! (`VoxelHorizonCache`, through `vt_horizon_generator_hash`) changes its key whenever that code changes.
+//! (`FVoxelHorizonCache`, through `vt_horizon_generator_hash`) changes its key whenever that code changes.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// What far tiles are made by: the world generator, the content it reads, the meshers, and the bridge glue that feeds them.
-const SOURCES: [&str; 6] =
-    ["../worldgen/src/lib.rs", "../worldgen/src/generate", "../content/src", "../mesher/src", "src/horizon", "src/lib.rs"];
+const SOURCES: [&str; 7] =
+    ["../worldgen/src/lib.rs", "../worldgen/src/generate", "../content/src", "../mesher/src", "../horizon/src", "src/horizon", "src/lib.rs"];
 
 fn main() {
     let mut files = Vec::new();

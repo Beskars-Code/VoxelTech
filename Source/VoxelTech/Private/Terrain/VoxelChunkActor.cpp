@@ -188,13 +188,14 @@ void AVoxelChunkActor::SetDetailDistance(float Distance)
 	DetailsMesh->SetCullDistance(Distance);
 }
 
-void AVoxelChunkActor::SetRayTracingView(const FVector& Center, double Distance)
+void AVoxelChunkActor::SetRayTracingView(const FVector& Center, double Distance, bool bDetails)
 {
 	const double DistanceSquared = FMath::Square(Distance);
 	TInlineComponentArray<UMeshComponent*> Components(this);
 	for (UMeshComponent* Component : Components)
 	{
-		Component->SetVisibleInRayTracing(Component->GetBounds().GetBox().ComputeSquaredDistanceToPoint(Center) <= DistanceSquared);
+		const bool bNear = Component->GetBounds().GetBox().ComputeSquaredDistanceToPoint(Center) <= DistanceSquared;
+		Component->SetVisibleInRayTracing(bNear && (bDetails || Component != DetailsMesh));
 	}
 }
 

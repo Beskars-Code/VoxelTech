@@ -2,6 +2,7 @@
   "id": "voxeltech:coarse_dirt",
   "name": "Coarse Dirt",
   "random_rotation": true,
+  "surface": "voxeltech:soil",
   "model": {
     "colors": {
       "dark": "#4f3622",

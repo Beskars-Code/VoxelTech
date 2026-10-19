@@ -223,6 +223,10 @@ namespace
 			OptionChoiceRow(LOCTEXT("FarTerrain", "Far terrain"), &FVoxelGameOptions::bFarTerrain, {false, true}, OffOn()),
 			OptionChoiceRow(LOCTEXT("FarTerrainDistance", "Far terrain reach"), &FVoxelGameOptions::FarTerrainMeters, {2000, 4000, 8000, 16000, 0},
 				{LOCTEXT("2km", "2 km"), LOCTEXT("4km", "4 km"), LOCTEXT("8km", "8 km"), LOCTEXT("16km", "16 km"), LOCTEXT("WholeWorld", "Whole world")}),
+			OptionChoiceRow(LOCTEXT("FarTerrainDetail", "Far terrain detail"), &FVoxelGameOptions::FarTerrainPixels, {4, 3, 2},
+				{LOCTEXT("Normal", "Normal"), LOCTEXT("High", "High"), LOCTEXT("Ultra", "Ultra")}),
+			OptionChoiceRow(LOCTEXT("DetailDistance", "Detail distance"), &FVoxelGameOptions::DetailMeters, {192, 256, 384},
+				{LOCTEXT("192m", "192 m"), LOCTEXT("256m", "256 m"), LOCTEXT("384m", "384 m")}),
 			OptionChoiceRow(LOCTEXT("Effects", "Effects"), &FVoxelGameOptions::bEffects, {false, true}, OffOn()),
 		});
 	}

@@ -8,11 +8,23 @@
 
 class UVoxelBodyComponent;
 
+/** How much of a creature the game draws and moves, from where the camera is. */
+enum class EVoxelCreatureDetail : uint8
+{
+	/** Drawn and moved every frame. */
+	Full,
+	/** In view but far: moved 20 times a second. */
+	Far,
+	/** Out of view and not near: not drawn (no shadow either) and not moved; it only checks whether it came back. */
+	Hidden,
+};
+
 /**
  * One creature the server holds (a pig, a frog), with the animated body of its creature file in its own variant and
  * colors. Every frame it stands where its route (the server's creature_route row) puts it now, through the same
  * function the server reads its position with, and its animation plays what the route says it does: walking, hops,
  * flight, sitting, eating, looking at a player, a bite. It flashes red when hurt and tips over when it dies.
+ * Out of view and not near, it is hidden and stops moving; far away in view, it moves less often (EVoxelCreatureDetail).
  */
 UCLASS()
 class VOXELTECH_API AVoxelCreatureActor : public AActor
@@ -42,6 +54,9 @@ public:
 private:
 	/** Where it is on its route now, and what that shows its body. */
 	FVoxelCreatureState Observe(const FVoxelGameplayCore& Core, const FVoxelRouteSample& Sample) const;
+	/** How much of it to draw and move, standing at Drawn, seen from the local player's camera. */
+	EVoxelCreatureDetail DetailNow(const FVoxelGameplayCore& Core) const;
+	void SetDetail(EVoxelCreatureDetail InDetail);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UVoxelBodyComponent> Body;
@@ -63,4 +78,5 @@ private:
 	/** Seconds left of its bite's swing, and since it died. */
 	float BiteLeft = 0.f;
 	float DeadFor = 0.f;
+	EVoxelCreatureDetail Detail = EVoxelCreatureDetail::Full;
 };

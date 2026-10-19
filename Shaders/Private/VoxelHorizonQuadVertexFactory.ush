@@ -1,0 +1,358 @@
+// Far terrain pieces (FVoxelHorizonQuadVertexFactory): instance i draws piece i of this draw, up to 32 quads read
+// from the shared quad buffer. Quads and node headers are packed as VoxelHorizonQuad.h says; everything else comes in
+// the VoxelHorizonVF uniform buffer (FVoxelHorizonVertexParameters). Positions count in blocks from the view's block in
+// integers, so they stay exact anywhere in the world, and bend down past Planet.y as crates/horizon/src/planet.rs does.
+
+#include "/Engine/Private/VertexFactoryCommon.ush"
+
+#define HORIZON_PIECE_COUNT_SHIFT 26u
+
+struct FVertexFactoryInput
+{
+	uint Corner : ATTRIBUTE0;
+	uint InstanceId : SV_InstanceID;
+	VF_MOBILE_MULTI_VIEW_DECLARE_INPUT_BLOCK()
+};
+
+struct FVertexFactoryIntermediates
+{
+	FSceneDataIntermediates SceneData;
+	float3 TranslatedWorld;
+	float3 LocalBlocks;
+	float3x3 TangentToWorld;
+	float TangentSign;
+	float2 RepeatUV;
+	float2 TileAndGlow;
+	float Sky;
+	/** The node's detail level + 1 while voxel.Horizon.Debug 32 colors far terrain by level, else 0. */
+	float LevelShown;
+	float4 Neighbors;
+	float4 Color;
+	float2 FadeRange;
+	float3 OriginalWorld;
+};
+
+struct FVertexFactoryInterpolantsVSToPS
+{
+#if INTERPOLATE_VERTEX_COLOR
+	float4 Color : COLOR0;
+#endif
+#if NUM_TEX_COORD_INTERPOLATORS
+	float4 TexCoords[(NUM_TEX_COORD_INTERPOLATORS + 1) / 2] : TEXCOORD0;
+#endif
+	TANGENTTOWORLD_INTERPOLATOR_BLOCK
+};
+
+FPrimitiveSceneData GetPrimitiveData(FVertexFactoryIntermediates Intermediates)
+{
+	return Intermediates.SceneData.Primitive;
+}
+
+/** A unit vector along the bridge's axis 0 (x east), 1 (y up) or 2 (z south). */
+float3 HorizonAxis(uint Axis)
+{
+	return float3(Axis == 0u, Axis == 1u, Axis == 2u);
+}
+
+/** One quad of a piece as the shared buffers hold it: its node's origin (blocks) and level, and its face. */
+struct FHorizonFace
+{
+	int3 Origin;
+	uint Level;
+	float Cell;
+	uint2 Quad;
+	/** False for the piece's slots past its last quad. */
+	bool bPresent;
+	float3 Start;
+	float2 Size;
+	uint Axis;
+	bool bPositive;
+	float3 Normal;
+	float3 U;
+	float3 V;
+	uint4 Surface;
+	float2 FadeRange;
+};
+
+FHorizonFace HorizonReadFace(FVertexFactoryInput Input)
+{
+	const uint First = VoxelHorizonVF.Pieces[Input.InstanceId * 2u];
+	const uint Packed = VoxelHorizonVF.Pieces[Input.InstanceId * 2u + 1u];
+	const uint Header = Packed & ((1u << HORIZON_PIECE_COUNT_SHIFT) - 1u);
+	const uint Count = (Packed >> HORIZON_PIECE_COUNT_SHIFT) + 1u;
+	const uint Slot = Input.Corner >> 2u;
+	const uint2 Where = VoxelHorizonVF.Quads[Header];
+	const uint2 Height = VoxelHorizonVF.Quads[Header + 1u];
+	FHorizonFace Face;
+	const uint QuadSlot = First + min(Slot, Count - 1u);
+	Face.Quad = VoxelHorizonVF.Quads[QuadSlot];
+	Face.Origin = int3(asint(Where.x), asint(Height.x), asint(Where.y));
+	Face.Level = Height.y & 255u;
+	Face.Cell = float(1u << Face.Level);
+	Face.Surface = 0;
+	if ((Height.y & 256u) != 0u) { Face.Surface = VoxelHorizonVF.Surfaces[QuadSlot]; }
+	Face.FadeRange = VoxelHorizonVF.Fades[VoxelHorizonVF.Quads[Header + 2u].x];
+	Face.bPresent = Slot < Count;
+	Face.Start = float3(Face.Quad.x & 31u, (Face.Quad.x >> 5u) & 31u, (Face.Quad.x >> 10u) & 31u);
+	// A piece's slots past its last quad collapse to a point, which draws nothing.
+	Face.Size = float2(((Face.Quad.x >> 15u) & 31u) + 1u, ((Face.Quad.x >> 20u) & 31u) + 1u) * (Face.bPresent ? 1.0 : 0.0);
+	const uint Direction = (Face.Quad.x >> 25u) & 7u;
+	Face.Axis = Direction >> 1u;
+	Face.bPositive = (Direction & 1u) == 0u;
+	Face.Normal = HorizonAxis(Face.Axis);
+	Face.U = HorizonAxis((Face.Axis + 1u) % 3u);
+	Face.V = HorizonAxis((Face.Axis + 2u) % 3u);
+	return Face;
+}
+
+/** How far a liquid face's corner at height Y comes down: its top edge lowers to the surface, its inset below the top
+ *  of its cells. */
+float HorizonInset(FHorizonFace Face, float Y)
+{
+	const float Inset = float((Face.Quad.y >> 17u) & 1023u);
+	const float Top = (Face.Start.y + (Face.Axis == 1u ? (Face.bPositive ? 1.0 : 0.0) : Face.U.y * Face.Size.x + Face.V.y * Face.Size.y)) * Face.Cell;
+	return Y >= Top - 0.5 ? Inset : 0.0;
+}
+
+float HorizonFluidCorner(FHorizonFace Face, uint X, uint Z)
+{
+	return float((Face.Surface.w >> ((X * 2u + Z) * 7u)) & 127u) / 96.0;
+}
+
+float HorizonFluidLowering(FHorizonFace Face, float3 Local)
+{
+	if ((Face.Surface.z & 32u) == 0u) { return HorizonInset(Face, Local.y); }
+	const float Top = Face.Start.y + 1.0;
+	if (Local.y < Top - 0.01) { return 0.0; }
+	const uint2 Corner = uint2(clamp(round(Local.xz - Face.Start.xz), 0.0, 1.0));
+	return 1.0 - HorizonFluidCorner(Face, Corner.x, Corner.y);
+}
+
+float3 HorizonFaceNormal(FHorizonFace Face)
+{
+	if ((Face.Surface.z & 32u) == 0u || Face.Axis != 1u || !Face.bPositive)
+	{
+		return Face.Normal * (Face.bPositive ? 1.0 : -1.0);
+	}
+	const float X = (HorizonFluidCorner(Face, 1u, 0u) + HorizonFluidCorner(Face, 1u, 1u) -
+		HorizonFluidCorner(Face, 0u, 0u) - HorizonFluidCorner(Face, 0u, 1u)) * 0.5;
+	const float Z = (HorizonFluidCorner(Face, 0u, 1u) + HorizonFluidCorner(Face, 1u, 1u) -
+		HorizonFluidCorner(Face, 0u, 0u) - HorizonFluidCorner(Face, 1u, 0u)) * 0.5;
+	return normalize(float3(-X, 1.0, -Z));
+}
+
+/** Where one of the face's four corners lies inside its node, in blocks. */
+float3 HorizonCorner(FHorizonFace Face, uint VertexCorner)
+{
+	// The near terrain mesher's corner order, reversed on negative faces, so every face winds outward as its quads do.
+	const uint Index = Face.bPositive ? (VertexCorner & 3u) : 3u - (VertexCorner & 3u);
+	const float2 At = float2(Index == 1u || Index == 2u, Index >= 2u);
+	float3 Local = (Face.Start + Face.Normal * (Face.bPositive ? 1.0 : 0.0) + Face.U * (At.x * Face.Size.x) + Face.V * (At.y * Face.Size.y)) * Face.Cell;
+	Local.y -= HorizonFluidLowering(Face, Local);
+	return Local;
+}
+
+/** From the camera to a corner, in blocks: bent down past the flat distance as crates/horizon/src/planet.rs does, then
+ *  pulled a tiny share of its distance toward the camera, so far terrain stays in front of coincident near faces where
+ *  it fades in over them. */
+float3 HorizonFromCamera(int3 Origin, float3 Local)
+{
+	float3 FromCamera = float3(Origin - VoxelHorizonVF.CameraBlock.xyz) + Local;
+	const float2 Planet = VoxelHorizonVF.Planet.xy;
+	if (Planet.x > 0.0)
+	{
+		const float Along = length(FromCamera.xz - VoxelHorizonVF.CameraFraction.xz);
+		const float Beyond = max(Along - Planet.y, 0.0);
+		FromCamera.y -= Beyond * Beyond / (2.0 * Planet.x);
+	}
+	return lerp(FromCamera, VoxelHorizonVF.CameraFraction.xyz, VoxelHorizonVF.CameraFraction.w);
+}
+
+void HorizonDecode(FVertexFactoryInput Input, inout FVertexFactoryIntermediates Intermediates)
+{
+	const FHorizonFace Face = HorizonReadFace(Input);
+	const float3 Local = HorizonCorner(Face, Input.Corner);
+	// The bridge's x, y, z are Unreal's X, Z, Y, in centimeters.
+	Intermediates.TranslatedWorld = HorizonFromCamera(Face.Origin, Local).xzy * 100.0 + VoxelHorizonVF.TranslatedBlockOrigin.xyz;
+	Intermediates.LocalBlocks = Local;
+	Intermediates.OriginalWorld = (float3(Face.Origin) + Local).xzy * 100.0;
+	Intermediates.Neighbors = float4(Face.Surface.x & 65535u, Face.Surface.x >> 16u,
+		Face.Surface.y & 65535u, Face.Surface.y >> 16u);
+	Intermediates.Color = float4(float(Face.Surface.z & 15u) / 255.0,
+		float((Face.Quad.y >> 27u) & 1u), 0.0, 1.0);
+	Intermediates.FadeRange = Face.FadeRange;
+
+	const float3 Tangent = Face.U.xzy;
+	const float3 Bitangent = Face.V.xzy;
+	const float3 WorldNormal = HorizonFaceNormal(Face).xzy;
+	Intermediates.TangentToWorld = float3x3(Tangent, Bitangent, WorldNormal);
+	Intermediates.TangentSign = dot(cross(WorldNormal, Tangent), Bitangent) < 0.0 ? -1.0 : 1.0;
+	// Block textures repeat once per block along the face's u and v axes, as on near terrain faces.
+	Intermediates.RepeatUV = float2(dot(Local, Face.U), dot(Local, Face.V));
+	Intermediates.TileAndGlow = float2(Face.Quad.y & 65535u, (Face.Quad.y >> 16u) & 1u);
+	Intermediates.Sky = float((Face.Quad.x >> 28u) & 15u) / 15.0;
+	Intermediates.LevelShown = VoxelHorizonVF.Planet.z > 0.5 ? float(Face.Level) + 1.0 : 0.0;
+}
+
+FVertexFactoryIntermediates GetVertexFactoryIntermediates(FVertexFactoryInput Input)
+{
+	FVertexFactoryIntermediates Intermediates = (FVertexFactoryIntermediates)0;
+	Intermediates.SceneData = VF_GPUSCENE_GET_INTERMEDIATES(Input);
+	HorizonDecode(Input, Intermediates);
+	return Intermediates;
+}
+
+/** UV0: block texture position (u, v). UV1: atlas tile, and 1 when its alpha holds glow. UV2: sky light, 0 to 1. */
+float2 HorizonUV(FVertexFactoryIntermediates Intermediates, uint CoordinateIndex)
+{
+	if (CoordinateIndex == 0u) { return Intermediates.RepeatUV; }
+	if (CoordinateIndex == 1u) { return Intermediates.TileAndGlow; }
+	if (CoordinateIndex == 2u) { return float2(Intermediates.Sky, Intermediates.LevelShown); }
+	if (CoordinateIndex == 3u) { return Intermediates.Neighbors.xy; }
+	if (CoordinateIndex == 4u) { return Intermediates.Neighbors.zw; }
+	if (CoordinateIndex == 5u) { return Intermediates.FadeRange; }
+	if (CoordinateIndex == 6u) { return Intermediates.OriginalWorld.xy; }
+	if (CoordinateIndex == 7u) { return float2(Intermediates.OriginalWorld.z, 0.0); }
+	return 0;
+}
+
+FMaterialVertexParameters GetMaterialVertexParameters(FVertexFactoryInput Input,
+	FVertexFactoryIntermediates Intermediates, float3 WorldPosition, float3x3 TangentToLocal,
+	bool bIsPreviousFrame = false)
+{
+	FMaterialVertexParameters Result = MakeInitializedMaterialVertexParameters();
+	Result.SceneData = Intermediates.SceneData;
+	Result.WorldPosition = WorldPosition;
+	Result.PositionInstanceSpace = Intermediates.LocalBlocks * 100.0;
+	Result.PositionPrimitiveSpace = Intermediates.LocalBlocks * 100.0;
+	Result.VertexColor = Intermediates.Color;
+	Result.TangentToWorld = Intermediates.TangentToWorld;
+	Result.PreSkinnedPosition = Intermediates.LocalBlocks * 100.0;
+	Result.PreSkinnedNormal = Intermediates.TangentToWorld[2];
+#if NUM_MATERIAL_TEXCOORDS_VERTEX
+	UNROLL
+	for (uint CoordinateIndex = 0; CoordinateIndex < NUM_MATERIAL_TEXCOORDS_VERTEX; ++CoordinateIndex)
+	{
+		Result.TexCoords[CoordinateIndex] = HorizonUV(Intermediates, CoordinateIndex);
+	}
+#endif
+	Result.LWCData = MakeMaterialLWCData(Result);
+	return Result;
+}
+
+float4 VertexFactoryGetWorldPosition(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return float4(Intermediates.TranslatedWorld, 1.0);
+}
+
+// Far terrain never moves and asks for no velocity, so its previous place is where it is.
+float4 VertexFactoryGetPreviousWorldPosition(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return float4(Intermediates.TranslatedWorld, 1.0);
+}
+
+float3 VertexFactoryGetInstanceSpacePosition(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return Intermediates.LocalBlocks * 100.0;
+}
+
+float3 VertexFactoryGetPreviousInstanceSpacePosition(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return Intermediates.LocalBlocks * 100.0;
+}
+
+float3 VertexFactoryGetWorldNormal(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return Intermediates.TangentToWorld[2];
+}
+
+float3x3 VertexFactoryGetTangentToLocal(FVertexFactoryInput Input, FVertexFactoryIntermediates Intermediates)
+{
+	return Intermediates.TangentToWorld;
+}
+
+float4 VertexFactoryGetRasterizedWorldPosition(FVertexFactoryInput Input,
+	FVertexFactoryIntermediates Intermediates, float4 TranslatedWorldPosition)
+{
+	return TranslatedWorldPosition;
+}
+
+float3 VertexFactoryGetPositionForVertexLighting(FVertexFactoryInput Input,
+	FVertexFactoryIntermediates Intermediates, float3 TranslatedWorldPosition)
+{
+	return TranslatedWorldPosition;
+}
+
+#if NUM_TEX_COORD_INTERPOLATORS
+float2 GetUV(FVertexFactoryInterpolantsVSToPS Interpolants, uint UVIndex)
+{
+	float4 Packed = Interpolants.TexCoords[UVIndex / 2];
+	return UVIndex % 2 ? Packed.zw : Packed.xy;
+}
+
+void SetUV(inout FVertexFactoryInterpolantsVSToPS Interpolants, uint UVIndex, float2 Value)
+{
+	if (UVIndex % 2) { Interpolants.TexCoords[UVIndex / 2].zw = Value; }
+	else { Interpolants.TexCoords[UVIndex / 2].xy = Value; }
+}
+#endif
+
+FVertexFactoryInterpolantsVSToPS VertexFactoryGetInterpolantsVSToPS(FVertexFactoryInput Input,
+	FVertexFactoryIntermediates Intermediates, FMaterialVertexParameters VertexParameters)
+{
+	FVertexFactoryInterpolantsVSToPS Interpolants = (FVertexFactoryInterpolantsVSToPS)0;
+#if NUM_TEX_COORD_INTERPOLATORS
+	float2 CustomizedUVs[NUM_TEX_COORD_INTERPOLATORS];
+	GetMaterialCustomizedUVs(VertexParameters, CustomizedUVs);
+	GetCustomInterpolators(VertexParameters, CustomizedUVs);
+	UNROLL
+	for (uint CoordinateIndex = 0; CoordinateIndex < NUM_TEX_COORD_INTERPOLATORS; ++CoordinateIndex)
+	{
+		SetUV(Interpolants, CoordinateIndex, CustomizedUVs[CoordinateIndex]);
+	}
+#endif
+	Interpolants.TangentToWorld0 = float4(Intermediates.TangentToWorld[0], 0);
+	Interpolants.TangentToWorld2 = float4(Intermediates.TangentToWorld[2], Intermediates.TangentSign);
+#if USE_WORLDVERTEXNORMAL_CENTER_INTERPOLATION
+	Interpolants.TangentToWorld2_Center = Interpolants.TangentToWorld2;
+#endif
+#if INTERPOLATE_VERTEX_COLOR
+	Interpolants.Color = Intermediates.Color;
+#endif
+	return Interpolants;
+}
+
+FMaterialPixelParameters GetMaterialPixelParameters(FVertexFactoryInterpolantsVSToPS Interpolants, float4 SvPosition)
+{
+	FMaterialPixelParameters Result = MakeInitializedMaterialPixelParameters();
+#if NUM_TEX_COORD_INTERPOLATORS
+	UNROLL
+	for (uint CoordinateIndex = 0; CoordinateIndex < NUM_TEX_COORD_INTERPOLATORS; ++CoordinateIndex)
+	{
+		Result.TexCoords[CoordinateIndex] = GetUV(Interpolants, CoordinateIndex);
+	}
+#endif
+	Result.TangentToWorld = AssembleTangentToWorld(Interpolants.TangentToWorld0.xyz, Interpolants.TangentToWorld2);
+	Result.UnMirrored = Interpolants.TangentToWorld2.w;
+	Result.TwoSidedSign = 1;
+#if USE_WORLDVERTEXNORMAL_CENTER_INTERPOLATION
+	Result.WorldVertexNormal_Center = Interpolants.TangentToWorld2_Center.xyz;
+#endif
+#if INTERPOLATE_VERTEX_COLOR
+	Result.VertexColor = Interpolants.Color;
+#endif
+	return Result;
+}
+
+float4 VertexFactoryGetTranslatedPrimitiveVolumeBounds(FVertexFactoryInterpolantsVSToPS Interpolants)
+{
+	FPrimitiveSceneData PrimitiveData = GetPrimitiveData(0u);
+	return float4(DFFastToTranslatedWorld(PrimitiveData.ObjectWorldPosition, ResolvedView.PreViewTranslation), PrimitiveData.ObjectRadius);
+}
+
+uint VertexFactoryGetPrimitiveId(FVertexFactoryInterpolantsVSToPS Interpolants)
+{
+	return 0;
+}
+
+#include "/Engine/Private/VertexFactoryDefaultInterface.ush"

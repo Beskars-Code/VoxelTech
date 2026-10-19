@@ -1,2 +1,3 @@
 voxel.Horizon.PixelError 2
-voxel.Horizon.CacheMiB 1024
+voxel.Horizon.Samples 2
+voxel.Horizon.CacheMiB 384

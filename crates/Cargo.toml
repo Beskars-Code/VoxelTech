@@ -2,7 +2,7 @@
 # depends on `content` by path, because `spacetime publish` builds it alone.
 [workspace]
 resolver = "3"
-members = ["content", "movement", "animation", "picture", "mesher", "bridge", "blocktool", "worldgen", "worldview", "meshstat", "weather", "sky", "effects", "behavior"]
+members = ["content", "movement", "animation", "picture", "mesher", "horizon", "bridge", "blocktool", "worldgen", "worldview", "meshstat", "weather", "sky", "effects", "behavior", "fluids"]
 
 [workspace.package]
 edition = "2024"

@@ -271,17 +271,20 @@ TOptional<UVoxelBuildingComponent::FTarget> UVoxelBuildingComponent::Aim() const
 	}
 	// In blocks: x east, y up, z south.
 	const FVector Forward = Pawn->GetControlRotation().Vector();
-	return AimAlong(FVoxelMotion::FromUnreal(Pawn->GetPawnViewLocation()), FVector(Forward.X, Forward.Z, Forward.Y), *Core, *Terrain);
+	const TOptional<FVoxelItemInfo> Held = HeldItem();
+	const bool bFluidSources = Held && Held->bTakesFluid;
+	return AimAlong(FVoxelMotion::FromUnreal(Pawn->GetPawnViewLocation()), FVector(Forward.X, Forward.Z, Forward.Y), *Core, *Terrain, bFluidSources);
 }
 
 TOptional<UVoxelBuildingComponent::FTarget> UVoxelBuildingComponent::AimAlong(const FVector& Start, const FVector& Direction,
-	const FVoxelGameplayCore& Core, const UVoxelTerrainSubsystem& Terrain) const
+	const FVoxelGameplayCore& Core, const UVoxelTerrainSubsystem& Terrain, bool bFluidSources) const
 {
 	FBlockRay Ray(Start, Direction);
 	while (Ray.Travelled <= ReachBlocks)
 	{
 		// A plant only stops the aim where it has voxels: beside a torch, the aim goes on to the block behind.
-		if (Core.Block(Terrain.BlockAt(Ray.Cell)).bTargetable && Terrain.IsAimedAt(Ray.Cell, Start, Direction))
+		const FVoxelBlockInfo Block = Core.Block(Terrain.BlockAt(Ray.Cell));
+		if ((Block.bTargetable || (bFluidSources && Block.bFluidSource)) && Terrain.IsAimedAt(Ray.Cell, Start, Direction))
 		{
 			return FTarget{Ray.Cell, Ray.Face, Ray.Travelled};
 		}
@@ -318,7 +321,10 @@ void UVoxelBuildingComponent::Attack(uint64 Creature)
 void UVoxelBuildingComponent::Break(const FTarget& Target, float DeltaTime)
 {
 	bPlacedLast = false;
-	if (BreakCooldown > 0.f)
+	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
+	// An empty bucket aims at fluid too, which never breaks.
+	const bool bBreakable = Core && Core->Block(GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->BlockAt(Target.Block)).bTargetable;
+	if (BreakCooldown > 0.f || !bBreakable)
 	{
 		return;
 	}
@@ -354,14 +360,13 @@ void UVoxelBuildingComponent::AskToBreak(const FIntVector& Block)
 	BreakCooldown = RepeatSeconds;
 }
 
-bool UVoxelBuildingComponent::HoldsSpawnEgg() const
+TOptional<FVoxelItemInfo> UVoxelBuildingComponent::HeldItem() const
 {
 	const UVoxelItemsSubsystem* Items = GetWorld()->GetSubsystem<UVoxelItemsSubsystem>();
 	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
 	const TOptional<uint64> Hotbar = Items ? Items->FindContainer(EContainerKindType::Hotbar) : TOptional<uint64>();
 	const FItemStackType* Stack = Hotbar && Core ? Items->StackAt(*Hotbar, static_cast<uint32>(SelectedSlot)) : nullptr;
-	const TOptional<FVoxelItemInfo> Item = Stack ? Core->Item(Stack->Item) : TOptional<FVoxelItemInfo>();
-	return Item && Item->SpawnsEntity != INDEX_NONE;
+	return Stack ? Core->Item(Stack->Item) : TOptional<FVoxelItemInfo>();
 }
 
 void UVoxelBuildingComponent::Place(const FTarget& Target, float DeltaTime)
@@ -370,16 +375,27 @@ void UVoxelBuildingComponent::Place(const FTarget& Target, float DeltaTime)
 	{
 		return;
 	}
-	// The new block (or creature, from a spawn egg) goes against the face the player aims at; the server decides
-	// whether it may (a torch never hangs under a block, a creature needs ground and creative mode).
+	// The new block (or creature, from a spawn egg, or fluid, from a bucket) goes against the face the player aims
+	// at; the server decides whether it may (a torch never hangs under a block, a creature needs ground and creative
+	// mode). An empty bucket takes up the fluid source aimed at itself.
 	const FIntVector At = Target.Block + Target.Face;
-	if (HoldsSpawnEgg())
+	const uint32 Slot = static_cast<uint32>(SelectedSlot);
+	const TOptional<FVoxelItemInfo> Held = HeldItem();
+	if (Held && Held->bTakesFluid)
 	{
-		ConnectionOf(GetWorld())->Reducers->SpawnCreature(At.X, At.Y, At.Z, static_cast<uint32>(SelectedSlot));
+		ConnectionOf(GetWorld())->Reducers->UseBucket(Target.Block.X, Target.Block.Y, Target.Block.Z, Slot);
+	}
+	else if (Held && Held->bPoursFluid)
+	{
+		ConnectionOf(GetWorld())->Reducers->UseBucket(At.X, At.Y, At.Z, Slot);
+	}
+	else if (Held && Held->SpawnsEntity != INDEX_NONE)
+	{
+		ConnectionOf(GetWorld())->Reducers->SpawnCreature(At.X, At.Y, At.Z, Slot);
 	}
 	else
 	{
-		ConnectionOf(GetWorld())->Reducers->PlaceBlock(At.X, At.Y, At.Z, FacingOf(Target.Face), static_cast<uint32>(SelectedSlot));
+		ConnectionOf(GetWorld())->Reducers->PlaceBlock(At.X, At.Y, At.Z, FacingOf(Target.Face), Slot);
 	}
 	PlaceCooldown = RepeatSeconds;
 	bPlacedLast = true;

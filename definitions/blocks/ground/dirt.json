@@ -3,6 +3,7 @@
   "name": "Dirt",
   "random_rotation": true,
   "blends_with": ["voxeltech:grass_block", "voxeltech:coarse_dirt", "voxeltech:podzol", "voxeltech:mud", "voxeltech:sand", "voxeltech:gravel", "voxeltech:savanna_grass", "voxeltech:jungle_grass"],
+  "surface": "voxeltech:soil",
   "model": {
     "colors": {
       "dark": "#5e4129",

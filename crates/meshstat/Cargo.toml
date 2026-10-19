@@ -6,4 +6,6 @@ version.workspace = true
 [dependencies]
 voxeltech-content = { path = "../content" }
 voxeltech-mesher = { path = "../mesher" }
+voxeltech-horizon = { path = "../horizon" }
+rayon = "1"
 worldgen = { path = "../worldgen", default-features = false }

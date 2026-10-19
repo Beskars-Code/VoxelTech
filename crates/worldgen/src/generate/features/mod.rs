@@ -87,6 +87,7 @@ pub struct LayerKind {
 }
 
 /// Where a feature may stand: the top block's y, and the biome's layers there.
+#[derive(Clone, Copy)]
 pub struct Site<'a> {
     pub top: i32,
     /// Height change per block across the spot.
@@ -99,11 +100,12 @@ pub struct FeaturePlan {
     grids: Vec<Grid>,
 }
 
-/// One distinct layer spacing, with the widest reach of any feature on it.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// One distinct layer spacing, with the widest reach of any feature on it and the highest chance any biome gives it.
+#[derive(Clone, Copy)]
 struct Grid {
     spacing: i64,
     reach: i64,
+    most_chance: f64,
 }
 
 /// One feature at its spot.
@@ -148,11 +150,14 @@ impl FeaturePlan {
         let mut grids: Vec<Grid> = Vec::new();
         for layer in layers {
             match grids.iter_mut().find(|grid| grid.spacing == layer.spacing) {
-                Some(grid) => grid.reach = grid.reach.max(layer.reach()),
-                None => grids.push(Grid { spacing: layer.spacing, reach: layer.reach() }),
+                Some(grid) => {
+                    grid.reach = grid.reach.max(layer.reach());
+                    grid.most_chance = grid.most_chance.max(layer.chance);
+                }
+                None => grids.push(Grid { spacing: layer.spacing, reach: layer.reach(), most_chance: layer.chance }),
             }
         }
-        grids.sort_unstable();
+        grids.sort_unstable_by_key(|grid| (grid.spacing, grid.reach));
         Self { grids }
     }
 
@@ -162,7 +167,7 @@ impl FeaturePlan {
     pub fn try_features_near<'a>(&self, seed: u64, height: i32, (x0, z0, width): (i64, i64, i64), standing: &[PlacedFeature], site: impl Fn(i64, i64) -> Option<Site<'a>>, work: &super::QueryWork<'_>) -> Option<Vec<PlacedFeature>> {
         let mut rivals = room::Rivals::new(standing, work)?;
         let mut features = Vec::new();
-        for (index, &Grid { spacing, reach }) in self.grids.iter().enumerate() {
+        for (index, &Grid { spacing, reach, .. }) in self.grids.iter().enumerate() {
             let cells = |from: i64| (from - reach).div_euclid(spacing)..=(from + width - 1 + reach).div_euclid(spacing);
             for cell_z in cells(z0) {
                 for cell_x in cells(x0) {
@@ -177,12 +182,49 @@ impl FeaturePlan {
         Some(features)
     }
 
+    /// Every feature that reaches the square from `(x0, z0)` that is `width` blocks wide, each standing where `site`
+    /// says, none giving way to another. Far terrain's coarse cells use it, with the cell's one column of ground for
+    /// every spot, or with each spot's own ground, and it needs no neighbor columns.
+    pub fn try_features_reaching<'a>(&self, seed: u64, height: i32, (x0, z0, width): (i64, i64, i64), site: impl Fn(i64, i64) -> Option<Site<'a>>, work: &super::QueryWork<'_>) -> Option<Vec<PlacedFeature>> {
+        let mut features = Vec::new();
+        for &grid in &self.grids {
+            try_grid_reaching(seed, height, grid, (x0, z0, width), &site, work, &mut features)?;
+        }
+        Some(features)
+    }
+
     /// How far around a square features from it can meet a standing one: a
     /// feature reaching into it stands at most a cell and its reach outside, and
     /// reaches as far again.
     pub fn meeting_reach(&self) -> i64 {
         self.grids.iter().map(|grid| grid.spacing + 2 * grid.reach).max().unwrap_or(0)
     }
+}
+
+/// Adds to `features` every feature of one grid that reaches the square from `(x0, z0)` that is `width` blocks wide.
+fn try_grid_reaching<'a>(seed: u64, height: i32, grid: Grid, (x0, z0, width): (i64, i64, i64), site: &impl Fn(i64, i64) -> Option<Site<'a>>, work: &super::QueryWork<'_>, features: &mut Vec<PlacedFeature>) -> Option<()> {
+    let Grid { spacing, reach, .. } = grid;
+    let cells = |from: i64| (from - reach).div_euclid(spacing)..=(from + width - 1 + reach).div_euclid(spacing);
+    for cell_z in cells(z0) {
+        for cell_x in cells(x0) {
+            let found = try_feature_reaching(seed, height, grid, (cell_x, cell_z), (x0, z0, width), site, work)?;
+            if let Some(feature) = found { work.push(features, feature)?; }
+        }
+    }
+    Some(())
+}
+
+/// The feature of a grid cell when it reaches the square from `(x0, z0)` that is `width` blocks wide.
+fn try_feature_reaching<'a>(seed: u64, height: i32, grid: Grid, cell: (i64, i64), (x0, z0, width): (i64, i64, i64), site: &impl Fn(i64, i64) -> Option<Site<'a>>, work: &super::QueryWork<'_>) -> Option<Option<PlacedFeature>> {
+    // A roll no biome's chance passes holds nothing, wherever the cell lies: skip reading its ground.
+    if chance_roll(seed, grid.spacing, cell) >= grid.most_chance { return Some(None); }
+    let found = try_feature_in_cell(seed, height, grid.spacing, cell, site, work)?;
+    Some(found.filter(|feature| feature.reaches((x0, z0), width)))
+}
+
+/// The roll `try_feature_in_cell` compares with its layer's chance.
+fn chance_roll(seed: u64, spacing: i64, (cell_x, cell_z): (i64, i64)) -> f64 {
+    roll(seed, FEATURE + spacing as u64, cell_x, cell_z, 2)
 }
 
 fn try_feature_in_cell<'a>(seed: u64, height: i32, spacing: i64, (cell_x, cell_z): (i64, i64), site: &impl Fn(i64, i64) -> Option<Site<'a>>, work: &super::QueryWork<'_>) -> Option<Option<PlacedFeature>> {
@@ -193,7 +235,7 @@ fn try_feature_in_cell<'a>(seed: u64, height: i32, spacing: i64, (cell_x, cell_z
     let z = cell_z * spacing + (roll_at(1) * spacing as f64) as i64;
     let Some(ground) = site(x, z) else { return Some(None); };
     let Some(layer) = ground.layers.iter().find(|layer| layer.spacing == spacing) else { return Some(None); };
-    if roll_at(2) >= layer.chance {
+    if chance_roll(seed, spacing, (cell_x, cell_z)) >= layer.chance {
         return Some(None);
     }
     let entry = weighted_entry(layer, roll_at(3), work)?;
@@ -225,14 +267,14 @@ impl PlacedFeature {
         Some(Self { x, z, reach, seed, drawing: work.boxed(shapes::Boulder::new(base, radius, blocks, accents, share))? })
     }
 
+    /// Whether any of its blocks can fall in the square from `(x0, z0)` that is `width` blocks wide.
+    pub fn reaches(&self, (x0, z0): (i64, i64), width: i64) -> bool {
+        self.x + self.reach >= x0 && self.x - self.reach < x0 + width && self.z + self.reach >= z0 && self.z - self.reach < z0 + width
+    }
+
     /// The block that shows the feature on a map (leaves for a tree).
     pub fn marker(&self) -> u16 {
         self.drawing.marker()
-    }
-
-    /// The highest y the feature reaches (a tree's crown top), for far-away silhouettes.
-    pub fn top(&self) -> i32 {
-        self.drawing.top()
     }
 
     /// Calls `put` for every block of the feature, with its world position.

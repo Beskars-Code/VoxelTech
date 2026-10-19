@@ -1,6 +1,7 @@
 {
   "id": "voxeltech:planks",
   "name": "Planks",
+  "surface": "voxeltech:wood",
   "model": {
     "colors": {
       "plank": "#b3925f",

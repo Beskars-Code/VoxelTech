@@ -9,5 +9,5 @@
   "soil_depth": [2, 4],
   "frozen_water": "voxeltech:ice",
   "map_color": "#7fa3c8",
-  "weather": {"wind": 1.6, "precipitation": 0.9}
+  "weather": {"wind": 1.6, "precipitation": 0.9, "fog": 0.07, "fog_color": "#d2e0ec"}
 }

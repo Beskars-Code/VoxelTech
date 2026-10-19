@@ -2,6 +2,7 @@
   "id": "voxeltech:gravel",
   "name": "Gravel",
   "random_rotation": true,
+  "surface": "voxeltech:gravel",
   "model": {
     "colors": {
       "deep": "#5d5a57",

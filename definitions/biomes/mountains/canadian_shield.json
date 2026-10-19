@@ -77,6 +77,8 @@
   "map_color": "#4a7a50",
   "weather": {
     "wind": 0.7,
-    "precipitation": 1.05
+    "precipitation": 1.05,
+    "fog": 0.05,
+    "fog_color": "#b9c6cc"
   }
 }

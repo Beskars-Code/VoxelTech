@@ -781,6 +781,7 @@ dependencies = [
  "spacetimedb",
  "voxeltech-behavior",
  "voxeltech-content",
+ "voxeltech-fluids",
  "voxeltech-movement",
  "voxeltech-sky",
  "voxeltech-weather",
@@ -801,6 +802,13 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "voxeltech-fluids"
+version = "0.1.0"
+dependencies = [
+ "voxeltech-content",
 ]
 
 [[package]]

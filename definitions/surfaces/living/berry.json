@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:berry",
+  "roughness": 0.3,
+  "specular": 0.5,
+  "variation": 0.05,
+  "facets": 0.1
+}

@@ -6,6 +6,7 @@
 mod animation;
 mod effects;
 mod gameplay;
+mod generation;
 mod horizon;
 mod icons;
 mod recipes;
@@ -61,6 +62,7 @@ pub struct VtMesh {
 
 pub struct VtTerrain {
     mesher: Arc<Mesher>,
+    generation: generation::Source,
     home_world_type: String,
     /// Palette numbers of blocks that play ambient effects (a torch, leaves).
     ambient_effects: HashSet<u16>,
@@ -95,7 +97,7 @@ pub unsafe extern "C" fn vt_terrain_new(
 ) -> *mut VtTerrain {
     let palette = unsafe { slice(palette, palette_count) };
     let Some(content) = (unsafe { parse_files(files, file_count, error) }) else { return ptr::null_mut() };
-    match terrain(&content, palette) {
+    match terrain(content, palette) {
         Ok(terrain) => Box::into_raw(Box::new(terrain)),
         Err(reason) => {
             let message = CString::new(reason.replace('\0', " ")).expect("no null bytes left");
@@ -121,7 +123,7 @@ pub(crate) unsafe fn parse_files(files: *const VtDefinitionFile, file_count: usi
         .ok()
 }
 
-fn terrain(content: &Content, palette: &[VtPaletteEntry]) -> Result<VtTerrain, String> {
+fn terrain(content: Content, palette: &[VtPaletteEntry]) -> Result<VtTerrain, String> {
     let entries: Vec<(u16, String)> = palette.iter().map(|entry| (entry.number, unsafe { text(&entry.variant) })).collect();
     let ambient_effects = entries
         .iter()
@@ -133,9 +135,12 @@ fn terrain(content: &Content, palette: &[VtPaletteEntry]) -> Result<VtTerrain, S
         .filter_map(|(number, variant)| content.block_of(variant).filter(|block| block.light.is_some()).map(|block| (*number, block)))
         .map(|(number, block)| (number, Facing::ALL.map(|facing| light_spot(block, facing))))
         .collect();
+    let mesher = Arc::new(Mesher::new(&content, entries.clone())?);
+    let home_world_type = content.home_world_type().id.as_str().to_string();
     Ok(VtTerrain {
-        mesher: Arc::new(Mesher::new(content, entries)?),
-        home_world_type: content.home_world_type().id.as_str().to_string(),
+        mesher,
+        generation: generation::Source::new(content, entries),
+        home_world_type,
         ambient_effects,
         light_spots,
     })
@@ -158,17 +163,10 @@ pub unsafe extern "C" fn vt_terrain_home_world_type(terrain: *const VtTerrain) -
     VtText { data: id.as_ptr(), length: id.len() }
 }
 
-/// A solid mesh (with collision) and a liquid mesh (without). The horizon's tiles use it.
-#[repr(C)]
-pub struct VtSectionMeshes {
-    pub(crate) solid: VtMesh,
-    pub(crate) liquid: VtMesh,
-}
-
 /// A section's meshes: opaque blocks (with collision), see-through blocks
 /// (leaves, cut out), opaque blocks that give light (with collision, casting no
-/// shadows), the details shells above faces of blocks with raised
-/// details, and liquid surfaces. Solid, cutout, lit and details vertices carry
+/// shadows), the details volumes over faces of blocks with raised details (a
+/// shell above the face, and skirts along its open edges), and liquid surfaces. Solid, cutout, lit and details vertices carry
 /// their block's open sides in the color alpha (bit `i` for direction `i`),
 /// which flush neighbors blend in the color red, and their tiles in `neighbors`.
 #[repr(C)]
@@ -458,6 +456,28 @@ pub unsafe extern "C" fn vt_terrain_details_atlas(terrain: *const VtTerrain) -> 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vt_terrain_details_atlas_pixels(terrain: *const VtTerrain) -> *const u8 {
     unsafe { (*terrain).mesher.details_atlas().pixels.as_ptr() }
+}
+
+/// RGBA8 pixels of one mip level of the surface atlas, laid out like the tile
+/// atlas (`vt_terrain_atlas_mip`): how each texel's voxel takes light, its
+/// roughness, specular, metallic and facets (0 to 255).
+///
+/// # Safety
+/// `terrain` must be live and `level` below the mip count. The pixels live as long as the terrain.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_terrain_surface_atlas_mip(terrain: *const VtTerrain, level: u32) -> *const u8 {
+    unsafe { (*terrain).mesher.atlas().surfaces[level as usize].as_ptr() }
+}
+
+/// RGBA8 pixels laid out like the details atlas: how each detail takes light,
+/// its roughness, specular, metallic and facets (0 to 255; all 0 where there
+/// is no detail).
+///
+/// # Safety
+/// `terrain` must be live. The pixels live as long as the terrain.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_terrain_details_surface_pixels(terrain: *const VtTerrain) -> *const u8 {
+    unsafe { (*terrain).mesher.details_atlas().surfaces.as_ptr() }
 }
 
 /// # Safety

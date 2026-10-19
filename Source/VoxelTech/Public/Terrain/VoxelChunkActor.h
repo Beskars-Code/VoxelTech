@@ -74,8 +74,10 @@ public:
 	/** Draws the details' shells only within Distance (centimeters) of the camera, where they have not faded out; none at 0. */
 	void SetDetailDistance(float Distance);
 
-	/** Includes this column's mesh components in ray tracing while their bounds are within Distance (centimeters). */
-	void SetRayTracingView(const FVector& Center, double Distance);
+	/** Includes this column's mesh components in ray tracing while their bounds are within Distance (centimeters), the
+	 *  details' volumes only when bDetails: their material draws along the camera's rays alone, and ray tracing, which
+	 *  ignores its mask, would take each shell for a solid lid a quarter block over its face. */
+	void SetRayTracingView(const FVector& Center, double Distance, bool bDetails);
 
 private:
 	UProceduralMeshComponent& FindOrCreateSurfaceBand(int32 Level);

@@ -1095,7 +1095,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "meshstat"
 version = "0.1.0"
 dependencies = [
+ "rayon",
  "voxeltech-content",
+ "voxeltech-horizon",
  "voxeltech-mesher",
  "worldgen",
 ]
@@ -2170,6 +2172,7 @@ dependencies = [
  "voxeltech-animation",
  "voxeltech-content",
  "voxeltech-effects",
+ "voxeltech-horizon",
  "voxeltech-mesher",
  "voxeltech-movement",
  "voxeltech-picture",
@@ -2191,6 +2194,22 @@ name = "voxeltech-effects"
 version = "0.1.0"
 dependencies = [
  "voxeltech-content",
+]
+
+[[package]]
+name = "voxeltech-fluids"
+version = "0.1.0"
+dependencies = [
+ "voxeltech-content",
+]
+
+[[package]]
+name = "voxeltech-horizon"
+version = "0.1.0"
+dependencies = [
+ "voxeltech-content",
+ "voxeltech-mesher",
+ "worldgen",
 ]
 
 [[package]]

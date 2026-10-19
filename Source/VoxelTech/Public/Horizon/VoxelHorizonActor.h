@@ -4,11 +4,9 @@
 #include "GameFramework/Actor.h"
 #include "VoxelHorizonActor.generated.h"
 
-class UVoxelHorizonMeshComponent;
-class UMaterialInterface;
-struct FVoxelHorizonMeshes;
+class UVoxelHorizonComponent;
 
-/** A distant tile, with no collision, shadow maps or ray tracing geometry. */
+/** Holds the far terrain's one primitive in the world. No collision, shadows or ray tracing geometry. */
 UCLASS()
 class VOXELTECH_API AVoxelHorizonActor : public AActor
 {
@@ -16,12 +14,9 @@ class VOXELTECH_API AVoxelHorizonActor : public AActor
 
 public:
 	AVoxelHorizonActor();
-	/** Shows the tile with the materials every tile shares. */
-	void Show(FVoxelHorizonMeshes&& Meshes, UMaterialInterface* Solid, UMaterialInterface* Cutout,
-		UMaterialInterface* Water);
-	void SetVisible(bool bVisible);
+	UVoxelHorizonComponent& GetTerrain() const { return *Terrain; }
 
 private:
 	UPROPERTY()
-	TObjectPtr<UVoxelHorizonMeshComponent> Mesh;
+	TObjectPtr<UVoxelHorizonComponent> Terrain;
 };

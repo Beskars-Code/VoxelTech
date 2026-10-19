@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:gravel",
+  "roughness": 0.85,
+  "specular": 0.38,
+  "variation": 0.2,
+  "facets": 0.45
+}

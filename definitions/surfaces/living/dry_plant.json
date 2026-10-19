@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:dry_plant",
+  "roughness": 0.95,
+  "specular": 0.25,
+  "variation": 0.1,
+  "facets": 0.15
+}

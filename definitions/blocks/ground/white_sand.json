@@ -3,6 +3,7 @@
   "name": "White Sand",
   "random_rotation": true,
   "blends_with": ["voxeltech:sand"],
+  "surface": "voxeltech:sand",
   "model": {
     "colors": {
       "dark": "#e4dcc8",

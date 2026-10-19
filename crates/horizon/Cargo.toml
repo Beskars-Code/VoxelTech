@@ -1,0 +1,15 @@
+[package]
+name = "voxeltech-horizon"
+edition.workspace = true
+version.workspace = true
+
+# Far terrain after Voxy: the world generator's blocks as cubes of cells, coarser
+# with each level, meshed into merged quads. The game builds them through the bridge;
+# meshstat measures them.
+[lib]
+name = "horizon"
+
+[dependencies]
+voxeltech-content = { path = "../content" }
+voxeltech-mesher = { path = "../mesher" }
+worldgen = { path = "../worldgen", default-features = false }

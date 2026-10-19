@@ -7,6 +7,15 @@
   "light": { "level": 14, "color": "#ffb565", "glow": ["flame_core", "flame", "flame_edge", "ember"], "flicker": 0.18 },
   "effects": { "ambient": ["voxeltech:torch_fire"] },
   "icon": { "animation": "flicker" },
+  "surface": {
+    "preset": "voxeltech:wood",
+    "colors": {
+      "ember": { "roughness": 0.6 },
+      "flame_edge": { "roughness": 0.6 },
+      "flame": { "roughness": 0.6 },
+      "flame_core": { "roughness": 0.6 }
+    }
+  },
   "model": {
     "colors": {
       "wood_dark": "#5a3d22",

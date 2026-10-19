@@ -14,13 +14,14 @@ namespace
 	}
 
 	/**
-	 * Every table, of the sections only those players edited (the horizon draws them across the world):
-	 * the terrain receives the land near the player itself (UVoxelSectionCells).
+	 * Every table except generated-column receipts and unedited sections.
+	 * Near and far terrain share the generator; player edits remain authoritative everywhere.
 	 */
 	TArray<FString> BaseQueries()
 	{
 		TArray<FString> Queries = FQueryBuilder::AllTablesSqlQueries();
 		Queries.Remove(ToFString(FQueryBuilder().From.Section().into_sql()));
+		Queries.Remove(ToFString(FQueryBuilder().From.GeneratedColumn().into_sql()));
 		Queries.Add(ToFString(FQueryBuilder().From.Section().Where([](const FSectionCols& Section) { return Section.Edited.Eq(true); }).into_sql()));
 		return Queries;
 	}
@@ -101,6 +102,7 @@ void UVoxelConnectionSubsystem::HandleConnectError(const FString& Error)
 
 void UVoxelConnectionSubsystem::HandleDisconnect(UDbConnection* InConnection, const FString& Error)
 {
+	bTablesReady = false;
 	UE_LOG(LogVoxelConnection, Warning, TEXT("Disconnected: %s"), Error.IsEmpty() ? TEXT("closed") : *Error);
 	Problem = NSLOCTEXT("VoxelConnection", "Disconnected", "Lost the connection to the server.");
 }

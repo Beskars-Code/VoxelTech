@@ -11,6 +11,7 @@
 #include "ModuleBindings/Tables/CreatureRouteTable.g.h"
 #include "ModuleBindings/Tables/DefinitionFileTable.g.h"
 #include "ModuleBindings/Tables/ForcedWeatherTable.g.h"
+#include "ModuleBindings/Tables/GeneratedColumnTable.g.h"
 #include "ModuleBindings/Tables/ItemStackTable.g.h"
 #include "ModuleBindings/Tables/MyBookmarkTable.g.h"
 #include "ModuleBindings/Tables/MyChatReplyTable.g.h"
@@ -47,6 +48,7 @@ UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Supe
 	RegisterTable<FCreatureRouteType, UCreatureRouteTable, FEventContext>(TEXT("creature_route"), Db->CreatureRoute);
 	RegisterTable<FDefinitionFileType, UDefinitionFileTable, FEventContext>(TEXT("definition_file"), Db->DefinitionFile);
 	RegisterTable<FForcedWeatherType, UForcedWeatherTable, FEventContext>(TEXT("forced_weather"), Db->ForcedWeather);
+	RegisterTable<FGeneratedColumnType, UGeneratedColumnTable, FEventContext>(TEXT("generated_column"), Db->GeneratedColumn);
 	RegisterTable<FItemStackType, UItemStackTable, FEventContext>(TEXT("item_stack"), Db->ItemStack);
 	RegisterTable<FBookmarkType, UMyBookmarkTable, FEventContext>(TEXT("my_bookmark"), Db->MyBookmark);
 	RegisterTable<FChatReplyType, UMyChatReplyTable, FEventContext>(TEXT("my_chat_reply"), Db->MyChatReply);
@@ -105,6 +107,7 @@ void URemoteTables::Initialize()
 	CreatureRoute = NewObject<UCreatureRouteTable>(this);
 	DefinitionFile = NewObject<UDefinitionFileTable>(this);
 	ForcedWeather = NewObject<UForcedWeatherTable>(this);
+	GeneratedColumn = NewObject<UGeneratedColumnTable>(this);
 	ItemStack = NewObject<UItemStackTable>(this);
 	MyBookmark = NewObject<UMyBookmarkTable>(this);
 	MyChatReply = NewObject<UMyChatReplyTable>(this);
@@ -132,6 +135,7 @@ void URemoteTables::Initialize()
 	CreatureRoute->PostInitialize();
 	DefinitionFile->PostInitialize();
 	ForcedWeather->PostInitialize();
+	GeneratedColumn->PostInitialize();
 	ItemStack->PostInitialize();
 	MyBookmark->PostInitialize();
 	MyChatReply->PostInitialize();
@@ -241,6 +245,52 @@ bool URemoteReducers::InvokeAttackCreatureWithArgs(const FReducerEventContext& C
     }
 
     OnAttackCreature.Broadcast(Context, Args.CreatureId);
+    return true;
+}
+
+void URemoteReducers::BackfillGeneratedColumns(const uint32 WorldId, const uint64 Seed, const int32 MinX, const int32 MinZ, const uint8 Side)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FBackfillGeneratedColumnsArgs ReducerArgs(WorldId, Seed, MinX, MinZ, Side);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("backfill_generated_columns"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::BackfillGeneratedColumns(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeBackfillGeneratedColumns(const FReducerEventContext& Context, const UBackfillGeneratedColumnsReducer* Args)
+{
+    if (!OnBackfillGeneratedColumns.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for BackfillGeneratedColumns"));
+        }
+        return false;
+    }
+
+    OnBackfillGeneratedColumns.Broadcast(Context, Args->WorldId, Args->Seed, Args->MinX, Args->MinZ, Args->Side);
+    return true;
+}
+
+bool URemoteReducers::InvokeBackfillGeneratedColumnsWithArgs(const FReducerEventContext& Context, const FBackfillGeneratedColumnsArgs& Args)
+{
+    if (!OnBackfillGeneratedColumns.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for BackfillGeneratedColumns"));
+        }
+        return false;
+    }
+
+    OnBackfillGeneratedColumns.Broadcast(Context, Args.WorldId, Args.Seed, Args.MinX, Args.MinZ, Args.Side);
     return true;
 }
 
@@ -1210,6 +1260,52 @@ bool URemoteReducers::InvokeSyncContentWithArgs(const FReducerEventContext& Cont
     return true;
 }
 
+void URemoteReducers::UseBucket(const int64 X, const int64 Y, const int64 Z, const uint32 HotbarSlot)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FUseBucketArgs ReducerArgs(X, Y, Z, HotbarSlot);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("use_bucket"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::UseBucket(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeUseBucket(const FReducerEventContext& Context, const UUseBucketReducer* Args)
+{
+    if (!OnUseBucket.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for UseBucket"));
+        }
+        return false;
+    }
+
+    OnUseBucket.Broadcast(Context, Args->X, Args->Y, Args->Z, Args->HotbarSlot);
+    return true;
+}
+
+bool URemoteReducers::InvokeUseBucketWithArgs(const FReducerEventContext& Context, const FUseBucketArgs& Args)
+{
+    if (!OnUseBucket.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for UseBucket"));
+        }
+        return false;
+    }
+
+    OnUseBucket.Broadcast(Context, Args.X, Args.Y, Args.Z, Args.HotbarSlot);
+    return true;
+}
+
 void UDbConnection::PostInitProperties()
 {
     Super::PostInitProperties();
@@ -1307,6 +1403,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FAttackCreatureArgs Args = ReducerEvent.Reducer.GetAsAttackCreature();
         Reducers->InvokeAttackCreatureWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("backfill_generated_columns"))
+    {
+        FBackfillGeneratedColumnsArgs Args = ReducerEvent.Reducer.GetAsBackfillGeneratedColumns();
+        Reducers->InvokeBackfillGeneratedColumnsWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("break_block"))
@@ -1433,6 +1535,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FSyncContentArgs Args = ReducerEvent.Reducer.GetAsSyncContent();
         Reducers->InvokeSyncContentWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("use_bucket"))
+    {
+        FUseBucketArgs Args = ReducerEvent.Reducer.GetAsUseBucket();
+        Reducers->InvokeUseBucketWithArgs(Context, Args);
         return;
     }
 
@@ -1586,6 +1694,14 @@ USubscriptionBuilder* USubscriptionBuilder::AddDefinitionFileQuery(const FDefini
 }
 
 USubscriptionBuilder* USubscriptionBuilder::AddForcedWeatherQuery(const FForcedWeatherQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddGeneratedColumnQuery(const FGeneratedColumnQuery& Query)
 {
 	FBlueprintQuery GenericQuery;
 	GenericQuery.Sql = Query.Sql;

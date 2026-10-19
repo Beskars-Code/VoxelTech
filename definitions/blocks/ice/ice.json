@@ -1,6 +1,12 @@
 {
   "id": "voxeltech:ice",
   "name": "Ice",
+  "surface": {
+    "preset": "voxeltech:ice",
+    "colors": {
+      "crack": "voxeltech:packed_ice"
+    }
+  },
   "model": {
     "colors": {
       "dark": "#8db8e4",

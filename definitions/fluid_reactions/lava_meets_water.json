@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:lava_meets_water",
+  "fluid": "voxeltech:lava",
+  "touching": "voxeltech:water",
+  "source_becomes": "voxeltech:basalt",
+  "flowing_becomes": "voxeltech:stone"
+}

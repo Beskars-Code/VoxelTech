@@ -1,0 +1,95 @@
+#include "/Engine/Public/Platform.ush"
+
+StructuredBuffer<int4> NodeBounds;
+StructuredBuffer<uint4> Candidates;
+StructuredBuffer<float4> FrustumPlanes;
+RWBuffer<uint> SolidPieces;
+RWBuffer<uint> WaterPieces;
+RWBuffer<uint> Arguments;
+
+int4 CameraBlock;
+float4 CameraFraction;
+float4 Planet;
+uint PlaneCount;
+uint CandidateCount;
+uint AllFaces;
+uint IndexCount;
+static const float HorizonBoundsPadding = 0.02;
+
+[numthreads(1, 1, 1)]
+void InitArgumentsCS(uint3 DispatchThreadId : SV_DispatchThreadID)
+{
+	for (uint Word = 0u; Word < 10u; ++Word) { Arguments[Word] = 0u; }
+	Arguments[0] = IndexCount;
+	Arguments[5] = IndexCount;
+}
+
+float HorizonDrop(float Distance)
+{
+	if (Planet.x <= 0.0) { return 0.0; }
+	const float Beyond = max(Distance - Planet.y, 0.0);
+	return Beyond * Beyond / (2.0 * Planet.x);
+}
+
+void HorizonBounds(uint Node, out float3 Low, out float3 High)
+{
+	Low = float3(NodeBounds[Node * 2u].xyz - CameraBlock.xyz) - CameraFraction.xyz;
+	High = float3(NodeBounds[Node * 2u + 1u].xyz - CameraBlock.xyz) - CameraFraction.xyz;
+	// Expand before curvature too: a pushed corner can have a slightly greater planet drop.
+	Low -= HorizonBoundsPadding;
+	High += HorizonBoundsPadding;
+	const float2 Near = clamp(float2(0.0, 0.0), Low.xz, High.xz);
+	const float2 Far = float2(abs(Low.x) > abs(High.x) ? Low.x : High.x,
+		abs(Low.z) > abs(High.z) ? Low.z : High.z);
+	Low.y -= HorizonDrop(length(Far));
+	High.y -= HorizonDrop(length(Near));
+	Low *= 1.0 - Planet.z;
+	High *= 1.0 - Planet.z;
+}
+
+bool HorizonVisible(float3 Low, float3 High)
+{
+	const float3 Center = (Low + High) * 0.5;
+	const float3 Extent = (High - Low) * 0.5;
+	for (uint Index = 0u; Index < PlaneCount; ++Index)
+	{
+		const float4 Plane = FrustumPlanes[Index];
+		if (dot(Plane.xyz, Center) - Plane.w > dot(abs(Plane.xyz), Extent)) { return false; }
+	}
+	return true;
+}
+
+bool HorizonKeepsDirection(uint Bucket, float3 Low, float3 High)
+{
+	// Fluid tops can slope toward the camera even below their block's bottom; their axis is not a culling plane.
+	if (Bucket == 2u || Bucket == 6u || AllFaces != 0u) { return true; }
+	const uint Axis = Bucket >> 1u;
+	return (Bucket & 1u) == 0u ? Low[Axis] < 0.0 : High[Axis] > 0.0;
+}
+
+void HorizonEmit(uint4 Piece)
+{
+	uint Output;
+	if (Piece.w == 6u)
+	{
+		InterlockedAdd(Arguments[6], 1u, Output);
+		WaterPieces[Output * 2u] = Piece.x;
+		WaterPieces[Output * 2u + 1u] = Piece.y;
+		return;
+	}
+	InterlockedAdd(Arguments[1], 1u, Output);
+	SolidPieces[Output * 2u] = Piece.x;
+	SolidPieces[Output * 2u + 1u] = Piece.y;
+}
+
+[numthreads(64, 1, 1)]
+void CullPiecesCS(uint3 DispatchThreadId : SV_DispatchThreadID)
+{
+	if (DispatchThreadId.x >= CandidateCount) { return; }
+	const uint4 Piece = Candidates[DispatchThreadId.x];
+	float3 Low, High;
+	HorizonBounds(Piece.z, Low, High);
+	if (!HorizonVisible(Low, High)) { return; }
+	if (!HorizonKeepsDirection(Piece.w, Low, High)) { return; }
+	HorizonEmit(Piece);
+}

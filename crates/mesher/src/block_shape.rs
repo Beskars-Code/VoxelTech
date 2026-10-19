@@ -1,7 +1,7 @@
 //! What the mesher needs to know about one palette entry, worked out once
 //! from its baked voxel model.
 
-use content::{BlockId, BlockLight, BlockType, Details, Facing, Footprint, Glow, VOXELS_PER_SIDE, Variant, VoxelModel};
+use content::{BlockId, BlockLight, BlockType, Details, Facing, FluidState, Footprint, Glow, Surface, Surfaces, VOXELS_PER_SIDE, Variant, VoxelModel};
 
 use crate::direction::{DIRECTIONS, Direction};
 
@@ -16,6 +16,8 @@ pub struct BlockShape {
     pub opaque: bool,
     /// Drawn as a liquid surface instead of solid faces.
     pub liquid: bool,
+    /// A fluid's cell: how full it is, and whether the water material draws it or terrain faces do (lava).
+    pub fluid: Option<ShapeFluid>,
     /// A plant's baked model: drawn as its own voxel mesh, never as terrain faces.
     pub plant: Option<PlantForm>,
     /// A plant's baked model on a wall (a wall torch), facing north, when it has one.
@@ -30,6 +32,8 @@ pub struct BlockShape {
     pub light: Option<BlockLight>,
     /// Colors that glow by themselves, without giving light.
     glow: Vec<Glow>,
+    /// How its voxels take light, by color.
+    surfaces: Surfaces,
     block: BlockId,
     blends_with: Vec<BlockId>,
     /// The atlas tile of the first face. Each direction's tile follows in direction order.
@@ -37,6 +41,13 @@ pub struct BlockShape {
     voxels: Vec<Packed>,
     /// For each direction: the average color seen looking at the block from that side.
     face_colors: [Packed; 6],
+}
+
+/// A fluid cell as drawn: its surface stands at its state's height.
+#[derive(Clone, Copy)]
+pub struct ShapeFluid {
+    pub state: FluidState,
+    pub see_through: bool,
 }
 
 /// One of a plant's baked models, with the box its voxels fill (lowest and highest voxels; `None` when it has
@@ -78,7 +89,8 @@ impl BlockShape {
         let plant = block.plant.then(|| PlantForm::new(model));
         let mut shape = Self {
             opaque: block.opaque,
-            liquid: block.liquid,
+            liquid: block.liquid(),
+            fluid: block.fluid.as_ref().zip(variant.fluid).map(|(fluid, state)| ShapeFluid { state, see_through: fluid.see_through }),
             plant,
             wall: variant.wall.as_ref().map(|wall| PlantForm::new(wall.bake())),
             footprint: block.footprint,
@@ -86,6 +98,7 @@ impl BlockShape {
             random_rotation: block.random_rotation,
             light: block.light.clone(),
             glow: variant.glow.clone(),
+            surfaces: variant.surfaces.clone(),
             block: block.id.clone(),
             blends_with: block.blends_with.clone(),
             tile_base,
@@ -115,14 +128,29 @@ impl BlockShape {
         own.map(|glow| (glow.strength * 255.0).round() as u8).max().unwrap_or(0)
     }
 
+    /// How a voxel of this color takes light.
+    pub fn surface(&self, color: Packed) -> Surface {
+        self.surfaces.of([(color >> 16) as u8, (color >> 8) as u8, color as u8])
+    }
+
     /// Whether the block is drawn as terrain faces (not a liquid surface, not a plant model).
     pub fn is_terrain(&self) -> bool {
         !self.liquid && self.plant.is_none()
     }
 
+    /// Whether `other` is a variant of the same block (water flowing beside a water source).
+    pub fn same_block(&self, other: &BlockShape) -> bool {
+        self.block == other.block
+    }
+
     /// Whether this block's texture mixes with `other`'s where they meet: either names the other.
     pub fn blends_with(&self, other: &BlockShape) -> bool {
         self.block != other.block && (self.blends_with.contains(&other.block) || other.blends_with.contains(&self.block))
+    }
+
+    /// Whether some of its colors glow, by themselves or as a light's glass.
+    pub fn glows(&self) -> bool {
+        self.light.is_some() || !self.glow.is_empty()
     }
 
     /// A terrain block you see through the gaps of (leaves): its flat faces are cut out.

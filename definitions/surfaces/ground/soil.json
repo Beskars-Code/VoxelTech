@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:soil",
+  "roughness": 0.95,
+  "specular": 0.3,
+  "variation": 0.1,
+  "facets": 0.15
+}

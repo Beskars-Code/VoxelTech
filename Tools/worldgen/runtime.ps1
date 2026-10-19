@@ -41,8 +41,12 @@ function Invoke-WorldgenCommand([scriptblock]$Action) {
 }
 
 function Read-WorldgenState {
-    if (-not [IO.File]::Exists($statePath)) { return $null }
-    $stream = [IO.File]::Open($statePath, 'Open', 'Read', ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+    # Write-WorldgenState swaps the file in with File.Replace, which removes it for a moment: try again then.
+    for ($try = 1; ; $try++) {
+        if (-not [IO.File]::Exists($statePath)) { return $null }
+        try { $stream = [IO.File]::Open($statePath, 'Open', 'Read', ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)); break }
+        catch [IO.FileNotFoundException] { if ($try -ge 5) { throw } ; Start-Sleep -Milliseconds 50 }
+    }
     $reader = [IO.StreamReader]::new($stream)
     try { return $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
 }

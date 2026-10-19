@@ -2,6 +2,7 @@
   "id": "voxeltech:stone",
   "name": "Stone",
   "blends_with": ["voxeltech:dirt", "voxeltech:gravel", "voxeltech:granite", "voxeltech:basalt", "voxeltech:mossy_stone", "voxeltech:coarse_dirt", "voxeltech:snow", "voxeltech:sand"],
+  "surface": "voxeltech:rock",
   "model": {
     "colors": {
       "deep": "#5f6063",

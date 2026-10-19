@@ -5,5 +5,5 @@
 
 mod item_type;
 
-pub(crate) use item_type::{block_item, parse_item};
-pub use item_type::{BLOCK_STACK, ItemType, LARGEST_STACK};
+pub(crate) use item_type::{block_item, check_fluid_containers, parse_item};
+pub use item_type::{BLOCK_STACK, HeldFluid, ItemType, LARGEST_STACK};

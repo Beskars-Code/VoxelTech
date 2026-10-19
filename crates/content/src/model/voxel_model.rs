@@ -66,6 +66,18 @@ impl VoxelModel {
         piece
     }
 
+    /// The same model with every voxel `cut` names emptied (a bent part's pointed ends).
+    pub(crate) fn without(mut self, cut: impl Fn([usize; 3]) -> bool) -> Self {
+        let [x, y, z] = self.size;
+        for voxel in (0..y).flat_map(|row| (0..z).flat_map(move |depth| (0..x).map(move |across| [across, row, depth]))) {
+            if cut(voxel) {
+                let index = self.index(voxel);
+                self.voxels[index] = 0;
+            }
+        }
+        self
+    }
+
     pub(crate) fn is_solid(&self, voxel: Voxel) -> bool {
         self.value(voxel) != 0
     }

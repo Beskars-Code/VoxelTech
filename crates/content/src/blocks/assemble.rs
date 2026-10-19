@@ -8,14 +8,16 @@ use super::hardness::Hardness;
 use super::block_file::{BlockFile, VariantFile, read_block_file};
 use super::block_type::{BlockId, BlockType, Variant, VariantId};
 use super::footprint::Footprint;
+use super::surface::{SurfaceFile, SurfaceNames, SurfacePreset, Surfaces};
 use crate::content_id::valid_id_part;
 use crate::content_error::ContentError;
 use crate::content_id::ContentId;
 use crate::effects::Effect;
+use crate::fluids::{Fluid, FluidState, read_fluid_file};
 use crate::model::{BLOCK_SIZE, DetailsDefinition, DetailsFile, ModelDefinition, Palette, Size, Step};
 
 /// Colors and steps every variant of a block starts from.
-struct SharedModel {
+struct SharedModel<'a> {
     palette: Palette,
     steps: Vec<Step>,
     /// Plants keep their own shapes; every other block tiles into its neighbors.
@@ -28,24 +30,35 @@ struct SharedModel {
     details: Option<DetailsDefinition>,
     /// The block's glowing colors, besides each variant's own.
     glow: Vec<Glow>,
+    /// The block's surface (its own, else its base's), under each variant's own.
+    surfaces: Surfaces,
+    /// The surface presets surfaces may name.
+    presets: &'a BTreeMap<ContentId, SurfacePreset>,
 }
 
+/// Assembles the block files and the world blocks of the fluid files (`fluid_files`), which share one set of IDs.
 pub(crate) fn assemble(
     files: impl IntoIterator<Item = (String, String)>,
+    fluid_files: impl IntoIterator<Item = (String, String)>,
     effects: &BTreeMap<ContentId, Effect>,
+    presets: &BTreeMap<ContentId, SurfacePreset>,
 ) -> Result<BTreeMap<BlockId, BlockType>, ContentError> {
     let mut parsed: BTreeMap<BlockId, (String, BlockFile)> = BTreeMap::new();
-    for (label, text) in files {
-        let file = read_block_file(&text).map_err(|message| ContentError::new(&label, message))?;
+    let mut fluids: BTreeMap<BlockId, Fluid> = BTreeMap::new();
+    let blocks = files.into_iter().map(|(label, text)| (read_block_file(&text).map(|file| (file, None)), label));
+    let fluid_blocks = fluid_files.into_iter().map(|(label, text)| (read_fluid_file(&text).map(|(file, fluid)| (file, Some(fluid))), label));
+    for (read, label) in blocks.chain(fluid_blocks) {
+        let (file, fluid) = read.map_err(|message| ContentError::new(&label, message))?;
         let id = BlockId::parse(&file.id).map_err(|message| ContentError::new(&label, message))?;
         if let Some((first, _)) = parsed.get(&id) {
             return Err(ContentError::new(&label, format!("block ID '{id}' is already used by {first}")));
         }
+        fluids.extend(fluid.map(|fluid| (id.clone(), fluid)));
         parsed.insert(id, (label, file));
     }
     let mut blocks = BTreeMap::new();
     for (id, (label, file)) in &parsed {
-        let block = build_block(id, file, &parsed, effects).map_err(|message| ContentError::new(label, message))?;
+        let block = build_block(id, file, fluids.get(id), &parsed, effects, presets).map_err(|message| ContentError::new(label, message))?;
         blocks.insert(id.clone(), block);
     }
     Ok(blocks)
@@ -54,14 +67,20 @@ pub(crate) fn assemble(
 fn build_block(
     id: &BlockId,
     file: &BlockFile,
+    fluid: Option<&Fluid>,
     parsed: &BTreeMap<BlockId, (String, BlockFile)>,
     effects: &BTreeMap<ContentId, Effect>,
+    presets: &BTreeMap<ContentId, SurfacePreset>,
 ) -> Result<BlockType, String> {
     check_name(&file.name)?;
     let footprint = check_footprint(file)?;
-    let shared = shared_model(file, parsed, footprint)?;
-    let variants = build_variants(id, file, &shared)?;
-    let (opaque, passable) = check_kind(file)?;
+    let shared = shared_model(file, parsed, footprint, presets)?;
+    let variants = match fluid {
+        Some(_) => fluid_variants(id, file, &shared)?,
+        None => build_variants(id, file, &shared)?,
+    };
+    let liquid = fluid.is_some();
+    let (opaque, passable) = check_kind(file, liquid)?;
     if opaque {
         variants.iter().try_for_each(check_full_cube)?;
     } else {
@@ -72,15 +91,17 @@ fn build_block(
     if file.random_rotation && !opaque {
         return Err("only solid blocks set \"random_rotation\"".to_string());
     }
-    let light = file.light.as_ref().map(|light| light.check(&shared.palette, opaque || file.plant)).transpose()?;
-    let effects = file.effects.check(effects, file.liquid)?;
+    // A fluid drawn as terrain faces (lava) glows like a solid block; the water material glows nowhere.
+    let drawn_from_voxels = opaque || file.plant || fluid.is_some_and(|fluid| !fluid.see_through);
+    let light = file.light.as_ref().map(|light| light.check(&shared.palette, drawn_from_voxels)).transpose()?;
+    let effects = file.effects.check(effects, liquid)?;
     let placement = file.placement.as_ref().map(|placement| placement.check(file.plant, footprint)).transpose()?;
     let icon_animation = file.icon.as_ref().map(|icon| icon.check(light.as_ref())).transpose()?;
     Ok(BlockType {
         id: id.clone(),
         name: file.name.clone(),
         opaque,
-        liquid: file.liquid,
+        fluid: fluid.cloned(),
         plant: file.plant,
         passable,
         footprint,
@@ -103,6 +124,19 @@ fn build_variants(id: &BlockId, file: &BlockFile, shared: &SharedModel) -> Resul
     let mut variants = Vec::new();
     for (key, variant) in &file.variants {
         variants.push(build_variant_file(id, key, variant, shared).map_err(|message| format!("variant '{key}': {message}"))?);
+    }
+    Ok(variants)
+}
+
+/// A fluid's variants, one per state a cell of it can be in, all with the block's model. The source is
+/// the whole block (`voxeltech:water`), the others `level_1` to `level_7` and `falling`.
+fn fluid_variants(id: &BlockId, file: &BlockFile, shared: &SharedModel) -> Result<Vec<Variant>, String> {
+    let mut variants = Vec::new();
+    for state in FluidState::all() {
+        let variant_id = state.variant_key().map_or_else(|| VariantId::whole_block(id), |key| VariantId::of(id, &key));
+        let mut variant = build_variant(variant_id, &file.name, shared, &VariantFile::default())?;
+        variant.fluid = Some(state);
+        variants.push(variant);
     }
     Ok(variants)
 }
@@ -168,25 +202,24 @@ fn check_blends(id: &BlockId, blends_with: &[String], parsed: &BTreeMap<BlockId,
 }
 
 /// Whether the block hides what is behind it and whether creatures move through it,
-/// from its kind: a plain block, a liquid or a plant.
-fn check_kind(file: &BlockFile) -> Result<(bool, bool), String> {
-    if file.liquid && file.opaque {
-        return Err("a liquid must have \"opaque\": false, so the blocks under it stay drawn".to_string());
-    }
-    if file.liquid && file.plant {
-        return Err("a block is a liquid or a plant, not both".to_string());
-    }
+/// from its kind: a plain block, a fluid (`liquid`, never opaque) or a plant.
+fn check_kind(file: &BlockFile, liquid: bool) -> Result<(bool, bool), String> {
     if file.passable.is_some() && !file.plant {
-        return Err("only plants set \"passable\"; liquids always are, other blocks never".to_string());
+        return Err("only plants set \"passable\"; fluids always are, other blocks never".to_string());
     }
     // A plant is drawn as its own model, so it never hides the faces behind it.
     let opaque = file.opaque && !file.plant;
-    Ok((opaque, file.liquid || (file.plant && file.passable.unwrap_or(true))))
+    Ok((opaque, liquid || (file.plant && file.passable.unwrap_or(true))))
 }
 
-fn shared_model(file: &BlockFile, parsed: &BTreeMap<BlockId, (String, BlockFile)>, footprint: Footprint) -> Result<SharedModel, String> {
+fn shared_model<'a>(
+    file: &BlockFile,
+    parsed: &BTreeMap<BlockId, (String, BlockFile)>,
+    footprint: Footprint,
+    presets: &'a BTreeMap<ContentId, SurfacePreset>,
+) -> Result<SharedModel<'a>, String> {
     let mut shared = match &file.model.base {
-        Some(base) => base_model(base, parsed)?,
+        Some(base) => base_model(base, parsed, presets)?,
         None => SharedModel {
             palette: Palette::empty(),
             steps: Vec::new(),
@@ -195,6 +228,8 @@ fn shared_model(file: &BlockFile, parsed: &BTreeMap<BlockId, (String, BlockFile)
             wall_steps: None,
             details: None,
             glow: Vec::new(),
+            surfaces: Surfaces::default(),
+            presets,
         },
     };
     shared.tiling = !file.plant;
@@ -209,6 +244,9 @@ fn shared_model(file: &BlockFile, parsed: &BTreeMap<BlockId, (String, BlockFile)
     let details = file.details.as_ref().or_else(|| base_details(file, parsed));
     shared.details = details.map(|details| details.check(None, &shared.palette)).transpose()?;
     shared.glow = file.glow.as_ref().map(|glow| glow.check(&shared.palette)).transpose()?.unwrap_or_default();
+    let surface = file.surface.as_ref().or_else(|| base_surface(file, parsed));
+    let names = SurfaceNames { presets, palette: &shared.palette, details: shared.details.as_ref() };
+    shared.surfaces = surface.map(|surface| surface.check(&Surfaces::default(), &names)).transpose()?.unwrap_or_default();
     Ok(shared)
 }
 
@@ -218,14 +256,24 @@ fn base_details<'a>(file: &BlockFile, parsed: &'a BTreeMap<BlockId, (String, Blo
     base.details.as_ref()
 }
 
-fn base_model(base: &str, parsed: &BTreeMap<BlockId, (String, BlockFile)>) -> Result<SharedModel, String> {
+/// The base block's surface, which a block based on it takes when it has none of its own (ores take stone's).
+fn base_surface<'a>(file: &BlockFile, parsed: &'a BTreeMap<BlockId, (String, BlockFile)>) -> Option<&'a SurfaceFile> {
+    let (_, base) = parsed.get(file.model.base.as_deref()?)?;
+    base.surface.as_ref()
+}
+
+fn base_model<'a>(
+    base: &str,
+    parsed: &BTreeMap<BlockId, (String, BlockFile)>,
+    presets: &'a BTreeMap<ContentId, SurfacePreset>,
+) -> Result<SharedModel<'a>, String> {
     let (_, base_file) = parsed.get(base).ok_or_else(|| format!("'model.base': there is no block '{base}'"))?;
     if base_file.model.base.is_some() || !base_file.variants.is_empty() {
         return Err(format!("'model.base': '{base}' must be a block with no base and no variants"));
     }
     let palette = Palette::empty().with(&base_file.model.colors)?;
     let steps = base_file.model.steps.clone();
-    Ok(SharedModel { palette, steps, tiling: true, size: BLOCK_SIZE, wall_steps: None, details: None, glow: Vec::new() })
+    Ok(SharedModel { palette, steps, tiling: true, size: BLOCK_SIZE, wall_steps: None, details: None, glow: Vec::new(), surfaces: Surfaces::default(), presets })
 }
 
 fn build_variant_file(block: &BlockId, key: &str, file: &VariantFile, shared: &SharedModel) -> Result<Variant, String> {
@@ -236,7 +284,7 @@ fn build_variant_file(block: &BlockId, key: &str, file: &VariantFile, shared: &S
     build_variant(VariantId::of(block, key), &file.name, shared, file)
 }
 
-/// A variant: the shared model with its layer on top (colors, steps, details and glow).
+/// A variant: the shared model with its layer on top (colors, steps, details, glow and surface).
 fn build_variant(id: VariantId, name: &str, shared: &SharedModel, layer: &VariantFile) -> Result<Variant, String> {
     let steps = layer.steps.as_slice();
     let palette = shared.palette.with(&layer.colors)?;
@@ -255,7 +303,11 @@ fn build_variant(id: VariantId, name: &str, shared: &SharedModel, layer: &Varian
     if let Some(own) = &layer.glow {
         glow.extend(own.check(&palette)?);
     }
-    Ok(Variant { id, name: name.to_string(), model: model(shared.size, all_steps), wall, details, glow })
+    let surfaces = match &layer.surface {
+        Some(own) => own.check(&shared.surfaces, &SurfaceNames { presets: shared.presets, palette: &palette, details: details.as_ref() })?,
+        None => shared.surfaces.clone(),
+    };
+    Ok(Variant { id, name: name.to_string(), model: model(shared.size, all_steps), wall, details, glow, surfaces, fluid: None })
 }
 
 fn check_steps(steps: &[Step], palette: &Palette, size: Size) -> Result<(), String> {

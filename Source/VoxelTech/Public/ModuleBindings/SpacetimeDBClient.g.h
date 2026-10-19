@@ -14,6 +14,7 @@
 #include "ModuleBindings/ReducerBase.g.h"
 #include "ModuleBindings/Reducers/AddBookmark.g.h"
 #include "ModuleBindings/Reducers/AttackCreature.g.h"
+#include "ModuleBindings/Reducers/BackfillGeneratedColumns.g.h"
 #include "ModuleBindings/Reducers/BreakBlock.g.h"
 #include "ModuleBindings/Reducers/CancelCraft.g.h"
 #include "ModuleBindings/Reducers/ClearSections.g.h"
@@ -35,6 +36,7 @@
 #include "ModuleBindings/Reducers/SplitStack.g.h"
 #include "ModuleBindings/Reducers/SubmitSections.g.h"
 #include "ModuleBindings/Reducers/SyncContent.g.h"
+#include "ModuleBindings/Reducers/UseBucket.g.h"
 #include "ModuleBindings/Types/BlockPaletteType.g.h"
 #include "ModuleBindings/Types/BookmarkKindType.g.h"
 #include "ModuleBindings/Types/BookmarkType.g.h"
@@ -48,6 +50,7 @@
 #include "ModuleBindings/Types/DefinitionFileType.g.h"
 #include "ModuleBindings/Types/FacingType.g.h"
 #include "ModuleBindings/Types/ForcedWeatherType.g.h"
+#include "ModuleBindings/Types/GeneratedColumnType.g.h"
 #include "ModuleBindings/Types/ItemStackType.g.h"
 #include "ModuleBindings/Types/NewMapType.g.h"
 #include "ModuleBindings/Types/OperatorType.g.h"
@@ -82,6 +85,7 @@ class UCreatureTable;
 class UCreatureRouteTable;
 class UDefinitionFileTable;
 class UForcedWeatherTable;
+class UGeneratedColumnTable;
 class UItemStackTable;
 class UMyBookmarkTable;
 class UMyChatReplyTable;
@@ -170,6 +174,7 @@ enum class EReducerTag : uint8
 {
     AddBookmark,
     AttackCreature,
+    BackfillGeneratedColumns,
     BreakBlock,
     CancelCraft,
     ClearSections,
@@ -190,7 +195,8 @@ enum class EReducerTag : uint8
     SpawnCreature,
     SplitStack,
     SubmitSections,
-    SyncContent
+    SyncContent,
+    UseBucket
 };
 
 USTRUCT(BlueprintType)
@@ -202,7 +208,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FAddBookmarkArgs, FAttackCreatureArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FDropItemArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSetWorldSeedArgs, FSpawnCreatureArgs, FSplitStackArgs, FSubmitSectionsArgs, FSyncContentArgs> Data;
+    TVariant<FAddBookmarkArgs, FAttackCreatureArgs, FBackfillGeneratedColumnsArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FDropItemArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSetWorldSeedArgs, FSpawnCreatureArgs, FSplitStackArgs, FSubmitSectionsArgs, FSyncContentArgs, FUseBucketArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -240,6 +246,22 @@ public:
     {
         ensureMsgf(IsAttackCreature(), TEXT("Reducer does not hold AttackCreature!"));
         return Data.Get<FAttackCreatureArgs>();
+    }
+
+    static FReducer BackfillGeneratedColumns(const FBackfillGeneratedColumnsArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::BackfillGeneratedColumns;
+        Out.Data.Set<FBackfillGeneratedColumnsArgs>(Value);
+        Out.ReducerName = TEXT("backfill_generated_columns");
+        return Out;
+    }
+
+    FORCEINLINE bool IsBackfillGeneratedColumns() const { return Tag == EReducerTag::BackfillGeneratedColumns; }
+    FORCEINLINE FBackfillGeneratedColumnsArgs GetAsBackfillGeneratedColumns() const
+    {
+        ensureMsgf(IsBackfillGeneratedColumns(), TEXT("Reducer does not hold BackfillGeneratedColumns!"));
+        return Data.Get<FBackfillGeneratedColumnsArgs>();
     }
 
     static FReducer BreakBlock(const FBreakBlockArgs& Value)
@@ -578,6 +600,22 @@ public:
         return Data.Get<FSyncContentArgs>();
     }
 
+    static FReducer UseBucket(const FUseBucketArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::UseBucket;
+        Out.Data.Set<FUseBucketArgs>(Value);
+        Out.ReducerName = TEXT("use_bucket");
+        return Out;
+    }
+
+    FORCEINLINE bool IsUseBucket() const { return Tag == EReducerTag::UseBucket; }
+    FORCEINLINE FUseBucketArgs GetAsUseBucket() const
+    {
+        ensureMsgf(IsUseBucket(), TEXT("Reducer does not hold UseBucket!"));
+        return Data.Get<FUseBucketArgs>();
+    }
+
     FORCEINLINE bool operator==(const FReducer& Other) const
     {
         if (Tag != Other.Tag || ReducerId != Other.ReducerId || RequestId != Other.RequestId || ReducerName != Other.ReducerName) return false;
@@ -587,6 +625,8 @@ public:
             return GetAsAddBookmark() == Other.GetAsAddBookmark();
         case EReducerTag::AttackCreature:
             return GetAsAttackCreature() == Other.GetAsAttackCreature();
+        case EReducerTag::BackfillGeneratedColumns:
+            return GetAsBackfillGeneratedColumns() == Other.GetAsBackfillGeneratedColumns();
         case EReducerTag::BreakBlock:
             return GetAsBreakBlock() == Other.GetAsBreakBlock();
         case EReducerTag::CancelCraft:
@@ -629,6 +669,8 @@ public:
             return GetAsSubmitSections() == Other.GetAsSubmitSections();
         case EReducerTag::SyncContent:
             return GetAsSyncContent() == Other.GetAsSyncContent();
+        case EReducerTag::UseBucket:
+            return GetAsUseBucket() == Other.GetAsUseBucket();
         default: return false;
         }
     }
@@ -666,6 +708,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FAttackCreatureArgs GetAsAttackCreature(const FReducer& Reducer) {
         return Reducer.GetAsAttackCreature();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer BackfillGeneratedColumns(const FBackfillGeneratedColumnsArgs& Value) {
+        return FReducer::BackfillGeneratedColumns(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsBackfillGeneratedColumns(const FReducer& Reducer) { return Reducer.IsBackfillGeneratedColumns(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FBackfillGeneratedColumnsArgs GetAsBackfillGeneratedColumns(const FReducer& Reducer) {
+        return Reducer.GetAsBackfillGeneratedColumns();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -939,6 +994,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FSyncContentArgs GetAsSyncContent(const FReducer& Reducer) {
         return Reducer.GetAsSyncContent();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer UseBucket(const FUseBucketArgs& Value) {
+        return FReducer::UseBucket(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsUseBucket(const FReducer& Reducer) { return Reducer.IsUseBucket(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FUseBucketArgs GetAsUseBucket(const FReducer& Reducer) {
+        return Reducer.GetAsUseBucket();
     }
 };
 
@@ -1376,6 +1444,9 @@ public:
     UForcedWeatherTable* ForcedWeather;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
+    UGeneratedColumnTable* GeneratedColumn;
+
+    UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     UItemStackTable* ItemStack;
 
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
@@ -1464,6 +1535,24 @@ public:
 
     bool InvokeAttackCreature(const FReducerEventContext& Context, const UAttackCreatureReducer* Args);
     bool InvokeAttackCreatureWithArgs(const FReducerEventContext& Context, const FAttackCreatureArgs& Args);
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_SixParams(
+        FBackfillGeneratedColumnsHandler,
+        const FReducerEventContext&, Context,
+        uint32, WorldId,
+        uint64, Seed,
+        int32, MinX,
+        int32, MinZ,
+        uint8, Side
+    );
+    // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
+    FBackfillGeneratedColumnsHandler OnBackfillGeneratedColumns;
+
+    // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
+    void BackfillGeneratedColumns(const uint32 WorldId, const uint64 Seed, const int32 MinX, const int32 MinZ, const uint8 Side);
+
+    bool InvokeBackfillGeneratedColumns(const FReducerEventContext& Context, const UBackfillGeneratedColumnsReducer* Args);
+    bool InvokeBackfillGeneratedColumnsWithArgs(const FReducerEventContext& Context, const FBackfillGeneratedColumnsArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(
         FBreakBlockHandler,
@@ -1790,6 +1879,23 @@ public:
     bool InvokeSyncContent(const FReducerEventContext& Context, const USyncContentReducer* Args);
     bool InvokeSyncContentWithArgs(const FReducerEventContext& Context, const FSyncContentArgs& Args);
 
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(
+        FUseBucketHandler,
+        const FReducerEventContext&, Context,
+        int64, X,
+        int64, Y,
+        int64, Z,
+        uint32, HotbarSlot
+    );
+    // NOTE: Not exposed to Blueprint because uint32 types are not Blueprint-compatible
+    FUseBucketHandler OnUseBucket;
+
+    // NOTE: Not exposed to Blueprint because uint32 types are not Blueprint-compatible
+    void UseBucket(const int64 X, const int64 Y, const int64 Z, const uint32 HotbarSlot);
+
+    bool InvokeUseBucket(const FReducerEventContext& Context, const UUseBucketReducer* Args);
+    bool InvokeUseBucketWithArgs(const FReducerEventContext& Context, const FUseBucketArgs& Args);
+
     // Internal error handling
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FInternalOnUnhandledReducerError, const FReducerEventContext&, Context, const FString&, Error);
     FInternalOnUnhandledReducerError InternalOnUnhandledReducerError;
@@ -1837,6 +1943,8 @@ struct VOXELTECH_API FDefinitionFileCols;
 struct VOXELTECH_API FDefinitionFileIxCols;
 struct VOXELTECH_API FForcedWeatherCols;
 struct VOXELTECH_API FForcedWeatherIxCols;
+struct VOXELTECH_API FGeneratedColumnCols;
+struct VOXELTECH_API FGeneratedColumnIxCols;
 struct VOXELTECH_API FItemStackCols;
 struct VOXELTECH_API FItemStackIxCols;
 struct VOXELTECH_API FBookmarkCols;
@@ -2060,6 +2168,31 @@ namespace SpacetimeDB::query_builder
 {
     template<>
     struct CanBeLookupTable<Table<FForcedWeatherType, FForcedWeatherCols, FForcedWeatherIxCols>> : std::true_type {};
+}
+
+struct VOXELTECH_API FGeneratedColumnCols
+{
+    explicit FGeneratedColumnCols(const char* TableName)
+        : Id(TableName, "id"), WorldId(TableName, "world_id"), ChunkX(TableName, "chunk_x"), ChunkZ(TableName, "chunk_z") {}
+
+    ::SpacetimeDB::query_builder::Col<FGeneratedColumnType, uint64> Id;
+    ::SpacetimeDB::query_builder::Col<FGeneratedColumnType, uint32> WorldId;
+    ::SpacetimeDB::query_builder::Col<FGeneratedColumnType, int32> ChunkX;
+    ::SpacetimeDB::query_builder::Col<FGeneratedColumnType, int32> ChunkZ;
+};
+
+struct VOXELTECH_API FGeneratedColumnIxCols
+{
+    explicit FGeneratedColumnIxCols(const char* TableName)
+        : Id(TableName, "id") {}
+
+    ::SpacetimeDB::query_builder::IxCol<FGeneratedColumnType, uint64> Id;
+};
+
+namespace SpacetimeDB::query_builder
+{
+    template<>
+    struct CanBeLookupTable<Table<FGeneratedColumnType, FGeneratedColumnCols, FGeneratedColumnIxCols>> : std::true_type {};
 }
 
 struct VOXELTECH_API FItemStackCols
@@ -2503,6 +2636,7 @@ struct VOXELTECH_API FFrom
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FCreatureRouteType, FCreatureRouteCols, FCreatureRouteIxCols> CreatureRoute() const { return ::SpacetimeDB::query_builder::Table<FCreatureRouteType, FCreatureRouteCols, FCreatureRouteIxCols>("creature_route", FCreatureRouteCols("creature_route"), FCreatureRouteIxCols("creature_route")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FDefinitionFileType, FDefinitionFileCols, FDefinitionFileIxCols> DefinitionFile() const { return ::SpacetimeDB::query_builder::Table<FDefinitionFileType, FDefinitionFileCols, FDefinitionFileIxCols>("definition_file", FDefinitionFileCols("definition_file"), FDefinitionFileIxCols("definition_file")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FForcedWeatherType, FForcedWeatherCols, FForcedWeatherIxCols> ForcedWeather() const { return ::SpacetimeDB::query_builder::Table<FForcedWeatherType, FForcedWeatherCols, FForcedWeatherIxCols>("forced_weather", FForcedWeatherCols("forced_weather"), FForcedWeatherIxCols("forced_weather")); }
+    [[nodiscard]] ::SpacetimeDB::query_builder::Table<FGeneratedColumnType, FGeneratedColumnCols, FGeneratedColumnIxCols> GeneratedColumn() const { return ::SpacetimeDB::query_builder::Table<FGeneratedColumnType, FGeneratedColumnCols, FGeneratedColumnIxCols>("generated_column", FGeneratedColumnCols("generated_column"), FGeneratedColumnIxCols("generated_column")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FItemStackType, FItemStackCols, FItemStackIxCols> ItemStack() const { return ::SpacetimeDB::query_builder::Table<FItemStackType, FItemStackCols, FItemStackIxCols>("item_stack", FItemStackCols("item_stack"), FItemStackIxCols("item_stack")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FBookmarkType, FBookmarkCols, FBookmarkIxCols> MyBookmark() const { return ::SpacetimeDB::query_builder::Table<FBookmarkType, FBookmarkCols, FBookmarkIxCols>("my_bookmark", FBookmarkCols("my_bookmark"), FBookmarkIxCols("my_bookmark")); }
     [[nodiscard]] ::SpacetimeDB::query_builder::Table<FChatReplyType, FChatReplyCols, FChatReplyIxCols> MyChatReply() const { return ::SpacetimeDB::query_builder::Table<FChatReplyType, FChatReplyCols, FChatReplyIxCols>("my_chat_reply", FChatReplyCols("my_chat_reply"), FChatReplyIxCols("my_chat_reply")); }
@@ -2536,6 +2670,7 @@ struct VOXELTECH_API FQueryBuilder
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.CreatureRoute().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.DefinitionFile().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.ForcedWeather().into_sql().c_str())));
+        Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.GeneratedColumn().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.ItemStack().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.MyBookmark().into_sql().c_str())));
         Sql.Add(FString(UTF8_TO_TCHAR(FQueryBuilder().From.MyChatReply().into_sql().c_str())));
@@ -2655,6 +2790,18 @@ struct VOXELTECH_API FDefinitionFileQuery
 
 USTRUCT(BlueprintType)
 struct VOXELTECH_API FForcedWeatherQuery
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString Sql;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SpacetimeDB|Queries")
+    FString ResultSourceName;
+};
+
+USTRUCT(BlueprintType)
+struct VOXELTECH_API FGeneratedColumnQuery
 {
     GENERATED_BODY()
 
@@ -3391,6 +3538,53 @@ public:
 
     UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|ForcedWeather", meta=(DisplayName="ForcedWeather Where"))
     static FForcedWeatherQuery ForcedWeatherWhere(FForcedWeatherQuery Query, const FBlueprintPredicate& Predicate)
+    {
+        if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
+        {
+            return Query;
+        }
+        Query.Sql = AppendPredicate(Query.Sql, Predicate.Sql);
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|GeneratedColumn", meta=(DisplayName="From GeneratedColumn"))
+    static FGeneratedColumnQuery FromGeneratedColumn()
+    {
+        FGeneratedColumnQuery Query;
+        Query.Sql = FString(UTF8_TO_TCHAR(FQueryBuilder().From.GeneratedColumn().into_sql().c_str()));
+        Query.ResultSourceName = TEXT("generated_column");
+        return Query;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|GeneratedColumn", meta=(DisplayName="To Query", BlueprintAutocast))
+    static FBlueprintQuery Conv_GeneratedColumnQueryToBlueprintQuery(const FGeneratedColumnQuery& Query)
+    {
+        FBlueprintQuery GenericQuery;
+        GenericQuery.Sql = Query.Sql;
+        GenericQuery.ResultSourceName = Query.ResultSourceName;
+        return GenericQuery;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|GeneratedColumn|Columns", meta=(DisplayName="GeneratedColumn ChunkX"))
+    static FBlueprintInt32Column GeneratedColumnChunkX(const FGeneratedColumnQuery& Query)
+    {
+        FBlueprintInt32Column Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("generated_column") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("chunk_x");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|GeneratedColumn|Columns", meta=(DisplayName="GeneratedColumn ChunkZ"))
+    static FBlueprintInt32Column GeneratedColumnChunkZ(const FGeneratedColumnQuery& Query)
+    {
+        FBlueprintInt32Column Column;
+        Column.ResultSourceName = Query.ResultSourceName.IsEmpty() ? TEXT("generated_column") : Query.ResultSourceName;
+        Column.ColumnName = TEXT("chunk_z");
+        return Column;
+    }
+
+    UFUNCTION(BlueprintPure, Category="SpacetimeDB|Queries|GeneratedColumn", meta=(DisplayName="GeneratedColumn Where"))
+    static FGeneratedColumnQuery GeneratedColumnWhere(FGeneratedColumnQuery Query, const FBlueprintPredicate& Predicate)
     {
         if (Query.ResultSourceName != Predicate.ResultSourceName || Predicate.Sql.IsEmpty())
         {
@@ -4697,6 +4891,8 @@ public:
     USubscriptionBuilder* AddDefinitionFileQuery(const FDefinitionFileQuery& Query);
 
     USubscriptionBuilder* AddForcedWeatherQuery(const FForcedWeatherQuery& Query);
+
+    USubscriptionBuilder* AddGeneratedColumnQuery(const FGeneratedColumnQuery& Query);
 
     USubscriptionBuilder* AddItemStackQuery(const FItemStackQuery& Query);
 

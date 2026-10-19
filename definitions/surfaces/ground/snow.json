@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:snow",
+  "roughness": 0.65,
+  "specular": 0.5,
+  "variation": 0.1,
+  "facets": 0.45
+}

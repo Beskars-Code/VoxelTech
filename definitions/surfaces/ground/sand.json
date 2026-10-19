@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:sand",
+  "roughness": 0.97,
+  "specular": 0.3,
+  "variation": 0.05,
+  "facets": 0.1
+}

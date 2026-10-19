@@ -332,6 +332,11 @@ TOptional<float> UVoxelWeatherSubsystem::GetLocalHumidity() const
 	return Local ? TOptional<float>(CameraPlace.Humidity) : TOptional<float>();
 }
 
+TOptional<int32> UVoxelWeatherSubsystem::GetLocalBiome() const
+{
+	return Local ? TOptional<int32>(CameraPlace.Biome) : TOptional<int32>();
+}
+
 TOptional<FVoxelWeatherPlace> UVoxelWeatherSubsystem::GetPlace(int32 X, int32 Z) const
 {
 	return Core ? TOptional<FVoxelWeatherPlace>(Core->Place(X + 0.5, Z + 0.5)) : TOptional<FVoxelWeatherPlace>();

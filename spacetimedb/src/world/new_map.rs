@@ -1,17 +1,14 @@
-//! Replacing a world's map (`/newworld`): its old sections go in small batches, then the world
+//! Replacing a world's map (`/newworld`): its old sections go in one indexed deletion, then the world
 //! generator builds the new map, and recording its spawn brings the world's players there.
 
 use spacetimedb::{ReducerContext, ScheduleAt, Table};
 
 use super::body::standing_height;
-use super::section::{remove_batch, remove_column};
+use super::section::{remove_all_in, remove_column};
 use super::{World, world, world_spawn};
 use crate::definitions::content;
 use crate::players::{hold_player, locations_in, move_player};
 use crate::world_items;
-
-/// Old sections removed per transaction: about 3.4 MB, so no commit and no update to the games is huge.
-const CLEARING_BATCH: usize = 500;
 
 /// A world whose map is being replaced. While `clearing`, its old sections are being removed and
 /// nothing may be stored; then the world generator builds the new map, and `set_spawn` ends it.
@@ -23,7 +20,7 @@ pub struct NewMap {
     pub clearing: bool,
 }
 
-/// The next batch of a world's old sections to remove. Only the server reads it.
+/// A world's old map waiting to be removed. Only the server reads it.
 #[spacetimedb::table(accessor = clearing_timer, scheduled(clear_old_map))]
 pub struct ClearingTimer {
     #[primary_key]
@@ -34,7 +31,7 @@ pub struct ClearingTimer {
 }
 
 /// Replaces the home world's map with the one `seed` grows (the world generator makes no other
-/// world yet). The spawn and the items lying there go at once and the old sections in batches, players' edits too. Each
+/// world yet). The spawn and the items lying there go at once, then the old sections, players' edits too. Each
 /// player is held where they are, over a hole, so their game keeps them still until the new spawn.
 pub fn replace_map(ctx: &ReducerContext, world_id: u32, seed: u64) -> Result<(), String> {
     let world = ctx.db.world().id().find(world_id).ok_or_else(|| format!("there is no world {world_id}"))?;
@@ -55,35 +52,37 @@ pub fn replace_map(ctx: &ReducerContext, world_id: u32, seed: u64) -> Result<(),
     Ok(())
 }
 
-/// Marks the world clearing and schedules its first batch, unless a clearing is already under way.
+/// Marks the world clearing and schedules deletion, unless a clearing is already under way.
 fn start_clearing(ctx: &ReducerContext, world_id: u32) {
     if ctx.db.new_map().world_id().find(world_id).is_some_and(|row| row.clearing) {
         return;
     }
     ctx.db.new_map().world_id().delete(world_id);
     ctx.db.new_map().insert(NewMap { world_id, clearing: true });
-    schedule_batch(ctx, world_id);
+    schedule_clearing(ctx, world_id);
 }
 
-fn schedule_batch(ctx: &ReducerContext, world_id: u32) {
+fn schedule_clearing(ctx: &ReducerContext, world_id: u32) {
     ctx.db.clearing_timer().insert(ClearingTimer { scheduled_id: 0, scheduled_at: ScheduleAt::Time(ctx.timestamp), world_id });
 }
 
-/// Removes the next batch of a world's old sections and schedules the one after; once none are
-/// left, the world generator may store the new map. Only the server's scheduler calls it.
+/// Deletes the world's old sections and opens generation in one transaction. Consuming the timer
+/// here prevents a replay from deleting freshly generated terrain after a server restart.
 #[spacetimedb::reducer]
 pub fn clear_old_map(ctx: &ReducerContext, timer: ClearingTimer) -> Result<(), String> {
     if ctx.sender() != ctx.database_identity() {
         return Err("only the server clears old maps".to_string());
     }
-    if remove_batch(ctx, timer.world_id, CLEARING_BATCH) == CLEARING_BATCH {
-        schedule_batch(ctx, timer.world_id);
+    if !ctx.db.clearing_timer().scheduled_id().delete(timer.scheduled_id) {
         return Ok(());
     }
-    log::info!("world {} has removed its old map", timer.world_id);
-    if let Some(row) = ctx.db.new_map().world_id().find(timer.world_id) {
-        ctx.db.new_map().world_id().update(NewMap { clearing: false, ..row });
+    let Some(row) = ctx.db.new_map().world_id().find(timer.world_id) else { return Ok(()) };
+    if !row.clearing {
+        return Ok(());
     }
+    let removed = remove_all_in(ctx, timer.world_id);
+    ctx.db.new_map().world_id().update(NewMap { clearing: false, ..row });
+    log::info!("world {} has removed its old map ({removed} sections)", timer.world_id);
     Ok(())
 }
 

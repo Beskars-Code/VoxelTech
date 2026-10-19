@@ -3,6 +3,7 @@
   "name": "Peat",
   "random_rotation": true,
   "blends_with": ["voxeltech:mud", "voxeltech:dirt", "voxeltech:grass_block"],
+  "surface": "voxeltech:soil",
   "model": {
     "colors": {
       "deep": "#1f140c",

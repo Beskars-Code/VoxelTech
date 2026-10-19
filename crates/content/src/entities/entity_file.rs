@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::entity_type::{Appearance, Body, EntityType, Equipment, Fill, Movement, PaintBox, Part, Walk};
+use super::entity_type::{Appearance, Body, EntityType, Equipment, Movement, PaintBox, Part, Walk};
 use super::life::{LifeFile, parse_life};
 use super::stat::{StatFile, parse_stats};
 use crate::Content;
@@ -106,7 +106,7 @@ pub(crate) fn parse_entity(text: &str, content: &Content) -> Result<EntityType, 
     })
 }
 
-/// The parts in file order, each bent one followed by the piece below its bend and its joint fillers, and the boxes wearables paint.
+/// The parts in file order, each bent one followed by the piece below its bend, and the boxes wearables paint.
 fn parse_parts(files: Vec<PartFile>) -> Result<(Vec<Part>, Vec<PaintBox>), String> {
     let mut parts: Vec<Part> = Vec::new();
     let mut paint_boxes = Vec::new();
@@ -120,14 +120,12 @@ fn parse_parts(files: Vec<PartFile>) -> Result<(Vec<Part>, Vec<PaintBox>), Strin
         };
         let paint = paint_boxes.len();
         paint_boxes.push(PaintBox { name: file.name.clone(), size: file.size });
-        let whole = Part { name: file.name, size: file.size, at: file.at, pivot: file.pivot, parent, fill: None, paint, paint_row: 0 };
+        let whole = Part { name: file.name, size: file.size, at: file.at, pivot: file.pivot, parent, paint, paint_row: 0, points: [0, 0] };
         match file.bend {
             Some(bend) => {
                 let upper = parts.len();
                 let (top, bottom) = bend_part(whole, bend, upper)?;
-                let fillers = joint_fillers(&bottom, top.paint_row, upper);
                 parts.extend([top, bottom]);
-                parts.extend(fillers);
             }
             None => parts.push(whole),
         }
@@ -138,6 +136,9 @@ fn parse_parts(files: Vec<PartFile>) -> Result<(Vec<Part>, Vec<PaintBox>), Strin
 
 /// Cuts a part at its bend: the rows above keep its name and joint, the rows
 /// below become a part riding on it (the part at index `upper`), turning at the cut.
+/// Each piece reaches across the cut with a point (`Part::points`) as deep as
+/// half the limb's thinner side, so the outside of a bent joint fills in; a
+/// point's voxels are the other piece's, so at rest nothing changes.
 fn bend_part(whole: Part, bend: Bend, upper: usize) -> Result<(Part, Part), String> {
     let height = whole.size[1];
     if !(1..height).contains(&bend.below) {
@@ -145,39 +146,25 @@ fn bend_part(whole: Part, bend: Bend, upper: usize) -> Result<(Part, Part), Stri
     }
     let cut = whole.at[1] + bend.below as i32;
     let [x, _, z] = whole.size;
+    let point = ((x.min(z) - 1) / 2).min(bend.below).min(height - bend.below);
     let lower = Part {
         name: bend.name,
-        size: [x, bend.below, z],
+        size: [x, bend.below + point, z],
         at: whole.at,
         pivot: [whole.pivot[0], cut as f32, whole.pivot[2]],
         parent: Some(upper),
-        fill: None,
         paint: whole.paint,
         paint_row: 0,
+        points: [0, point],
     };
-    let top = Part { size: [x, height - bend.below, z], at: [whole.at[0], cut, whole.at[2]], paint_row: bend.below, ..whole };
+    let top = Part {
+        size: [x, height - bend.below + point, z],
+        at: [whole.at[0], cut - point as i32, whole.at[2]],
+        paint_row: bend.below - point,
+        points: [point, 0],
+        ..whole
+    };
     Ok((top, lower))
-}
-
-/// How many fillers each bend adds, turning evenly between its two pieces.
-const FILLERS: usize = 4;
-
-/// A bend's joint fillers (`<piece>_joint_1`, ...): each a copy of the row on
-/// either side of the cut (`cut_row` of the paint box), riding on the upper
-/// piece (index `upper`, the lower one follows it) and turning at the cut.
-fn joint_fillers(lower: &Part, cut_row: usize, upper: usize) -> Vec<Part> {
-    (1..=FILLERS)
-        .map(|index| Part {
-            name: format!("{}_joint_{index}", lower.name),
-            size: [lower.size[0], 2, lower.size[2]],
-            at: [lower.at[0], lower.at[1] + cut_row as i32 - 1, lower.at[2]],
-            pivot: lower.pivot,
-            parent: Some(upper),
-            fill: Some(Fill { piece: upper + 1, share: index as f32 / (FILLERS + 1) as f32 }),
-            paint: lower.paint,
-            paint_row: cut_row - 1,
-        })
-        .collect()
 }
 
 fn check_body(body: &Body) -> Result<(), String> {

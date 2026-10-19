@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:earthy_ore",
+  "roughness": 0.85,
+  "specular": 0.35,
+  "variation": 0.15,
+  "facets": 0.3
+}

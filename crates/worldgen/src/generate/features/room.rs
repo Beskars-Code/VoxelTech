@@ -102,7 +102,7 @@ impl<'s> Rivals<'s> {
         Some(false)
     }
 
-    fn crowd_grid<'a>(&mut self, feature: &PlacedFeature, Grid { spacing, reach }: Grid, (seed, height): (u64, i32), site: &impl Fn(i64, i64) -> Option<Site<'a>>, work: &QueryWork<'_>) -> Option<bool> {
+    fn crowd_grid<'a>(&mut self, feature: &PlacedFeature, Grid { spacing, reach, .. }: Grid, (seed, height): (u64, i32), site: &impl Fn(i64, i64) -> Option<Site<'a>>, work: &QueryWork<'_>) -> Option<bool> {
         let cells = |at: i64| (at - feature.reach - reach).div_euclid(spacing)..=(at + feature.reach + reach).div_euclid(spacing);
         for cell_z in cells(feature.z) {
             for cell_x in cells(feature.x) {

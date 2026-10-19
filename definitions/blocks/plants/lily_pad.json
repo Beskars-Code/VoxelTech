@@ -3,6 +3,7 @@
   "name": "Lily Pad",
   "opaque": false,
   "plant": true,
+  "surface": "voxeltech:waxy_plant",
   "model": {
     "colors": {
       "pad_dark": "#2f6e2a",

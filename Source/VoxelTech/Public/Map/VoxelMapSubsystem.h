@@ -43,6 +43,8 @@ public:
 
 	/** The map, each column at TexelOf it; null until the terrain starts. */
 	UTexture2D* GetTexture() const { return Texture; }
+	int32 KnownBlockColumns() const { return KnownColumns; }
+	int32 PendingJobs() const { return Waiting.Num() + (Current.IsSet() ? 1 : 0); }
 
 	/** The texel showing a column (world blocks x, z): (x mod Side, z mod Side). */
 	static FIntPoint TexelOf(const FIntPoint& Column);
@@ -84,7 +86,7 @@ private:
 	};
 
 	void Start();
-	void Listen(UDbConnection& Db, const UVoxelTerrainSubsystem& Terrain);
+	void Listen(UDbConnection& Db, UVoxelTerrainSubsystem& Terrain);
 	/** Each palette number's color seen from above, once. */
 	void ReadBlockColors(const FVoxelTerrainCore& Core, UDbConnection& Db);
 	void MakeTexture();
@@ -111,6 +113,7 @@ private:
 	bool Visit(FJob& Job, const UVoxelTerrainSubsystem& Terrain);
 	void Measure(double Seconds, int32 Columns);
 	void SetTexel(const FIntPoint& Column, const FColor& Color);
+	void SetKnown(const FIntPoint& Column, bool bKnown);
 	/** Makes an area's texels transparent (it is on the map, at most Side wide). */
 	void Erase(const FIntRect& Area);
 	/** Sends the changed texels to the texture, one region per run of changed rows and columns. */
@@ -124,15 +127,6 @@ private:
 	bool IsShown(const FPlayerLocationType& Row, UDbConnection& Db) const;
 
 	void HandleCellReceived(const FIntRect& Chunks);
-
-	UFUNCTION()
-	void HandleSectionInsert(const FEventContext& Context, const FSectionType& NewRow);
-
-	UFUNCTION()
-	void HandleSectionUpdate(const FEventContext& Context, const FSectionType& OldRow, const FSectionType& NewRow);
-
-	UFUNCTION()
-	void HandleSectionDelete(const FEventContext& Context, const FSectionType& DeletedRow);
 
 	UFUNCTION()
 	void HandleLocationInsert(const FEventContext& Context, const FPlayerLocationType& NewRow);
@@ -159,6 +153,8 @@ private:
 	TArray<FColor> BlockColors;
 	/** The texture's texels. */
 	TArray<FColor> Pixels;
+	TBitArray<> KnownTexels;
+	int32 KnownColumns = 0;
 	/** Texel rows and columns changed since the last upload. */
 	TBitArray<> DirtyRows;
 	TBitArray<> DirtyColumns;

@@ -29,5 +29,5 @@
   ],
   "relief": {"crags": 9, "roughness": 3},
   "map_color": "#f7fbff",
-  "weather": {"wind": 1.8, "precipitation": 0.9}
+  "weather": {"wind": 1.8, "precipitation": 0.9, "fog": 0.03, "fog_color": "#dbe6f2"}
 }

@@ -4,8 +4,8 @@
 #include "ConvexVolume.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "ModuleBindings/SpacetimeDBClient.g.h"
-#include "Terrain/VoxelSectionCells.h"
 #include "Terrain/VoxelTerrainCore.h"
+#include "Terrain/VoxelColumnSurface.h"
 #include "VoxelTerrainSubsystem.generated.h"
 
 class AVoxelChunkActor;
@@ -14,15 +14,9 @@ class UMaterialInstanceDynamic;
 class UPointLightComponent;
 class UStaticMesh;
 class UTexture2D;
-
-/** The top of one column of loaded blocks: heights are the y just above the block, 0 when there is none. */
-struct FVoxelColumnSurface
-{
-	int32 SolidHeight = 0;
-	uint16 Solid = 0;
-	int32 LiquidHeight = 0;
-	uint16 Liquid = 0;
-};
+class FVoxelColumnGeneration;
+struct FVoxelGeneratedColumn;
+struct FVoxelGeneratedSection;
 
 /** How far the first terrain load has come, for the loading screen. */
 struct FVoxelTerrainLoad
@@ -47,6 +41,8 @@ struct FVoxelTerrainLoad
 };
 
 DECLARE_MULTICAST_DELEGATE(FVoxelTerrainCoreReady);
+/** Committed detailed columns changed; an empty rectangle means a world reset. */
+DECLARE_MULTICAST_DELEGATE_OneParam(FVoxelTerrainColumnsChanged, const FIntRect& /*Chunk columns*/);
 
 /** A block that disappeared (broken, or replaced by air): where it was (world blocks: x east, y up, z south) and what it was. */
 struct FVoxelRemovedBlock
@@ -98,11 +94,17 @@ public:
 
 	/** Fired once the immutable terrain core is available, before section meshing starts. */
 	FVoxelTerrainCoreReady OnCoreReady;
+	FVoxelTerrainColumnsChanged OnColumnsChanged;
+	/** Detailed data known within the 300 by 300 map, including known air. */
+	int32 MapKnownBlockColumns() const;
+	int32 GenerationPending() const;
+	int32 GenerationRunning() const;
+	bool IsTravellingFast() const { return GenerationVelocity.SizeSquared() > FMath::Square(3000.0); }
 	TSharedPtr<const FVoxelTerrainCore, ESPMode::ThreadSafe> GetCore() const { return Core; }
-	/** Binds the existing tile texture and its layout after OnCoreReady; creates no texture. */
+	/** Binds the existing tile texture, its surfaces and its layout after OnCoreReady; creates no texture. */
 	void BindTileAtlas(UMaterialInstanceDynamic& Target) const;
-	/** The sections received around the player, cell by cell; set with the core. */
-	UVoxelSectionCells* GetSectionCells() const { return SectionCells; }
+	/** Shares the near/far ownership texture with every detailed terrain material. */
+	void BindHorizonCoverage(UTexture2D* Texture);
 
 	/** Told whenever a drawn chunk column's blocks playing ambient effects change (the effects play them). */
 	FVoxelEffectSpotsChanged OnEffectSpotsChanged;
@@ -209,6 +211,24 @@ private:
 	using FSectionKey = FIntVector;
 
 	void StartTerrain();
+	void StartGeneration();
+	void PumpGeneration();
+	bool RefreshGenerationIdentity();
+	void UseGenerationMap(uint64 Seed, bool Clearing);
+	void CreateGenerationSource(UDbConnection& Connection);
+	bool IsGenerationReady();
+	void ApplyGeneratedColumns();
+	void ResetGeneratedTerrain();
+	void RefreshGenerationRequests();
+	void SampleTravel();
+	void RecordTravel(const FVector2D& Position, double Now, uint32 Moves);
+	void PruneGeneratedColumns();
+	void CommitGeneratedColumn(FVoxelGeneratedColumn Column);
+	void InstallGeneratedSection(const FIntPoint& Column, FVoxelGeneratedSection Section);
+	void RetireGeneratedColumn(const FIntPoint& Column);
+	bool IsColumnEdited(const FIntPoint& Column) const;
+	bool IsMapDataReady() const;
+	FIntRect MapDataWindow() const;
 	/** Returns why the terrain cannot start, or an empty text when it can. */
 	FText BuildCore(UDbConnection* Connection);
 	/** Loads the terrain, liquid and plant materials, and builds each plant kind's mesh. */
@@ -226,15 +246,12 @@ private:
 	 *  (received everywhere) is not loaded. */
 	bool IsColumnLoaded(const FIntPoint& Column) const;
 	void RefreshDetailWork();
-	/** The columns whose sections to receive: around the player, and spawn's ground until spawn is placed. */
-	TArray<FVoxelChunkSquare> SquaresToReceive() const;
 	/** Where the player stands once arrived; before that, where it waits to arrive. */
 	TOptional<FIntPoint> PlayerChunk() const;
 	/** The server's spot for the player (where it left, or where the server moved it); spawn for a new player. */
 	TOptional<FIntPoint> ArrivalChunk() const;
 	/** Chunk columns of sections received around the player: the detail range and a margin. */
 	int32 ReceiveRadius() const;
-	void HandleCellsReceived();
 	TSet<FIntPoint> BuildWantedColumns() const;
 	void AddCameraColumns(TSet<FIntPoint>& Out) const;
 	void AddViewColumns(TSet<FIntPoint>& Out, const FVector& Center, double Radius) const;
@@ -259,7 +276,9 @@ private:
 	void RefreshMeshPriorities();
 	bool CacheColumnPriorities();
 	int32 ClassifyColumn(const FIntPoint& Column) const;
+	int32 ViewColumnPriority(const FIntPoint& Column) const;
 	bool IsRequiredColumn(const FIntPoint& Column) const;
+	bool IsPredictedGroundColumn(const FIntPoint& Column) const;
 	int32 ColumnPriority(const FIntPoint& Column) const;
 	bool ColumnBefore(const FIntPoint& A, const FIntPoint& B) const;
 	bool MeshBefore(const FSectionKey& A, const FSectionKey& B) const;
@@ -292,15 +311,17 @@ private:
 	void TellRemovedBlocks(const FSectionType& OldRow, const FSectionType& NewRow) const;
 	AVoxelChunkActor* FindOrSpawnActor(const FIntPoint& Chunk);
 	void UpdateRayTracing(AVoxelChunkActor& Actor) const;
+	/** Gives the details material the debug view voxel.Terrain.DetailsDebug asks for. */
+	void ShowDetailsDebug() const;
 	void FinishFirstLoad(const FSectionKey& Key);
 	void CompleteFirstLoad();
 	TArray<uint16> PaddedBlocks(const FSectionKey& Key) const;
 	/** Finds where a new player stands at spawn, once both the first load and the ground there are in. */
 	void TryPlacePlayer();
 	bool CanPlacePlayer() const;
-	bool HasColumn(const FIntPoint& Chunk) const;
 	/** Whether a chunk column and the 8 around it are meshed and drawn. */
 	bool AreGroundColumnsReady(const FIntPoint& Center) const;
+	bool AreGroundDataReady(const FIntPoint& Center) const;
 	bool IsBodyBlocked(const FVector& Feet, float Width, float Height) const;
 	/** Not air, a plant or a liquid: what a body cannot stand inside. */
 	bool IsSolid(uint16 Block) const;
@@ -328,6 +349,18 @@ private:
 	void HandleSpawnUpdate(const FEventContext& Context, const FWorldSpawnType& OldRow, const FWorldSpawnType& NewRow);
 
 	TSharedPtr<FVoxelTerrainCore, ESPMode::ThreadSafe> Core;
+	TSharedPtr<FVoxelColumnGeneration, ESPMode::ThreadSafe> Generation;
+	TSet<FIntPoint> GeneratedColumns;
+	TMap<FIntPoint, TArray<FVoxelColumnSurface>> ColumnSurfaces;
+	uint64 GenerationSeed = 0;
+	uint64 TerrainEpoch = 0;
+	bool bGenerationClearing = false;
+	FVector2D GenerationPosition = FVector2D::ZeroVector;
+	FVector2D GenerationVelocity = FVector2D::ZeroVector;
+	double GenerationSampleTime = -1;
+	double GenerationRequestTime = -1;
+	uint32 GenerationMoves = 0;
+	FTimerHandle GenerationTimer;
 	uint32 WorldId = 0;
 	TMap<FSectionKey, TArray<uint16>> Sections;
 	/** The way each block of a section faces, as Sections orders its blocks; only for sections with a block that
@@ -361,7 +394,6 @@ private:
 	bool bMeshDispatchQueued = false;
 	FTimerHandle MeshDispatchTimer;
 	FTimerHandle RebuildTimer;
-	FTimerHandle DetailRefreshTimer;
 	/** Only spawn's 3 by 3 columns gate arrival; without a stored spawn, the whole initial area does. */
 	TSet<FSectionKey> FirstLoadKeys;
 	TSet<FSectionKey> FirstLoadRequired;
@@ -386,15 +418,13 @@ private:
 	TSet<FIntPoint> DetailHeldColumns;
 	bool IsDetailVisible(const FIntPoint& Chunk) const;
 
-	/** The sections received around the player; null until the terrain starts. */
-	UPROPERTY()
-	TObjectPtr<UVoxelSectionCells> SectionCells;
-
 	UPROPERTY()
 	TMap<FIntPoint, TObjectPtr<AVoxelChunkActor>> ChunkActors;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> Material;
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> HorizonCoverage;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> LiquidMaterial;
@@ -408,6 +438,10 @@ private:
 	/** Each face's raised details pattern (color, and height in alpha), in its own atlas (DetailsLayout). */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> DetailsAtlas;
+
+	/** How each detail takes light (roughness, specular, metallic), laid out like DetailsAtlas. */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> DetailsSurfaceAtlas;
 
 	/** Centimeters from the camera within which chunks draw raised details: voxel.Terrain.DetailDistance, read once in LoadMaterials. */
 	float DetailDistance = 0.f;
@@ -429,6 +463,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> Atlas;
+
+	/** How each texel of Atlas takes light (roughness, specular, metallic), laid out like it: the blocks' surfaces. */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> SurfaceAtlas;
 
 	FDelegateHandle TablesReadyHandle;
 };

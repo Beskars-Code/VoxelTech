@@ -1,6 +1,7 @@
 {
   "id": "voxeltech:mushroom_block",
   "name": "Mushroom Block",
+  "surface": "voxeltech:mushroom",
   "model": {
     "colors": {
       "flesh": "#e6dcc6"

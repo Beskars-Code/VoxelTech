@@ -3,6 +3,7 @@
   "name": "Red Sand",
   "random_rotation": true,
   "blends_with": ["voxeltech:red_sandstone", "voxeltech:terracotta", "voxeltech:savanna_grass"],
+  "surface": "voxeltech:sand",
   "model": {
     "colors": {
       "dark": "#a0491b",

@@ -1,0 +1,8 @@
+{
+  "id": "voxeltech:metal_ore",
+  "roughness": 0.28,
+  "specular": 0.5,
+  "metallic": 1,
+  "variation": 0.15,
+  "facets": 0.7
+}

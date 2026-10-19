@@ -7,10 +7,11 @@
 
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
-class UProceduralMeshComponent;
+class UVoxelCreatureMeshComponent;
 
 /**
- * A creature's visible body: one voxel mesh per part, in its appearance plus whatever it wears, moved every frame
+ * A creature's visible body: its parts' voxel meshes in its appearance plus whatever it wears, all drawn as one mesh
+ * (UVoxelCreatureMeshComponent, one draw for the whole body), each part moved every frame
  * by its animation file (crates/animation): limbs swing and bend, the body bobs and breathes, the head turns with
  * where it looks. The body turns on its own, toward where the creature walks, so it sits at the feet with a world
  * yaw of its own. The owner's UVoxelMotionComponent says how it moves, or the owner sets it every frame (SetState: a
@@ -54,12 +55,12 @@ protected:
 
 private:
 	void LoadMaterial();
-	void RebuildParts(const FVoxelGameplayCore& Core, uint32 Entity);
-	UProceduralMeshComponent* MakePart(const FVoxelPartInfo& Info);
+	/** The one mesh drawing every part, made on the first Show. */
+	UVoxelCreatureMeshComponent* GetMesh();
 	FVoxelCreatureState ObserveOwner() const;
 
 	UPROPERTY()
-	TArray<TObjectPtr<UProceduralMeshComponent>> PartMeshes;
+	TObjectPtr<UVoxelCreatureMeshComponent> Mesh;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Material;

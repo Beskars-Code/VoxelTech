@@ -3,6 +3,7 @@
   "name": "Orange Sand",
   "random_rotation": true,
   "blends_with": ["voxeltech:sand", "voxeltech:red_sand"],
+  "surface": "voxeltech:sand",
   "model": {
     "colors": {
       "dark": "#c87528",

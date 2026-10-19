@@ -8,5 +8,5 @@
   "soil": "voxeltech:sand",
   "soil_depth": [2, 4],
   "map_color": "#e6e6dc",
-  "weather": {"wind": 1.4, "precipitation": 0.8}
+  "weather": {"wind": 1.4, "precipitation": 0.8, "fog": 0.05, "fog_color": "#d6e0ea"}
 }

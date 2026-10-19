@@ -7,6 +7,8 @@
 //! 19.6 million triangles for the 3 by 3 columns around spawn against 46
 //! thousand flat ones, which is why the material draws the voxels instead.
 
+mod horizon;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -16,8 +18,14 @@ use mesher::{Mesher, PADDED_SIDE};
 use worldgen::generate::{GeneratedSection, Palette, WorldPlan};
 
 const USAGE: &str = "usage: meshstat [--seed <n>] [--radius <chunks>] [--definitions <dir>]
+       meshstat --horizon <range in blocks> [--pixel-error <px>] [--samples <per cell side>]
+                [--surface-samples <per cell side>] [--above <blocks>]
+                [--planet <radius in blocks>] [--near <blocks>] [--seed <n>]
 
-Counts triangles in the chunk columns within <radius> (default 1, so 3 by 3) of spawn.";
+Counts triangles in the chunk columns within <radius> (default 1, so 3 by 3) of spawn.
+With --horizon, builds the far terrain tiles a camera <above> blocks (default 2) over spawn wants
+within <range> (the game's voxel.Horizon.Distance, in blocks; 0 for the whole world), with the
+game's defaults (--pixel-error 4, --samples 1, --surface-samples 1, --planet 150000, --near 384), and prints their cost per level.";
 
 /// Blocks per section side.
 const SIDE: i32 = 15;
@@ -26,6 +34,7 @@ struct Options {
     seed: u64,
     radius: i32,
     definitions_dir: PathBuf,
+    horizon: Option<horizon::Options>,
 }
 
 /// Triangles of each mesh, summed over sections.
@@ -55,18 +64,57 @@ fn main() -> ExitCode {
 }
 
 fn parse_options(args: Vec<String>) -> Result<Options, String> {
-    let mut options = Options { seed: 7392935333446433019, radius: 1, definitions_dir: "definitions".into() };
+    let mut options = Options { seed: 7392935333446433019, radius: 1, definitions_dir: "definitions".into(), horizon: None };
+    let mut far = horizon::Options { distance: 8000.0, pixel_error: 4.0, samples: 1, surface_samples: 1, above: 2.0, planet: 150_000.0, near: 384.0 };
+    let mut wants_far = false;
     let mut args = args.into_iter();
     while let Some(name) = args.next() {
         let value = args.next().ok_or(USAGE)?;
-        match name.as_str() {
-            "--seed" => options.seed = value.parse().map_err(|_| USAGE)?,
-            "--radius" => options.radius = value.parse().map_err(|_| USAGE)?,
-            "--definitions" => options.definitions_dir = value.into(),
-            _ => return Err(USAGE.to_string()),
-        }
+        apply_option(&mut options, &mut far, &name, &value)?;
+        wants_far |= name == "--horizon";
     }
+    options.horizon = wants_far.then_some(far);
     Ok(options)
+}
+
+/// Applies one `--name value` pair: the general options here, the far terrain's below.
+fn apply_option(options: &mut Options, far: &mut horizon::Options, name: &str, value: &str) -> Result<(), String> {
+    match name {
+        "--seed" => parse_into(&mut options.seed, value),
+        "--radius" => parse_into(&mut options.radius, value),
+        "--definitions" => {
+            options.definitions_dir = value.into();
+            Ok(())
+        }
+        _ => apply_far_option(far, name, value),
+    }
+}
+
+/// The far terrain's range and detail.
+fn apply_far_option(far: &mut horizon::Options, name: &str, value: &str) -> Result<(), String> {
+    match name {
+        "--horizon" => parse_into(&mut far.distance, value),
+        "--pixel-error" => parse_into(&mut far.pixel_error, value),
+        "--samples" => parse_into(&mut far.samples, value),
+        "--surface-samples" => parse_into(&mut far.surface_samples, value),
+        _ => apply_camera_option(far, name, value),
+    }
+}
+
+/// Where the far terrain's camera stands and how big the planet and near terrain are.
+fn apply_camera_option(far: &mut horizon::Options, name: &str, value: &str) -> Result<(), String> {
+    match name {
+        "--above" => parse_into(&mut far.above, value),
+        "--planet" => parse_into(&mut far.planet, value),
+        "--near" => parse_into(&mut far.near, value),
+        _ => Err(USAGE.to_string()),
+    }
+}
+
+/// Parses `value` into `slot`, or fails with the usage text.
+fn parse_into<T: std::str::FromStr>(slot: &mut T, value: &str) -> Result<(), String> {
+    *slot = value.parse().map_err(|_| USAGE)?;
+    Ok(())
 }
 
 fn run(options: &Options) -> Result<(), String> {
@@ -74,20 +122,36 @@ fn run(options: &Options) -> Result<(), String> {
     let entries = palette_entries(&content);
     let plan = WorldPlan::new(&content, content.home_world_type(), options.seed, &Palette::new(entries.clone()))?;
     let mesher = Mesher::new(&content, entries.iter().map(|(id, number)| (*number, id.clone())))?;
+    if let Some(far) = &options.horizon {
+        let palette: Vec<(u16, String)> = entries.iter().map(|(id, number)| (*number, id.clone())).collect();
+        return horizon::run(&content, &palette, &plan, &mesher, options.seed, far);
+    }
     let (spawn_x, spawn_z) = plan.find_spawn();
     let center = (spawn_x.div_euclid(i64::from(SIDE)) as i32, spawn_z.div_euclid(i64::from(SIDE)) as i32);
     // One chunk more on each side, so the measured sections have their neighbors.
     let sections = generate(&plan, center, options.radius + 1);
+    let counts = count_around(&mesher, &sections, center, options.radius);
+    print_counts(options, (spawn_x, spawn_z), &entries, &counts);
+    Ok(())
+}
+
+/// The triangles of every section in the chunk columns within `radius` of `center`.
+fn count_around(mesher: &Mesher, sections: &HashMap<(i32, i32, i32), Vec<u16>>, center: (i32, i32), radius: i32) -> Counts {
     let mut counts = Counts::default();
-    for chunk_z in center.1 - options.radius..=center.1 + options.radius {
-        for chunk_x in center.0 - options.radius..=center.0 + options.radius {
+    for chunk_z in center.1 - radius..=center.1 + radius {
+        for chunk_x in center.0 - radius..=center.0 + radius {
             let levels = sections.keys().filter(|key| (key.0, key.2) == (chunk_x, chunk_z)).map(|key| key.1);
             for level in levels.collect::<Vec<_>>() {
-                let padded = padded_blocks(&sections, (chunk_x, level, chunk_z));
-                count_section(&mesher, &padded, &mut counts);
+                let padded = padded_blocks(sections, (chunk_x, level, chunk_z));
+                count_section(mesher, &padded, &mut counts);
             }
         }
     }
+    counts
+}
+
+/// Prints the counts around `spawn`, then each plant kind with how many stand there and its mesh's triangles.
+fn print_counts(options: &Options, (spawn_x, spawn_z): (i64, i64), entries: &[(String, u16)], counts: &Counts) {
     let side = 2 * options.radius + 1;
     println!("{side} by {side} chunk columns around spawn ({spawn_x}, {spawn_z}), seed {}:", options.seed);
     println!("  opaque face triangles:             {}", counts.solid);
@@ -104,7 +168,6 @@ fn run(options: &Options) -> Result<(), String> {
     for (id, instances, triangles) in kinds {
         println!("    {id}: {instances} x {triangles} triangles");
     }
-    Ok(())
 }
 
 /// Every variant numbered from 1 in ID order, like worldview: numbers only need to agree within one run.

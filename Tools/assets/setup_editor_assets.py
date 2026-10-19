@@ -10,8 +10,9 @@ It makes:
   shared with a block it blends with (`blends_with`), the neighbor's texture
   creeps across in clumps. Tiles run on seamlessly into neighbors of their kind,
   except where a block with `random_rotation` turns its top or bottom a random quarter.
-- /Game/Terrain/M_VoxelDetails: raised details (bumps, moss, pebbles), drawn on a
-  thin shell above each face from the details tiles (color, and height in alpha).
+- /Game/Terrain/M_VoxelDetails: raised details (bumps, moss, pebbles), drawn in a
+  thin volume over each face (a shell above it, skirts along its open edges) from
+  the details tiles (color, and height in alpha).
 - /Game/Terrain/M_VoxelWater: the liquid surface material: animated waves,
   shallow-to-deep color, foam and a soft edge where water meets blocks,
   refraction and reflections.
@@ -40,6 +41,7 @@ It makes:
 
 import os
 import sys
+from pathlib import Path
 
 import unreal
 
@@ -48,6 +50,20 @@ import unreal
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from setup_weather_assets import add_wind  # noqa: E402
 from tile_atlas import GLOW_STRENGTH, TILE_ATLAS_HLSL, tile_inputs  # noqa: E402
+
+SHADER_FOLDER = Path(__file__).parent / "shaders"
+SURFACE_LIBRARY = (SHADER_FOLDER / "surface.hlsl").read_text(encoding="utf-8").replace("/* VOXEL_TILE_ATLAS */", TILE_ATLAS_HLSL)
+COVERAGE_LIBRARY = (SHADER_FOLDER / "coverage.hlsl").read_text(encoding="utf-8")
+NEAR_COVERAGE = COVERAGE_LIBRARY + """
+VoxelCoverage coverage;
+return coverage.Near(Mask, MaskSampler, WorldPos, Bounds, Enabled);
+"""
+NEAR_WATER_COVERAGE = COVERAGE_LIBRARY + """
+VoxelCoverage coverage;
+float keep = coverage.Near(Mask, MaskSampler, WorldPos, Bounds, Enabled);
+clip(keep - 0.5);
+return keep;
+"""
 
 MATERIAL_FOLDER = "/Game/Terrain"
 MATERIAL_NAME = "M_VoxelTerrain"
@@ -76,6 +92,8 @@ MAP_TEMPLATE = "/Engine/Maps/Templates/Template_Default"
 # from the light would need their own march. A face's block is the one half a
 # block behind it; leaves march from where their face rests without the wind,
 # so their voxels sway with it. Unreal's X, Y, Z are the block's x, z and height.
+# Surface is how the face's texel takes light (roughness, specular, metallic),
+# from the surface atlas laid out like the tiles.
 SURFACE_HLSL = """
 HitNormal = Normal;
 Depth = 0.0;
@@ -88,6 +106,7 @@ float2 tileScale = TileFill / tiles;
 float2 dx = ddx(LocalUV) * tileScale;
 float2 dy = ddy(LocalUV) * tileScale;
 float4 flat = Tiles.SampleGrad(TilesSampler, tileOrigin + saturate(LocalUV) * tileScale, dx, dy);
+Surface = Surfaces.SampleGrad(SurfacesSampler, tileOrigin + saturate(LocalUV) * tileScale, dx, dy).rgb;
 float flatMask = SeeThrough > 0.5 ? flat.a : 1.0;
 #if defined(SHADOW_DEPTH_SHADER) && SHADOW_DEPTH_SHADER
 Mask = flatMask;
@@ -179,129 +198,65 @@ return color;
 # Clumps come from noise on world voxel positions in the face's plane, so both
 # sides of an edge agree. Tiles tile seamlessly, so a neighbor's tile sampled at
 # this face's position continues its pattern (unturned: only a face's own tile turns).
-BLEND_HLSL = """
-struct VoxelBlend
-{
-    float Hash(float2 p)
-    {
-        p = frac(p * float2(0.1031, 0.1030));
-        p += dot(p, p.yx + 33.33);
-        return frac((p.x + p.y) * p.x);
-    }
-    float Noise(float2 p)
-    {
-        float2 i = floor(p);
-        float2 f = p - i;
-        float2 s = f * f * (3.0 - 2.0 * f);
-        float a = Hash(i), b = Hash(i + float2(1, 0)), c = Hash(i + float2(0, 1)), d = Hash(i + float2(1, 1));
-        return lerp(lerp(a, b, s.x), lerp(c, d, s.x), s.y);
-    }
-    // The tile at uv (0 to 1 on this face): its own, or near an edge a blending neighbor's.
-    float Choose(float2 uv, float own, float4 beside, int blends, float2 plane)
-    {
-        float clump = Noise(floor((plane + uv) * 31.0) / 4.0);
-        float4 toEdge = float4(1.0 - uv.x, uv.x, 1.0 - uv.y, uv.y) * (31.0 / 8.0);
-        float tile = own;
-        float nearest = 2.0;
-        for (int i = 0; i < 4; i++)
-        {
-            bool blends_here = ((blends >> i) & 1) != 0 && beside[i] >= 0.0;
-            if (blends_here && clump < 0.5 * (1.0 - toEdge[i]) && toEdge[i] < nearest)
-            {
-                tile = beside[i];
-                nearest = toEdge[i];
-            }
-        }
-        return tile;
-    }
-    // On one axis, the flush neighbor's tile past this face's high or low edge,
-    // `away` faces over (0 when the point is past neither edge).
-    float PastEdge(float away, float high, float low)
-    {
-        if (away == 0.0) { return 0.0; }
-        return away > 0.0 ? high : low;
-    }
-    // The tile of a point of the face's plane (uv 0 to 1 on this face): past
-    // an edge a flush neighbor's (-1 where no face continues the surface).
-    // Farther (diagonally, or past a neighbor) nothing is known: the ground is
-    // taken to go on like `last`, the tile the caller saw before, only where a
-    // face continues past each edge crossed; elsewhere it ends (-1).
-    float Owner(float2 uv, float own, float4 beside, int blends, float2 plane, float last)
-    {
-        float2 away = floor(uv);
-        if (all(away == 0.0)) { return Choose(uv, own, beside, blends, plane); }
-        float pastU = PastEdge(away.x, beside.x, beside.y);
-        float pastV = PastEdge(away.y, beside.z, beside.w);
-        if (abs(away.x) + abs(away.y) > 1.0) { return min(pastU, pastV) >= 0.0 ? last : -1.0; }
-        return away.x != 0.0 ? pastU : pastV;
-    }
-""" + TILE_ATLAS_HLSL + """
-    // A faint large-scale tint, so tiled blocks do not repeat every meter.
-    float Tint(float2 plane)
-    {
-        return 0.93 + 0.14 * Noise(plane / 7.0);
-    }
-    // d turned `turns` quarter turns.
-    float2 Turn(float2 d, int turns)
-    {
-        if (turns == 1) { return float2(-d.y, d.x); }
-        if (turns == 2) { return -d; }
-        if (turns == 3) { return float2(d.y, -d.x); }
-        return d;
-    }
-};
+BLEND_HLSL = SURFACE_LIBRARY + """
 VoxelBlend blend;
 float2 plane = float2(dot(WorldPos, Tangent), dot(WorldPos, Bitangent)) / 100.0 - LocalUV;
 float4 beside = float4(BesideU, BesideV);
 int blends = (int)round(Blends * 255.0);
+// Which plane of faces this face lies in, along its normal, in blocks.
+float layer = round(dot(WorldPos, cross(Tangent, Bitangent)) / 100.0);
 """
 
 # Solid blocks: a flat face showing its tile (or a blending neighbor's near an
 # edge). Faces marked to turn (Turns, from blocks with random_rotation) show
 # their own tile a random quarter turn around, picked by the block's position.
 # Texels with alpha below 255 glow (a lamp's glass): Glow is their emissive color.
+# Surface is how the texel's voxel takes light (roughness, specular, metallic),
+# from the surface atlas laid out like the tiles (the blocks' `surface`), whose
+# alpha holds its facets: NormalTS tilts each voxel's face by them, fading into
+# extra roughness where voxels get smaller than a pixel.
 BASE_HLSL = BLEND_HLSL + """
-float2 dx = ddx(LocalUV);
-float2 dy = ddy(LocalUV);
-float2 uv = LocalUV;
-float tile = blend.Choose(saturate(LocalUV), TileUV.x, beside, blends, plane);
-if (Turns > 0.5 && tile == TileUV.x)
-{
-    int turns = (int)(blend.Hash(round(plane) + 0.5) * 4.0);
-    uv = blend.Turn(uv - 0.5, turns) + 0.5;
-    dx = blend.Turn(dx, turns);
-    dy = blend.Turn(dy, turns);
-}
-// Gradients turn with the uv, then scale to the atlas (whose tiles are not square in it).
-float4 texel = blend.SampleTile(Tiles, TilesSampler, tile, uv, dx, dy, TilesPerRow, TileRows, TileFill);
-Glow = texel.rgb * (1.0 - texel.a) * GlowStrength;
-return texel.rgb * blend.Tint(plane);
+return blend.SampleBase(Tiles, TilesSampler, Surfaces, SurfacesSampler, LocalUV, ddx(LocalUV), ddy(LocalUV),
+                        TileUV.x, beside, blends, Turns, plane, layer, TilesPerRow, TileRows, TileFill,
+                        GlowStrength, Glow, Surface, NormalTS);
 """
 
-# Raised details, on a shell quad 8 voxels above each face. Walks the view ray
-# down through the shell texel by texel: the first texel whose detail reaches
-# the ray is a hit, on its top or on the wall the ray came in through (its
-# color, normal, and a pixel depth offset down to it). A ray reaching the face
-# is cut out, so the face below shows. A block's details tile holds a pattern
-# several blocks wide, laid over the world: each texel reads its place in it
-# from its block's position. Texels past the face's edges read the flush
-# neighbor's details, so bumps run on across blocks; farther on, the ray
-# assumes the ground goes on like the last block it crossed, where flush faces
-# continue past every edge it crossed, and finds nothing elsewhere. Past an
-# outer edge the shell reaches on by its height (crates/mesher/src/flat.rs),
-# empty there, so it meets the shell around the corner. Details fade toward
-# DetailDistance and cast no shadows.
+# Raised details, in a closed volume over each face: a shell quad 8 voxels
+# above it, and a skirt down to the face along each edge its block is open
+# past (crates/mesher/src/flat.rs), so a ray coming in low from the side (a
+# block standing alone, a ledge) is drawn too. Walks the view ray down through
+# the volume texel by texel, from where it came in (the vertex color's blue:
+# 0 on the shell, 1 at the bottom of a skirt): the first texel whose detail
+# reaches the ray is a hit, on its top or on the wall the ray came in through
+# (its color, normal, and a pixel depth offset down to it). A ray reaching the
+# face, or leaving past an open edge, is cut out, so what lies behind shows. A
+# block's details tile holds a pattern several blocks wide, laid over the
+# world: each texel reads its place in it from its block's position. Texels
+# past the face's edges read the flush neighbor's details, so bumps run on
+# across blocks; farther on, the ray assumes the ground goes on like the last
+# block it crossed, where flush faces continue past every edge it crossed, and
+# finds nothing elsewhere. Details fade toward DetailDistance and cast no
+# shadows. Surface is how the hit detail takes light (roughness, specular,
+# metallic), from DetailsSurfaces, laid out like the details atlas; a detail's
+# top tilts by its facets (that atlas's alpha) like a face's voxel.
+# DetailsDebug (voxel.Terrain.DetailsDebug) 1 tints what the shell drew
+# green, what a skirt drew red and what a walk out of steps drew magenta; 2
+# draws nothing through skirts, as before they existed.
 DETAILS_HLSL = BLEND_HLSL + """
 Mask = 0.0;
 Offset = 0.0;
 NormalTS = float3(0.0, 0.0, 1.0);
 Glow = float3(0.0, 0.0, 0.0);
+Surface = float3(0.9, 0.35, 0.0);
 #if defined(SHADOW_DEPTH_SHADER) && SHADOW_DEPTH_SHADER
 return float3(0.0, 0.0, 0.0);
 #endif
 float fade = saturate((DetailDistance - Depth) / (0.25 * DetailDistance));
+float sharp = blend.FacetSharpness(LocalUV);
 float3 view = normalize(ViewTS);
-if (fade <= 0.0 || view.z <= 0.0)
+// How deep in the volume the ray came in: 0 through the shell, up to 1 through a skirt's lowest edge.
+float entry = Entry;
+if (fade <= 0.0 || view.z <= 0.0 || (DetailsDebug > 1.5 && entry > 0.0))
 {
     return float3(0.0, 0.0, 0.0);
 }
@@ -311,17 +266,21 @@ view.z = max(view.z, 0.001);
 float shell = 800.0 / 31.0;
 // Texels crossed while the ray drops through the whole shell (drop 0 at the shell, 1 at the face).
 float2 dir = -view.xy / view.z * (shell / 100.0) * 31.0;
-float2 start = LocalUV * 31.0;
+// Where the ray crossed the shell's plane: here on the shell, outside the face for a skirt.
+float2 origin = LocalUV * 31.0 - dir * entry;
+// A skirt's walk starts a hair before it, outside the edge it stands on, so the ray comes in through that texel's wall.
+float drop = entry > 0.0 ? max(entry - 0.01 / max(length(dir), 1e-3), 0.0) : 0.0;
+float2 start = origin + dir * drop;
 float2 cell = floor(start);
 float2 stepDir = float2(dir.x >= 0.0 ? 1.0 : -1.0, dir.y >= 0.0 ? 1.0 : -1.0);
 float2 dropDelta = 1.0 / max(abs(dir), 1e-5);
-float2 dropNext = float2(dir.x >= 0.0 ? cell.x + 1.0 - start.x : start.x - cell.x,
-                         dir.y >= 0.0 ? cell.y + 1.0 - start.y : start.y - cell.y) * dropDelta;
-float drop = 0.0;
+float2 dropNext = drop + float2(dir.x >= 0.0 ? cell.x + 1.0 - start.x : start.x - cell.x,
+                                dir.y >= 0.0 ? cell.y + 1.0 - start.y : start.y - cell.y) * dropDelta;
 float3 wall = float3(0.0, 0.0, 1.0);
 float2 block = round(plane);
 float tile = TileUV.x;
 float4 passed = float4(0.0, 0.0, 0.0, 0.0);
+float2 passedAt = float2(0.0, 0.0);
 bool reachedFace = false;
 for (int i = 0; i < 96; i++)
 {
@@ -332,21 +291,32 @@ for (int i = 0; i < 96; i++)
         float2 spot = block * 31.0 + cell;
         float2 inPattern = spot - PatternTexels * floor(spot / PatternTexels);
         float2 patternUV = (inPattern + 0.5) / PatternTexels;
-        float4 texel = Details.SampleLevel(DetailsSampler, blend.TileUV(tile, patternUV, TilesPerRow, TileRows, TileFill), 0);
+        float2 atlasUV = blend.TileUV(tile, patternUV, TilesPerRow, TileRows, TileFill);
+        float4 texel = Details.SampleLevel(DetailsSampler, atlasUV, 0);
         // Alpha packs the height in voxels (0 to 8) times 28 plus a glow level (0 to 27).
         float packed = round(texel.a * 255.0);
         float height = floor(packed / 28.0);
         float detail = height / 8.0 * fade;
         passed = height > 0.0 ? texel : passed;
+        passedAt = height > 0.0 ? atlasUV : passedAt;
         if (detail > 1.0 - exitDrop)
         {
             bool onWall = i > 0 && detail >= 1.0 - drop;
             float hitDrop = onWall ? drop : 1.0 - detail;
             Mask = 1.0;
-            Offset = hitDrop * shell / view.z;
-            NormalTS = onWall ? wall : float3(0.0, 0.0, 1.0);
-            float3 color = texel.rgb * blend.Tint(plane + (start + dir * hitDrop) / 31.0 - LocalUV);
+            Offset = (hitDrop - entry) * shell / view.z;
+            float4 surface = DetailsSurfaces.SampleLevel(DetailsSurfacesSampler, atlasUV, 0);
+            // A detail's top tilts by its facets like a face's voxel; its walls stay straight.
+            NormalTS = onWall ? wall : blend.Facet(spot, layer, surface.a * sharp);
+            Surface = float3(saturate(surface.r + surface.a * (1.0 - sharp) * 0.2), surface.g, surface.b);
+            float3 color = texel.rgb * blend.Tint(plane + (origin + dir * hitDrop) / 31.0 - LocalUV);
             Glow = color * ((packed - height * 28.0) / 27.0) * GlowStrength;
+            if (DetailsDebug > 0.5)
+            {
+                float3 tint = entry > 0.0 ? float3(1.0, 0.1, 0.1) : float3(0.1, 1.0, 0.1);
+                color = lerp(color, tint, 0.7);
+                Glow = tint * 0.2 * GlowStrength;
+            }
             return color;
         }
     }
@@ -369,14 +339,21 @@ for (int i = 0; i < 96; i++)
         wall = float3(0.0, -stepDir.y, 0.0);
     }
 }
-if (!reachedFace && passed.a > 0.0)
+// Only while the walk is still over a face: past an open edge there is nothing to stand in for.
+if (!reachedFace && passed.a > 0.0 && tile >= 0.0)
 {
     float packed = round(passed.a * 255.0);
     Mask = 1.0;
-    Offset = drop * shell / view.z;
+    Offset = (drop - entry) * shell / view.z;
     NormalTS = wall;
-    float3 color = passed.rgb * blend.Tint(plane + (start + dir * drop) / 31.0 - LocalUV);
+    Surface = DetailsSurfaces.SampleLevel(DetailsSurfacesSampler, passedAt, 0).rgb;
+    float3 color = passed.rgb * blend.Tint(plane + (origin + dir * drop) / 31.0 - LocalUV);
     Glow = color * ((packed - floor(packed / 28.0) * 28.0) / 27.0) * GlowStrength;
+    if (DetailsDebug > 0.5)
+    {
+        color = lerp(color, float3(1.0, 0.1, 1.0), 0.7);
+        Glow = float3(1.0, 0.1, 1.0) * 0.2 * GlowStrength;
+    }
     return color;
 }
 return float3(0.0, 0.0, 0.0);
@@ -415,9 +392,39 @@ def material_nodes(material):
     return edit, node
 
 
+def near_coverage(material, node, clip_pixel=False):
+    """The near half of the same world-anchored ownership test far terrain uses."""
+    collection = unreal.load_asset("/Game/Horizon/MPC_Horizon")
+    if not collection:
+        raise RuntimeError("Create MPC_Horizon with setup_horizon_assets.py before the near terrain materials")
+    inputs = {
+        "WorldPos": node(unreal.MaterialExpressionWorldPosition, -1700, 1250,
+                         world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS),
+        "Mask": node(unreal.MaterialExpressionTextureObjectParameter, -1700, 1330, parameter_name="DetailedCoverage",
+                     texture=unreal.load_asset("/Engine/EngineResources/DefaultTexture.DefaultTexture")),
+        "Bounds": node(unreal.MaterialExpressionCollectionParameter, -1700, 1410, collection=collection, parameter_name="CoverageBounds"),
+        "Enabled": node(unreal.MaterialExpressionCollectionParameter, -1700, 1490, collection=collection, parameter_name="HorizonEnabled"),
+    }
+    code = NEAR_WATER_COVERAGE if clip_pixel else NEAR_COVERAGE
+    return custom_node(material, code, "VoxelNearCoverage", unreal.CustomMaterialOutputType.CMOT_FLOAT1, inputs, -800, 1250)
+
+
+def near_mask(material, node, edit, source=None, output=""):
+    """Keeps a material's own gaps while transferring visible pixels to far terrain."""
+    coverage = near_coverage(material, node)
+    if source is None:
+        return coverage
+    result = node(unreal.MaterialExpressionMultiply, -350, 1250)
+    edit.connect_material_expressions(source, output, result, "A")
+    edit.connect_material_expressions(coverage, "", result, "B")
+    return result
+
+
 def create_base_material():
     """Solid blocks' faces: their tile, blended with listed neighbors near shared edges, and a faint tint."""
     path, material = new_material(MATERIAL_NAME)
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    material.set_editor_property("opacity_mask_clip_value", 0.5)
     edit, node = material_nodes(material)
     default_texture = unreal.load_asset("/Engine/EngineResources/DefaultTexture.DefaultTexture")
     inputs = {**tile_inputs(node, "Tiles", default_texture), **blend_inputs(node, edit)}
@@ -425,14 +432,20 @@ def create_base_material():
     inputs["Turns"] = node(unreal.MaterialExpressionComponentMask, -1200, 960, r=False, g=True, b=False, a=False)
     edit.connect_material_expressions(vertex_color, "", inputs["Turns"], "")
     inputs["GlowStrength"] = glow_strength(node)
+    inputs["Surfaces"] = surface_texture(node, "Surfaces")
     color = custom_node(material, BASE_HLSL, "VoxelBase", unreal.CustomMaterialOutputType.CMOT_FLOAT3, inputs, -600, 0)
-    glow = unreal.CustomOutput()
-    glow.set_editor_property("output_name", "Glow")
-    glow.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    color.set_editor_property("additional_outputs", [glow])
+    outputs = []
+    for output_name in ["Glow", "Surface", "NormalTS"]:
+        output = unreal.CustomOutput()
+        output.set_editor_property("output_name", output_name)
+        output.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+        outputs.append(output)
+    color.set_editor_property("additional_outputs", outputs)
     edit.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
     edit.connect_material_property(color, "Glow", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    finish_material(material, path)
+    edit.connect_material_property(color, "NormalTS", unreal.MaterialProperty.MP_NORMAL)
+    edit.connect_material_property(near_mask(material, node, edit), "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    finish_material(material, path, surface_masks(node, edit, color, "Surface"))
 
 
 def glow_strength(node):
@@ -440,8 +453,31 @@ def glow_strength(node):
     return node(unreal.MaterialExpressionScalarParameter, -1500, 1040, parameter_name="GlowStrength", default_value=GLOW_STRENGTH)
 
 
+def surface_texture(node, name):
+    """An atlas of how voxels take light (roughness, specular, metallic in RGB), which the game binds by `name`."""
+    default_texture = unreal.load_asset("/Engine/EngineResources/DefaultTexture.DefaultTexture")
+    return node(unreal.MaterialExpressionTextureObjectParameter, -1500, -600, parameter_name=name, texture=default_texture)
+
+
+def surface_masks(node, edit, source, output, channels=3):
+    """The first `channels` of `source`'s `output` one by one: roughness, specular, then metallic."""
+    masks = []
+    for index in range(channels):
+        mask = node(unreal.MaterialExpressionComponentMask, -300, 500 + index * 80, r=index == 0, g=index == 1, b=index == 2, a=False)
+        edit.connect_material_expressions(source, output, mask, "")
+        masks.append(mask)
+    return masks
+
+
+def connect_surface(edit, masks, attributes):
+    """Connects roughness, specular and metallic masks (`surface_masks`) to a Make Material Attributes node."""
+    for mask, pin in zip(masks, ["Roughness", "Specular", "Metallic"]):
+        if not edit.connect_material_expressions(mask, "", attributes, pin):
+            raise RuntimeError(f"Cannot connect the surface's {pin}")
+
+
 def create_details_material():
-    """Raised details on the shells above faces: masked, with a pixel depth offset, per-voxel normals and glow."""
+    """Raised details in the volumes over faces (shells and skirts): masked, with a pixel depth offset, per-voxel normals and glow."""
     path, material = new_material(DETAILS_MATERIAL_NAME)
     material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     material.set_editor_property("opacity_mask_clip_value", 0.5)
@@ -453,6 +489,12 @@ def create_details_material():
     inputs["PatternTexels"] = node(unreal.MaterialExpressionScalarParameter, -1500, 940, parameter_name="PatternTexels", default_value=124.0)
     inputs["Depth"] = node(unreal.MaterialExpressionPixelDepth, -1200, 1020)
     inputs["GlowStrength"] = glow_strength(node)
+    # How deep in the volume a vertex lies (crates/mesher/src/flat.rs): 0 on the shell, 1 at the bottom of a skirt.
+    entry_color = node(unreal.MaterialExpressionVertexColor, -1500, 1180)
+    inputs["Entry"] = node(unreal.MaterialExpressionComponentMask, -1200, 1180, r=False, g=False, b=True, a=False)
+    edit.connect_material_expressions(entry_color, "", inputs["Entry"], "")
+    inputs["DetailsDebug"] = node(unreal.MaterialExpressionScalarParameter, -1200, 1260, parameter_name="DetailsDebug", default_value=0.0)
+    inputs["DetailsSurfaces"] = surface_texture(node, "DetailsSurfaces")
     camera_vector = node(unreal.MaterialExpressionCameraVectorWS, -1500, 1100)
     inputs["ViewTS"] = node(unreal.MaterialExpressionTransform, -1200, 1100,
                             transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
@@ -461,17 +503,19 @@ def create_details_material():
     details = custom_node(material, DETAILS_HLSL, "VoxelDetails", unreal.CustomMaterialOutputType.CMOT_FLOAT3, inputs, -600, 0)
     outputs = []
     for output_name, output_type in [("Mask", unreal.CustomMaterialOutputType.CMOT_FLOAT1), ("Offset", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
-                                     ("NormalTS", unreal.CustomMaterialOutputType.CMOT_FLOAT3), ("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3)]:
+                                     ("NormalTS", unreal.CustomMaterialOutputType.CMOT_FLOAT3), ("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
+                                     ("Surface", unreal.CustomMaterialOutputType.CMOT_FLOAT3)]:
         output = unreal.CustomOutput()
         output.set_editor_property("output_name", output_name)
         output.set_editor_property("output_type", output_type)
         outputs.append(output)
     details.set_editor_property("additional_outputs", outputs)
     attributes = node(unreal.MaterialExpressionMakeMaterialAttributes, -250, 0)
-    for output, pin in [("", "BaseColor"), ("NormalTS", "Normal"), ("Mask", "OpacityMask"), ("Offset", "PixelDepthOffset"), ("Glow", "EmissiveColor")]:
+    for output, pin in [("", "BaseColor"), ("NormalTS", "Normal"), ("Offset", "PixelDepthOffset"), ("Glow", "EmissiveColor")]:
         if not edit.connect_material_expressions(details, output, attributes, pin):
             raise RuntimeError(f"Cannot connect the details material's {output or 'color'} to {pin}")
-    edit.connect_material_expressions(node(unreal.MaterialExpressionConstant, -450, 400, r=0.85), "", attributes, "Roughness")
+    edit.connect_material_expressions(near_mask(material, node, edit, details, "Mask"), "", attributes, "OpacityMask")
+    connect_surface(edit, surface_masks(node, edit, details, "Surface"), attributes)
     edit.connect_material_property(attributes, "", unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES)
     edit.recompile_material(material)
     unreal.EditorAssetLibrary.save_loaded_asset(material)
@@ -497,6 +541,7 @@ def create_terrain_material(name, see_through):
     inputs = {
         "Tiles": node(unreal.MaterialExpressionTextureObjectParameter, -1200, -500, parameter_name="Tiles", texture=default_texture),
         "Voxels": node(unreal.MaterialExpressionTextureObjectParameter, -1200, -350, parameter_name="VoxelAtlas", texture=default_texture),
+        "Surfaces": surface_texture(node, "Surfaces"),
     }
     scalars = [("TilesPerRow", 16.0), ("TileRows", 8.0), ("TileFill", 31.0 / 32.0), ("ReliefDepth", 15.0 / 31.0),
                ("SlicesPerRow", 64.0), ("MarchDistance", 5000.0)]
@@ -527,7 +572,7 @@ def create_terrain_material(name, see_through):
     surface = custom_node(material, SURFACE_HLSL, "VoxelSurface", unreal.CustomMaterialOutputType.CMOT_FLOAT3, inputs, -700, 0)
     outputs = []
     for output_name, output_type in [("Mask", unreal.CustomMaterialOutputType.CMOT_FLOAT1), ("Depth", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
-                                     ("HitNormal", unreal.CustomMaterialOutputType.CMOT_FLOAT3)]:
+                                     ("HitNormal", unreal.CustomMaterialOutputType.CMOT_FLOAT3), ("Surface", unreal.CustomMaterialOutputType.CMOT_FLOAT3)]:
         output = unreal.CustomOutput()
         output.set_editor_property("output_name", output_name)
         output.set_editor_property("output_type", output_type)
@@ -535,9 +580,10 @@ def create_terrain_material(name, see_through):
     surface.set_editor_property("additional_outputs", outputs)
     # One Make Material Attributes node carries every output: Python has no pixel depth offset property.
     attributes = node(unreal.MaterialExpressionMakeMaterialAttributes, -300, 0)
-    for output, pin in [("", "BaseColor"), ("HitNormal", "Normal"), ("Mask", "OpacityMask"), ("Depth", "PixelDepthOffset")]:
+    for output, pin in [("", "BaseColor"), ("HitNormal", "Normal"), ("Depth", "PixelDepthOffset")]:
         edit.connect_material_expressions(surface, output, attributes, pin)
-    edit.connect_material_expressions(node(unreal.MaterialExpressionConstant, -500, 400, r=0.85), "", attributes, "Roughness")
+    edit.connect_material_expressions(near_mask(material, node, edit, surface, "Mask"), "", attributes, "OpacityMask")
+    connect_surface(edit, surface_masks(node, edit, surface, "Surface"), attributes)
     if see_through:
         # Leaves rustle in the wind, much less than plants.
         wind = add_wind(material, node(unreal.MaterialExpressionConstant, -1200, 1000, r=1.0), 0.25, -700, 1000)
@@ -556,11 +602,16 @@ def new_material(name, folder=MATERIAL_FOLDER):
     return path, tools.create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
 
 
-def finish_material(material, path):
+def finish_material(material, path, surface=None):
+    """Connects how the material takes light (`surface_masks`: roughness, specular, maybe metallic; else a roughness of
+    0.85), then compiles and saves it."""
     edit = unreal.MaterialEditingLibrary
-    roughness = edit.create_material_expression(material, unreal.MaterialExpressionConstant, -300, 500)
-    roughness.set_editor_property("r", 0.85)
-    edit.connect_material_property(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    if surface is None:
+        roughness = edit.create_material_expression(material, unreal.MaterialExpressionConstant, -300, 500)
+        roughness.set_editor_property("r", 0.85)
+        surface = [roughness]
+    for mask, prop in zip(surface, [unreal.MaterialProperty.MP_ROUGHNESS, unreal.MaterialProperty.MP_SPECULAR, unreal.MaterialProperty.MP_METALLIC]):
+        edit.connect_material_property(mask, "", prop)
     edit.recompile_material(material)
     unreal.EditorAssetLibrary.save_loaded_asset(material)
     unreal.log(f"Created {path}")
@@ -637,7 +688,10 @@ def create_water_material():
     opacity = node(unreal.MaterialExpressionMax, -300, 250)
     connect(see_through, opacity, "A")
     connect(foam, opacity, "B")
-    edit.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
+    covered_opacity = node(unreal.MaterialExpressionMultiply, -100, 350)
+    connect(opacity, covered_opacity, "A")
+    connect(near_coverage(material, node, clip_pixel=True), covered_opacity, "B")
+    edit.connect_material_property(covered_opacity, "", unreal.MaterialProperty.MP_OPACITY)
 
     world_position = node(unreal.MaterialExpressionWorldPosition, -900, 500)
     time = node(unreal.MaterialExpressionTime, -900, 600)
@@ -665,6 +719,9 @@ def create_entity_material():
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         unreal.EditorAssetLibrary.delete_asset(path)
     material = tools.create_asset(ENTITY_MATERIAL_NAME, ENTITY_MATERIAL_FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    # Creature bodies draw through their own vertex factory (Source/VoxelCreatureRendering), which compiles only for
+    # materials marked Used with Geometry Cache: nothing else in the project uses that flag.
+    material.set_editor_property("used_with_geometry_cache", True)
     edit = unreal.MaterialEditingLibrary
     vertex_color = edit.create_material_expression(material, unreal.MaterialExpressionVertexColor, -600, 0)
     to_linear = edit.create_material_expression(material, unreal.MaterialExpressionPower, -300, 0)
@@ -722,9 +779,8 @@ def create_plant_material():
     to_linear.set_editor_property("const_exponent", 2.2)
     edit.connect_material_expressions(vertex_color, "", to_linear, "Base")
     edit.connect_material_property(to_linear, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    roughness = edit.create_material_expression(material, unreal.MaterialExpressionConstant, -300, 200)
-    roughness.set_editor_property("r", 0.85)
-    edit.connect_material_property(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    for mask, prop in zip(model_surface(material), [unreal.MaterialProperty.MP_ROUGHNESS, unreal.MaterialProperty.MP_SPECULAR]):
+        edit.connect_material_property(mask, "", prop)
 
     local_position = edit.create_material_expression(material, unreal.MaterialExpressionPreSkinnedPosition, -1500, 400)
     bend = custom_node(material, PLANT_BEND_HLSL, "Bend", unreal.CustomMaterialOutputType.CMOT_FLOAT1, {"LocalPos": local_position}, -1200, 400)
@@ -766,7 +822,14 @@ def create_glow_model_material():
     edit.connect_material_expressions(glow, "", emissive, "A")
     edit.connect_material_expressions(flicker(material, node), "", emissive, "B")
     edit.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    finish_material(material, path)
+    finish_material(material, path, model_surface(material))
+
+
+def model_surface(material):
+    """How a plant model's voxels take light: roughness and specular, which the game puts in each vertex's first uv
+    (crates/mesher, the blocks' `surface`)."""
+    edit, node = material_nodes(material)
+    return surface_masks(node, edit, node(unreal.MaterialExpressionTextureCoordinate, -600, 500, coordinate_index=0), "", channels=2)
 
 
 def flicker(material, node):

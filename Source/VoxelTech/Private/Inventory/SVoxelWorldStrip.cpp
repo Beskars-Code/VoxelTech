@@ -48,6 +48,7 @@ void SVoxelWorldStrip::Tick(const FGeometry& AllottedGeometry, const double InCu
 	ReadHumidity();
 	ReadWind();
 	ReadWeather();
+	ReadBiome();
 }
 
 TSharedRef<SWidget> SVoxelWorldStrip::MakeValue(FValue& Value, const FText& Name, const TAttribute<TOptional<FSlateRenderTransform>>& Turn)
@@ -81,6 +82,15 @@ TSharedRef<SWidget> SVoxelWorldStrip::MakeWeather()
 		}));
 }
 
+TSharedRef<SWidget> SVoxelWorldStrip::MakeBiome()
+{
+	return SNew(STextBlock)
+		.TextStyle(&FVoxelTheme::SmallText())
+		.Visibility_Lambda([this]() { return BiomeName.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+		.Text_Lambda([this]() { return BiomeName; })
+		.ToolTip(SNew(SVoxelTooltip).Text(LOCTEXT("Biome", "Biome")));
+}
+
 void SVoxelWorldStrip::LayOut(const TArray<TSharedRef<SWidget>>& Values, int32 Columns)
 {
 	const int32 PerRow = Columns > 0 ? Columns : Values.Num();
@@ -98,7 +108,18 @@ void SVoxelWorldStrip::LayOut(const TArray<TSharedRef<SWidget>>& Values, int32 C
 	{
 		Grid->SetColumnFill(Column, 1.f);
 	}
-	ChildSlot[Grid];
+	ChildSlot
+	[
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, FVoxelTheme::Px(FVoxelTheme::GapPixels))
+		[
+			MakeBiome()
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			Grid
+		]
+	];
 }
 
 void SVoxelWorldStrip::ReadIcons()
@@ -172,6 +193,21 @@ void SVoxelWorldStrip::ReadWeather()
 	}
 	Weather = Local->Weather;
 	WeatherIcon = Core->WeatherIcon(WeatherSubsystem->GetLocalWeatherType());
+}
+
+void SVoxelWorldStrip::ReadBiome()
+{
+	const UVoxelWeatherSubsystem* WeatherSubsystem = Subsystem<UVoxelWeatherSubsystem>();
+	const TOptional<int32> Local = WeatherSubsystem ? WeatherSubsystem->GetLocalBiome() : TOptional<int32>();
+	const UVoxelGameplaySubsystem* Gameplay = Subsystem<UVoxelGameplaySubsystem>();
+	const FVoxelGameplayCore* Core = Gameplay ? Gameplay->GetCore() : nullptr;
+	const UVoxelTerrainSubsystem* Terrain = Subsystem<UVoxelTerrainSubsystem>();
+	if (!Local || !Core || !Terrain || Terrain->GetWorldType().IsEmpty() || *Local == Biome)
+	{
+		return;
+	}
+	Biome = *Local;
+	BiomeName = FText::FromString(Core->BiomeName(Terrain->GetWorldType(), Biome));
 }
 
 void SVoxelWorldStrip::Show(FValue& Value, TOptional<int32> Number, TFunctionRef<FText(int32)> Format)

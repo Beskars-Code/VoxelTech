@@ -3,10 +3,13 @@
 #include "Components/SceneComponent.h"
 #include "Connection/VoxelConnectionSubsystem.h"
 #include "Engine/GameInstance.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Entity/VoxelBodyComponent.h"
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "ModuleBindings/Tables/PlayerLocationTable.g.h"
+#include "Terrain/VoxelTerrainCore.h"
 
 namespace
 {
@@ -21,6 +24,17 @@ namespace
 	constexpr double Moving = 0.2;
 	/** Where a watched player's eyes are, above their feet in blocks. */
 	constexpr double PlayerEyes = 1.5;
+	/** Out of view, a creature nearer than this (blocks) keeps moving, as its shadow can reach into view; farther, it hides. */
+	constexpr double HiddenBeyond = 12.0;
+	/** In view, a creature farther than this (blocks) moves FarTicks times a second instead of every frame. */
+	constexpr double FarBeyond = 48.0;
+	constexpr float FarTicks = 20.f;
+	/** A hidden creature checks this many times a second whether it came back into view. */
+	constexpr float HiddenTicks = 4.f;
+	/** Degrees added around the view, so a creature at the screen's edge (or one that turns into it) never pops in. */
+	constexpr double ViewMargin = 20.0;
+	/** The view's widest half-angle is its diagonal's: this much wider than the horizontal one at 16:9. */
+	constexpr double DiagonalWidening = 1.15;
 
 	/** Seconds since the Unix epoch, as the server's timestamps count them. */
 	double UtcSeconds()
@@ -111,6 +125,11 @@ void AVoxelCreatureActor::Tick(float DeltaSeconds)
 	Correction *= FMath::Exp(-CorrectionFade * DeltaSeconds);
 	Drawn = Sample.Position + Correction;
 	bDrawn = true;
+	SetDetail(DetailNow(*Core));
+	if (Detail == EVoxelCreatureDetail::Hidden)
+	{
+		return;
+	}
 	SetActorLocation(FVoxelMotion::ToUnreal(Drawn));
 	BiteLeft = FMath::Max(0.f, BiteLeft - DeltaSeconds);
 	DeadFor = Row.Dying ? DeadFor + DeltaSeconds : 0.f;
@@ -154,6 +173,50 @@ FVoxelCreatureState AVoxelCreatureActor::Observe(const FVoxelGameplayCore& Core,
 	State.LookYaw = FMath::RadiansToDegrees(FMath::Atan2(Toward.Z, Toward.X));
 	State.LookPitch = FMath::RadiansToDegrees(FMath::Atan2(Toward.Y, FVector2D(Toward.X, Toward.Z).Size()));
 	return State;
+}
+
+EVoxelCreatureDetail AVoxelCreatureActor::DetailNow(const FVoxelGameplayCore& Core) const
+{
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const APlayerCameraManager* Camera = Player ? Player->PlayerCameraManager.Get() : nullptr;
+	if (!Camera)
+	{
+		return EVoxelCreatureDetail::Full;
+	}
+	const FVector Middle = FVoxelMotion::ToUnreal(Drawn + FVector(0.0, Core.EntityInfo(Entity).Height / 2.0, 0.0));
+	const FVector Toward = Middle - Camera->GetCameraLocation();
+	const double Blocks = Toward.Size() / FVoxelTerrainCore::BlockSize;
+	if (Blocks <= HiddenBeyond)
+	{
+		return EVoxelCreatureDetail::Full;
+	}
+	const double HalfView = FMath::RadiansToDegrees(FMath::Atan(DiagonalWidening * FMath::Tan(FMath::DegreesToRadians(Camera->GetFOVAngle() / 2.0))));
+	const double Off = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Toward.GetSafeNormal(), Camera->GetCameraRotation().Vector()), -1.0, 1.0)));
+	if (Off > HalfView + ViewMargin)
+	{
+		return EVoxelCreatureDetail::Hidden;
+	}
+	return Blocks > FarBeyond ? EVoxelCreatureDetail::Far : EVoxelCreatureDetail::Full;
+}
+
+void AVoxelCreatureActor::SetDetail(EVoxelCreatureDetail InDetail)
+{
+	if (InDetail == Detail)
+	{
+		return;
+	}
+	Detail = InDetail;
+	const bool bUnseen = Detail == EVoxelCreatureDetail::Hidden;
+	// Unreal hands an interval tick the time since its last one, so motions and easing keep their pace.
+	const float Interval = bUnseen ? 1.f / HiddenTicks : Detail == EVoxelCreatureDetail::Far ? 1.f / FarTicks : 0.f;
+	SetActorHiddenInGame(bUnseen);
+	SetActorTickInterval(Interval);
+	Body->SetComponentTickEnabled(!bUnseen);
+	Body->SetComponentTickInterval(Interval);
+	if (!bUnseen)
+	{
+		SetActorLocation(FVoxelMotion::ToUnreal(Drawn));
+	}
 }
 
 FBox AVoxelCreatureActor::GetHitbox() const

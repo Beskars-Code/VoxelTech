@@ -9,6 +9,7 @@
     2,
     1
   ],
+  "surface": "voxeltech:grass",
   "model": {
     "colors": {
       "cat_stalk": "#5b7f3e",

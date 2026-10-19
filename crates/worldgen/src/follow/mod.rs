@@ -3,8 +3,8 @@
 //! When the world gets a new map (`/newworld`), it starts over on it from its spawn area.
 
 mod control;
+mod priority;
 
-use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -14,16 +14,18 @@ use spacetimedb_sdk::{DbContext, SubscriptionHandle as _};
 use crate::{USAGE, columns, module_bindings::{DbConnection, SubscriptionHandle}, server, spawn};
 use worldgen::generate::WorldPlan;
 use control::Control;
+use priority::{Chunk, Player};
 
 /// How long to wait before looking again when every player is covered.
 const IDLE: Duration = Duration::from_millis(250);
 const DEFAULT_FOLLOW_RADIUS: i32 = 26;
 
-type Chunk = (i32, i32);
-
-struct Player {
-    name: String,
-    chunk: Chunk,
+#[derive(Default)]
+struct FollowState {
+    windows: HashMap<Chunk, SubscriptionHandle>,
+    samples: HashMap<String, priority::Sample>,
+    prepared: Option<columns::GeneratedBatch>,
+    reported: Option<usize>,
 }
 
 /// Follows players map after map, on a new connection for each, so nothing cached about an old
@@ -111,25 +113,36 @@ fn follow_map(conn: &DbConnection, world: &mut server::PublishedWorld, radius: i
     server::watch_players(conn)?;
     println!("following online players in world {} (seed {}), radius {radius} chunks; pause with Tools/worldgen/manage.ps1 pause", world.world_id, world.seed);
     println!("no other worldgen run or module publish may run while this one does");
-    let mut windows = HashMap::new();
-    let mut reported = None;
+    let mut state = FollowState::default();
     while conn.is_active() && !Control::pause_requested()? {
         if server::map_replaced(conn, world) {
             println!("world {} has a new map: starting over", world.world_id);
             return Ok(());
         }
-        let players = players_in(conn, world.world_id);
-        watch_windows(conn, world, &mut windows, &players, radius)?;
-        let batch = nearest_missing(world, &players, radius);
-        if !batch.is_empty() {
-            store(conn, &plan, world, &batch)?;
-            reported = None;
-            continue;
-        }
-        report_coverage(&mut reported, players.len());
-        thread::sleep(IDLE);
+        if !follow_step(conn, world, &plan, radius, &mut state)? { return Ok(()); }
     }
     paused_or_disconnected()
+}
+
+fn follow_step(conn: &DbConnection, world: &server::PublishedWorld, plan: &WorldPlan, radius: i32, state: &mut FollowState) -> Result<bool, String> {
+    let players = priority::players(conn, world.world_id, &mut state.samples);
+    watch_windows(conn, world, &mut state.windows, &players, radius)?;
+    let available = state.windows.keys().copied().collect();
+    let current = state.prepared.take().filter(|batch| !batch.columns.is_empty()).unwrap_or_else(|| {
+        columns::generate(plan, &priority::next(world, &players, radius, &HashSet::new(), &available))
+    });
+    if current.columns.is_empty() {
+        if priority::tiles(world, &players, radius).iter().any(|tile| !state.windows.contains_key(tile)) { return Ok(true); }
+        report_coverage(&mut state.reported, players.len());
+        thread::sleep(IDLE);
+        return Ok(true);
+    }
+    if Control::pause_requested()? || server::map_replaced(conn, world) { return Ok(false); }
+    let excluded = current.columns.iter().map(|(position, _)| *position).collect();
+    let next = priority::next(world, &players, radius, &excluded, &available);
+    state.prepared = Some(write_while_generating(conn, world, plan, current, &next)?);
+    state.reported = None;
+    Ok(true)
 }
 
 fn report_coverage(reported: &mut Option<usize>, players: usize) {
@@ -145,14 +158,8 @@ fn paused_or_disconnected() -> Result<(), String> {
     Err("lost the connection to the server".into())
 }
 
-fn players_in(conn: &DbConnection, world_id: u32) -> Vec<Player> {
-    let side = f64::from(content::SECTION_BLOCKS);
-    server::online_players(conn, world_id).into_iter()
-        .map(|player| Player { chunk: ((player.x / side).floor() as i32, (player.z / side).floor() as i32), name: player.name })
-        .collect()
-}
-
-/// Keeps one column subscription per chunk a player stands in, dropping those nobody stands in anymore.
+/// Apply newly needed tiles before removing old subscriptions. Crossing one chunk
+/// no longer replays the entire area's bottom-section payloads.
 fn watch_windows(
     conn: &DbConnection,
     world: &server::PublishedWorld,
@@ -160,48 +167,33 @@ fn watch_windows(
     players: &[Player],
     radius: i32,
 ) -> Result<(), String> {
-    let centers: HashSet<Chunk> = players.iter().map(|player| player.chunk).collect();
-    for (_, handle) in windows.extract_if(|center, _| !centers.contains(center)) {
+    let wanted = priority::tiles(world, players, radius);
+    let mut missing: Vec<_> = wanted.iter().copied().filter(|tile| !windows.contains_key(tile)).collect();
+    missing.sort_unstable_by_key(|tile| players.iter().map(|player| {
+        let (dx, dz) = (i64::from(tile.0 * 8 + 4 - player.chunk.0), i64::from(tile.1 * 8 + 4 - player.chunk.1));
+        dx * dx + dz * dz
+    }).min().unwrap_or(0));
+    for tile in missing.into_iter().take(2) {
+        if Control::pause_requested()? { break; }
+        windows.insert(tile, server::watch_column_tile(conn, world, tile)?);
+    }
+    for (_, handle) in windows.extract_if(|tile, _| !wanted.contains(tile)) {
         handle.unsubscribe().map_err(|err| err.to_string())?;
     }
-    for center in centers {
-        if let Entry::Vacant(entry) = windows.entry(center) {
-            entry.insert(server::watch_columns(conn, world, center, radius)?);
-        }
-    }
     Ok(())
 }
 
-/// Up to one batch of missing columns, nearest to a player first, each with the name of that player.
-fn nearest_missing<'a>(world: &server::PublishedWorld, players: &'a [Player], radius: i32) -> Vec<(Chunk, &'a str)> {
-    let mut candidates: Vec<(i64, Chunk, &str)> = players.iter()
-        .flat_map(|player| {
-            columns::area(world, player.chunk, radius).into_iter()
-                .filter(|&column| !world.has_column(column))
-                .map(move |column| (squared_distance(column, player.chunk), column, player.name.as_str()))
-        })
-        .collect();
-    candidates.sort_unstable();
-    let mut seen = HashSet::new();
-    candidates.into_iter()
-        .filter(|&(_, column, _)| seen.insert(column))
-        .take(columns::BATCH_COLUMNS)
-        .map(|(_, column, name)| (column, name))
-        .collect()
-}
-
-fn squared_distance(a: Chunk, b: Chunk) -> i64 {
-    let (dx, dz) = (i64::from(a.0 - b.0), i64::from(a.1 - b.1));
-    dx * dx + dz * dz
-}
-
-fn store(conn: &DbConnection, plan: &WorldPlan, world: &server::PublishedWorld, batch: &[(Chunk, &str)]) -> Result<(), String> {
+fn write_while_generating(
+    conn: &DbConnection, world: &server::PublishedWorld, plan: &WorldPlan,
+    current: columns::GeneratedBatch, next: &[Chunk],
+) -> Result<columns::GeneratedBatch, String> {
     let started = Instant::now();
-    let positions: Vec<Chunk> = batch.iter().map(|&(column, _)| column).collect();
-    let (stored_columns, stored_sections) = columns::store(conn, plan, world, &positions)?;
-    let mut names: Vec<&str> = batch.iter().map(|&(_, name)| name).collect();
-    names.sort_unstable();
-    names.dedup();
-    println!("stored {stored_columns} columns ({stored_sections} sections) near {} in {:.2?}", names.join(", "), started.elapsed());
-    Ok(())
+    thread::scope(|scope| {
+        let generating = scope.spawn(|| columns::generate(plan, next));
+        let stored = columns::store_generated(conn, world, current);
+        let generated = generating.join().map_err(|_| "world generation worker panicked".to_string())?;
+        let (columns, sections) = stored?;
+        println!("stored {columns} columns ({sections} sections) with next generation overlapped in {:.2?}", started.elapsed());
+        Ok(generated)
+    })
 }

@@ -182,6 +182,7 @@ FVoxelCachedSectionMeshes FVoxelTerrainCore::MeshSection(const TArray<uint16>& P
 void FVoxelTerrainCore::FindSpots(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings, const TArray<uint16>& CellParts, FVoxelSectionSpots& OutSpots) const
 {
 	// x fastest, then z, then y, like the blocks. Air (0) is in no map.
+	TSet<FIntVector> LitFluidPatches;
 	for (int32 Index = 0; Index < SectionBlocks * SectionBlocks * SectionBlocks; ++Index)
 	{
 		if (!CellParts.IsEmpty() && CellParts[Index] != 0) { continue; }
@@ -189,17 +190,34 @@ void FVoxelTerrainCore::FindSpots(const TArray<uint16>& PaddedBlocks, const TArr
 		const int32 Padded = (Block.X + 1) + PaddedSide * ((Block.Z + 1) + PaddedSide * (Block.Y + 1));
 		const EFacingType Facing = Facings.IsEmpty() ? EFacingType::Up : Facings[Index];
 		const uint16 Number = PaddedBlocks[Padded];
-		AddSpot({Number, Block, Facing, Parts(Number) == 1}, PaddedBlocks[Padded - PaddedSide * PaddedSide] == 0, OutSpots);
+		const bool bLit = ShinesFrom(Number, Block, PaddedBlocks[Padded + PaddedSide * PaddedSide], LitFluidPatches);
+		AddSpot({Number, Block, Facing, Parts(Number) == 1}, PaddedBlocks[Padded - PaddedSide * PaddedSide] == 0, bLit, OutSpots);
 	}
 }
 
-void FVoxelTerrainCore::AddSpot(const FVoxelBlockSpot& Spot, bool bAirBelow, FVoxelSectionSpots& OutSpots) const
+bool FVoxelTerrainCore::ShinesFrom(uint16 Number, const FIntVector& Block, uint16 Above, TSet<FIntVector>& LitFluidPatches) const
+{
+	// A glowing fluid (lava) lights only from its open surface, once per 3 by 3 patch of it, so a lake is not a light per block.
+	if (!Lights.Contains(Number) || !IsLiquid(Number))
+	{
+		return true;
+	}
+	const FIntVector Patch(Block.X / 3, Block.Y, Block.Z / 3);
+	if (IsLiquid(Above) || LitFluidPatches.Contains(Patch))
+	{
+		return false;
+	}
+	LitFluidPatches.Add(Patch);
+	return true;
+}
+
+void FVoxelTerrainCore::AddSpot(const FVoxelBlockSpot& Spot, bool bAirBelow, bool bLit, FVoxelSectionSpots& OutSpots) const
 {
 	if (PlantMeshes.Contains(Spot.Number))
 	{
 		OutSpots.Plants.Add(Spot);
 	}
-	if (Lights.Contains(Spot.Number))
+	if (bLit && Lights.Contains(Spot.Number))
 	{
 		OutSpots.Lights.Add(Spot);
 	}
@@ -312,13 +330,25 @@ UTexture2D* FVoxelTerrainCore::CreateDetailsTexture() const
 	return CreateTileTexture(TEXT("VoxelDetailsAtlas"), vt_terrain_details_atlas(Terrain), [this](uint32) { return vt_terrain_details_atlas_pixels(Terrain); });
 }
 
-UTexture2D* FVoxelTerrainCore::CreateTileTexture(const TCHAR* Name, const VtAtlas& Atlas, TFunctionRef<const uint8*(uint32)> MipPixels)
+UTexture2D* FVoxelTerrainCore::CreateSurfaceTexture() const
+{
+	return CreateTileTexture(TEXT("VoxelSurfaceAtlas"), vt_terrain_atlas(Terrain),
+		[this](uint32 Level) { return vt_terrain_surface_atlas_mip(Terrain, Level); }, false);
+}
+
+UTexture2D* FVoxelTerrainCore::CreateDetailsSurfaceTexture() const
+{
+	return CreateTileTexture(TEXT("VoxelDetailsSurfaceAtlas"), vt_terrain_details_atlas(Terrain),
+		[this](uint32) { return vt_terrain_details_surface_pixels(Terrain); }, false);
+}
+
+UTexture2D* FVoxelTerrainCore::CreateTileTexture(const TCHAR* Name, const VtAtlas& Atlas, TFunctionRef<const uint8*(uint32)> MipPixels, bool bColors)
 {
 	const int32 Width = Atlas.tiles_per_row * Atlas.tile_texels;
 	const int32 Height = Atlas.tile_rows * Atlas.tile_texels;
 	UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_R8G8B8A8, Name);
 	Texture->Filter = TF_Nearest;
-	Texture->SRGB = true;
+	Texture->SRGB = bColors;
 	Texture->AddressX = TA_Clamp;
 	Texture->AddressY = TA_Clamp;
 

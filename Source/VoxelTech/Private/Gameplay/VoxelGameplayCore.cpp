@@ -244,6 +244,8 @@ TOptional<FVoxelItemInfo> FVoxelGameplayCore::Item(const FString& Id) const
 	Info.WornSlot = Raw.worn_slot;
 	Info.bBlock = Raw.block;
 	Info.SpawnsEntity = Raw.spawns;
+	Info.bPoursFluid = Raw.pours_fluid;
+	Info.bTakesFluid = Raw.takes_fluid;
 	return Info;
 }
 
@@ -264,6 +266,7 @@ FVoxelBlockInfo FVoxelGameplayCore::Block(uint16 Number) const
 	FVoxelBlockInfo Info;
 	Info.bTargetable = Raw.targetable;
 	Info.Hardness = Raw.hardness;
+	Info.bFluidSource = Raw.fluid_source;
 	return Info;
 }
 

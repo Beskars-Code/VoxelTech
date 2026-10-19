@@ -39,6 +39,8 @@ void UVoxelUserSettings::ApplyOptions() const
 {
 	SetVariable(TEXT("voxel.Horizon"), Flag(Options.bFarTerrain));
 	SetVariable(TEXT("voxel.Horizon.Distance"), FString::FromInt(Options.FarTerrainMeters));
+	SetVariable(TEXT("voxel.Horizon.DetailDistance"), FString::FromInt(Options.DetailMeters));
+	SetVariable(TEXT("voxel.Horizon.PixelError"), FString::FromInt(Options.FarTerrainPixels));
 	SetVariable(TEXT("voxel.Effects.Draw"), Flag(Options.bEffects));
 	SetVariable(TEXT("voxel.Hud.LookInfo"), Options.LookInfo);
 	if (FAudioDevice* Audio = GEngine ? GEngine->GetMainAudioDeviceRaw() : nullptr)

@@ -9,6 +9,7 @@ use spacetimedb::{Identity, ReducerContext};
 
 use super::body::hitbox;
 use super::facing::{Facing, along};
+use super::fluids::wake_around;
 use super::footprint::{cells_of, put_whole, remove_whole, whole_at};
 use super::hanging::break_hanging;
 use super::section::{block_at, is_generated};
@@ -29,7 +30,7 @@ pub fn break_block(ctx: &ReducerContext, x: i64, y: i64, z: i64) -> Result<(), S
     let world_id = within_reach(ctx, at)?.world_id;
     let whole = whole_at(ctx, world_id, at).ok_or("there is no block there")?;
     let block = whole.block;
-    if block.liquid {
+    if block.liquid() {
         return Err(format!("{} cannot be broken", block.name));
     }
     let survival = abilities_of(ctx, ctx.sender()).game_mode == GameMode::Survival;
@@ -40,7 +41,9 @@ pub fn break_block(ctx: &ReducerContext, x: i64, y: i64, z: i64) -> Result<(), S
         give_items(ctx, ctx.sender(), whole.variant.id.as_str(), 1)?;
     }
     let gone = remove_whole(ctx, world_id, &whole);
-    break_hanging(ctx, world_id, gone, survival.then_some(ctx.sender()))
+    let broken = break_hanging(ctx, world_id, gone.clone(), survival.then_some(ctx.sender()))?;
+    wake_around(ctx, world_id, &[gone, broken].concat());
+    Ok(())
 }
 
 /// Places the block of the item in one of the caller's hotbar slots at (x, y, z), against the face pointing `face`
@@ -71,7 +74,9 @@ pub fn place_block(ctx: &ReducerContext, x: i64, y: i64, z: i64, face: Facing, h
     // (sugar cane above the cane replaced) breaks unless the new block holds it.
     let gone = remove_overlapped(ctx, world_id, &cells);
     put_whole(ctx, world_id, at, number, block, facing);
-    break_hanging(ctx, world_id, gone, survival.then_some(ctx.sender()))
+    let broken = break_hanging(ctx, world_id, gone.clone(), survival.then_some(ctx.sender()))?;
+    wake_around(ctx, world_id, &[cells, gone, broken].concat());
+    Ok(())
 }
 
 /// Sets a block to a variant facing `facing`, or to air with `None`, as an operator's
@@ -95,7 +100,9 @@ pub fn put_block(ctx: &ReducerContext, world_id: u32, at: [i64; 3], variant: Opt
         put_whole(ctx, world_id, at, number, block, facing);
     }
     gone.extend(cells);
-    break_hanging(ctx, world_id, gone, None)
+    let broken = break_hanging(ctx, world_id, gone.clone(), None)?;
+    wake_around(ctx, world_id, &[gone, broken].concat());
+    Ok(())
 }
 
 /// Removes every block holding one of `cells`, whole, and gives where they were.
@@ -147,7 +154,7 @@ fn check_support(ctx: &ReducerContext, world_id: u32, at: [i64; 3], block: &Bloc
 
 /// Refuses a cell a block cannot be written to: outside the world, on land not generated yet (an edited section there
 /// would keep world generation out of its column for good), or, for a `solid` block, where a player stands.
-fn check_cell(ctx: &ReducerContext, world_type: &WorldType, world_id: u32, at: [i64; 3], solid: bool) -> Result<(), String> {
+pub(super) fn check_cell(ctx: &ReducerContext, world_type: &WorldType, world_id: u32, at: [i64; 3], solid: bool) -> Result<(), String> {
     check_inside(world_type, at)?;
     if !is_generated(ctx, world_id, at) {
         return Err("that land is not generated yet".to_string());
@@ -181,7 +188,7 @@ pub fn standing_cell(ctx: &ReducerContext, at: [i64; 3]) -> Result<u32, String> 
 }
 
 /// The caller's location, when the block is inside their world and within their reach.
-fn within_reach(ctx: &ReducerContext, at: [i64; 3]) -> Result<PlayerLocation, String> {
+pub(super) fn within_reach(ctx: &ReducerContext, at: [i64; 3]) -> Result<PlayerLocation, String> {
     let location = location_of(ctx, ctx.sender()).ok_or("the server does not know where you are yet")?;
     check_inside(world_type_of(ctx, location.world_id)?, at)?;
     let eyes = [location.x, location.y + f64::from(content().player_entity().body.eye_height), location.z];

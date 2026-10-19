@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:grass",
+  "roughness": 0.85,
+  "specular": 0.4,
+  "variation": 0.1,
+  "facets": 0.15
+}

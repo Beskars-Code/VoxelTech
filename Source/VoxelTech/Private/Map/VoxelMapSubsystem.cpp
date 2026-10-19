@@ -9,8 +9,6 @@
 #include "ModuleBindings/Tables/BlockPaletteTable.g.h"
 #include "ModuleBindings/Tables/PlayerLocationTable.g.h"
 #include "ModuleBindings/Tables/PlayerTable.g.h"
-#include "ModuleBindings/Tables/SectionTable.g.h"
-#include "Terrain/VoxelSectionCells.h"
 #include "Terrain/VoxelTerrainCore.h"
 #include "Terrain/VoxelTerrainSubsystem.h"
 #include "UI/VoxelTheme.h"
@@ -154,11 +152,13 @@ void UVoxelMapSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 
 void UVoxelMapSubsystem::Deinitialize()
 {
+	if (auto* Terrain = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>())
+	{
+		Terrain->OnCoreReady.RemoveAll(this);
+		Terrain->OnColumnsChanged.RemoveAll(this);
+	}
 	if (UDbConnection* Db = Connection(GetWorld()); Db && Texture)
 	{
-		Db->Db->Section->OnInsert.RemoveAll(this);
-		Db->Db->Section->OnUpdate.RemoveAll(this);
-		Db->Db->Section->OnDelete.RemoveAll(this);
 		Db->Db->PlayerLocation->OnInsert.RemoveAll(this);
 		Db->Db->PlayerLocation->OnUpdate.RemoveAll(this);
 		Db->Db->PlayerLocation->OnDelete.RemoveAll(this);
@@ -172,7 +172,7 @@ void UVoxelMapSubsystem::Deinitialize()
 void UVoxelMapSubsystem::Start()
 {
 	UDbConnection* Db = Connection(GetWorld());
-	const UVoxelTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>();
+	UVoxelTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>();
 	if (Texture || !Db || !Terrain->GetCore() || !Db->TryGetIdentity(Me))
 	{
 		return;
@@ -184,22 +184,15 @@ void UVoxelMapSubsystem::Start()
 	Listen(*Db, *Terrain);
 }
 
-void UVoxelMapSubsystem::Listen(UDbConnection& Db, const UVoxelTerrainSubsystem& Terrain)
+void UVoxelMapSubsystem::Listen(UDbConnection& Db, UVoxelTerrainSubsystem& Terrain)
 {
-	Db.Db->Section->OnInsert.AddDynamic(this, &UVoxelMapSubsystem::HandleSectionInsert);
-	Db.Db->Section->OnUpdate.AddDynamic(this, &UVoxelMapSubsystem::HandleSectionUpdate);
-	Db.Db->Section->OnDelete.AddDynamic(this, &UVoxelMapSubsystem::HandleSectionDelete);
 	Db.Db->PlayerLocation->OnInsert.AddDynamic(this, &UVoxelMapSubsystem::HandleLocationInsert);
 	Db.Db->PlayerLocation->OnUpdate.AddDynamic(this, &UVoxelMapSubsystem::HandleLocationUpdate);
 	Db.Db->PlayerLocation->OnDelete.AddDynamic(this, &UVoxelMapSubsystem::HandleLocationDelete);
 	Db.Db->Player->OnInsert.AddDynamic(this, &UVoxelMapSubsystem::HandlePlayerInsert);
 	Db.Db->Player->OnUpdate.AddDynamic(this, &UVoxelMapSubsystem::HandlePlayerUpdate);
 	Db.Db->Player->OnDelete.AddDynamic(this, &UVoxelMapSubsystem::HandlePlayerDelete);
-	// Sections players edited are cached before their cell arrives: only the cell's arrival makes their columns readable.
-	if (UVoxelSectionCells* Cells = Terrain.GetSectionCells())
-	{
-		Cells->OnCellReceived.AddUObject(this, &UVoxelMapSubsystem::HandleCellReceived);
-	}
+	Terrain.OnColumnsChanged.AddUObject(this, &UVoxelMapSubsystem::HandleCellReceived);
 }
 
 void UVoxelMapSubsystem::ReadBlockColors(const FVoxelTerrainCore& Core, UDbConnection& Db)
@@ -225,6 +218,7 @@ void UVoxelMapSubsystem::MakeTexture()
 	Texture->AddressY = TA_Clamp;
 	Texture->UpdateResource();
 	Pixels.Init(FColor::Transparent, Side * Side);
+	KnownTexels.Init(false, Side * Side);
 	DirtyRows.Init(true, Side);
 	DirtyColumns.Init(true, Side);
 }
@@ -279,6 +273,8 @@ void UVoxelMapSubsystem::Refill(const FIntPoint& Here)
 	Waiting.Reset();
 	Current.Reset();
 	QueuedChunks.Reset();
+	KnownTexels.Init(false, Side * Side);
+	KnownColumns = 0;
 	FMemory::Memzero(Pixels.GetData(), Pixels.Num() * sizeof(FColor));
 	DirtyRows.SetRange(0, Side, true);
 	DirtyColumns.SetRange(0, Side, true);
@@ -374,7 +370,7 @@ void UVoxelMapSubsystem::QueueStrip(const FIntRect& Area)
 	}
 	// Its texels still show the columns that went out on the other side: hide them until it is drawn.
 	Erase(Area);
-	Waiting.Add(MakeJob(Area, {}));
+	Waiting.Insert(MakeJob(Area, {}), 0);
 }
 
 UVoxelMapSubsystem::FJob UVoxelMapSubsystem::MakeJob(const FIntRect& Area, const TOptional<FIntPoint>& Chunk)
@@ -396,8 +392,9 @@ void UVoxelMapSubsystem::Work()
 	}
 	const UVoxelTerrainSubsystem& Terrain = *GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>();
 	const double Began = FPlatformTime::Seconds();
+	const double Budget = Terrain.IsTravellingFast() || KnownColumns < Side * Side ? 0.001 : WorkSeconds;
 	int32 Columns = 0;
-	while (TakeJob() && FPlatformTime::Seconds() - Began < WorkSeconds)
+	while (TakeJob() && FPlatformTime::Seconds() - Began < Budget)
 	{
 		Columns += DrawSome(Terrain);
 	}
@@ -450,6 +447,7 @@ bool UVoxelMapSubsystem::Visit(FJob& Job, const UVoxelTerrainSubsystem& Terrain)
 	if (Index > 0 && At.Y >= Job.Area.Min.Y)
 	{
 		SetTexel(At, Shade(Look, Job.Row[Index - 1], Job.Above[Index]));
+		SetKnown(At, Look.Height != UnknownHeight);
 	}
 	if (++Job.Next.X < Job.Area.Max.X)
 	{
@@ -490,6 +488,16 @@ void UVoxelMapSubsystem::SetTexel(const FIntPoint& Column, const FColor& Color)
 	DirtyColumns[Texel.X] = true;
 }
 
+void UVoxelMapSubsystem::SetKnown(const FIntPoint& Column, bool bKnown)
+{
+	if (!Corner || !Window().Contains(Column)) { return; }
+	const FIntPoint Texel = TexelOf(Column);
+	const int32 Index = Texel.Y * Side + Texel.X;
+	if (KnownTexels[Index] == bKnown) { return; }
+	KnownTexels[Index] = bKnown;
+	KnownColumns += bKnown ? 1 : -1;
+}
+
 void UVoxelMapSubsystem::Erase(const FIntRect& Area)
 {
 	const FIntPoint First = TexelOf(Area.Min);
@@ -500,6 +508,7 @@ void UVoxelMapSubsystem::Erase(const FIntRect& Area)
 		FColor* Row = &Pixels[(First.Y + Z) % Side * Side];
 		FMemory::Memzero(Row + First.X, sizeof(FColor) * (Area.Width() - Wrapped));
 		FMemory::Memzero(Row, sizeof(FColor) * Wrapped);
+		for (int32 X = 0; X < Area.Width(); ++X) { SetKnown(Area.Min + FIntPoint(X, Z), false); }
 	}
 	MarkRun(DirtyRows, First.Y, Area.Height());
 	MarkRun(DirtyColumns, First.X, Area.Width());
@@ -583,6 +592,11 @@ bool UVoxelMapSubsystem::IsShown(const FPlayerLocationType& Row, UDbConnection& 
 
 void UVoxelMapSubsystem::HandleCellReceived(const FIntRect& Chunks)
 {
+	if (Chunks.Area() == 0)
+	{
+		if (const auto Here = PlayerColumn(); Here && Corner) { Refill(*Here); }
+		return;
+	}
 	for (int32 Z = Chunks.Min.Y; Z < Chunks.Max.Y; ++Z)
 	{
 		for (int32 X = Chunks.Min.X; X < Chunks.Max.X; ++X)
@@ -590,24 +604,6 @@ void UVoxelMapSubsystem::HandleCellReceived(const FIntRect& Chunks)
 			QueueChunk(FIntPoint(X, Z));
 		}
 	}
-}
-
-void UVoxelMapSubsystem::HandleSectionInsert(const FEventContext& Context, const FSectionType& NewRow)
-{
-	if (NewRow.WorldId == WorldId)
-	{
-		QueueChunk(FIntPoint(NewRow.ChunkX, NewRow.ChunkZ));
-	}
-}
-
-void UVoxelMapSubsystem::HandleSectionUpdate(const FEventContext& Context, const FSectionType& OldRow, const FSectionType& NewRow)
-{
-	HandleSectionInsert(Context, NewRow);
-}
-
-void UVoxelMapSubsystem::HandleSectionDelete(const FEventContext& Context, const FSectionType& DeletedRow)
-{
-	HandleSectionInsert(Context, DeletedRow);
 }
 
 void UVoxelMapSubsystem::HandleLocationInsert(const FEventContext& Context, const FPlayerLocationType& NewRow)

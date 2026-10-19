@@ -174,7 +174,13 @@ void AVoxelSkyActor::FindLevelSky(UWorld& World)
 		SkyIntensity = SkyLight->Intensity;
 		SkyLight->SetMobility(EComponentMobility::Movable);
 	}
-	if (const ASkyAtmosphere* Air = FindFirst<ASkyAtmosphere>(World)) { Atmosphere = Air->GetComponent(); }
+	if (const ASkyAtmosphere* Air = FindFirst<ASkyAtmosphere>(World))
+	{
+		Atmosphere = Air->GetComponent();
+		LevelRadius = Atmosphere->BottomRadius;
+		LevelTransformMode = static_cast<uint8>(Atmosphere->TransformMode);
+		LevelGround = Atmosphere->GroundAlbedo;
+	}
 	UE_LOG(LogVoxelSky, Log, TEXT("Sky: sun intensity %.2f, sky light intensity %.2f (0 when the level has none), atmosphere %s"),
 		SunIntensity, SkyIntensity, Atmosphere.IsValid() ? TEXT("found") : TEXT("missing"));
 }
@@ -220,8 +226,51 @@ void AVoxelSkyActor::BeginDayAndNight(const FVoxelSkyCore& Core)
 	UE_LOG(LogVoxelSky, Log, TEXT("Sky: %d stars, %d moons"), StarCount, Moons.Num());
 }
 
+void AVoxelSkyActor::SetPlanet(double RadiusMeters, double SeaLevel)
+{
+	USkyAtmosphereComponent* Air = Atmosphere.Get();
+	if (!Air) { return; }
+	if (RadiusMeters <= 0)
+	{
+		RestoreLevelAtmosphere(*Air);
+		return;
+	}
+	const float Radius = static_cast<float>(RadiusMeters / 1000.0);
+	if (PlanetTop && *PlanetTop == SeaLevel && Air->BottomRadius == Radius) { return; }
+	CurvePlanet(*Air, Radius, SeaLevel);
+}
+
+void AVoxelSkyActor::RestoreLevelAtmosphere(USkyAtmosphereComponent& Air)
+{
+	if (!PlanetTop) { return; }
+	PlanetTop.Reset();
+	Air.TransformMode = static_cast<ESkyAtmosphereTransformMode>(LevelTransformMode);
+	Air.SetBottomRadius(LevelRadius);
+	Air.SetGroundAlbedo(LevelGround);
+	Air.MarkRenderStateDirty();
+}
+
+void AVoxelSkyActor::CurvePlanet(USkyAtmosphereComponent& Air, float Radius, double SeaLevel)
+{
+	const bool bWasLevel = !PlanetTop;
+	PlanetTop = SeaLevel;
+	Air.SetMobility(EComponentMobility::Movable);
+	Air.TransformMode = ESkyAtmosphereTransformMode::PlanetTopAtComponentTransform;
+	Air.SetBottomRadius(Radius);
+	Air.SetWorldLocation(FVector(Air.GetComponentLocation().X, Air.GetComponentLocation().Y, SeaLevel));
+	// Below the horizon the atmosphere shows its ground where far terrain has ended: a hazy blue grey, like far sea and land.
+	if (bWasLevel) { Air.SetGroundAlbedo(FColor(60, 70, 80)); }
+	Air.MarkRenderStateDirty();
+}
+
 void AVoxelSkyActor::Show(const FVoxelSkyNow* Now, const FVector& Camera, const FVoxelSkyWeather& Weather)
 {
+	// The far terrain's planet is round about the camera, so the atmosphere's is too; within 500 m nobody can tell.
+	if (PlanetTop && Atmosphere.IsValid())
+	{
+		const FVector Top(Camera.X, Camera.Y, *PlanetTop);
+		if (FVector::DistSquared(Atmosphere->GetComponentLocation(), Top) > FMath::Square(50000.0)) { Atmosphere->SetWorldLocation(Top); }
+	}
 	if (Now)
 	{
 		Turn(*Now, Camera);

@@ -1,6 +1,7 @@
 {
   "id": "voxeltech:log",
   "name": "Log",
+  "surface": "voxeltech:bark",
   "model": {
     "colors": {
       "wood": "#a8875a",

@@ -12,7 +12,7 @@ use crate::block_palette::highest_number;
 use crate::definitions::content;
 use crate::server_owner::require_owner;
 
-const BLOCKS_PER_SECTION: usize = (SECTION_BLOCKS * SECTION_BLOCKS * SECTION_BLOCKS) as usize;
+pub(super) const BLOCKS_PER_SECTION: usize = (SECTION_BLOCKS * SECTION_BLOCKS * SECTION_BLOCKS) as usize;
 
 /// One 15-cube of blocks in a chunk column. `level` 0 is the bottom section.
 /// `blocks` holds palette numbers (0 is air), x fastest, then z, then y, and
@@ -73,6 +73,7 @@ pub fn submit_sections(
         check_blocks(highest, &blocks)?;
         store_section(ctx, world_type, world_id, (chunk_x, chunk_z, level), blocks, parts)?;
     }
+    super::columns::reconcile(ctx, world_id, chunk_x, chunk_z);
     Ok(())
 }
 
@@ -123,6 +124,7 @@ pub fn clear_sections(ctx: &ReducerContext, world_id: u32) -> Result<(), String>
     for id in ids {
         ctx.db.section().id().delete(id);
     }
+    super::columns::rebuild_after_clear(ctx, world_id);
     Ok(())
 }
 
@@ -175,19 +177,18 @@ pub(super) fn has_land(ctx: &ReducerContext, world_id: u32) -> bool {
     ctx.db.section().by_position().filter(world_id).next().is_some()
 }
 
-/// Removes up to `most` stored sections of a world, edited ones too, and says how many went.
-pub(super) fn remove_batch(ctx: &ReducerContext, world_id: u32, most: usize) -> usize {
-    let ids: Vec<u64> = ctx.db.section().by_position().filter(world_id).take(most).map(|row| row.id).collect();
-    for &id in &ids {
-        ctx.db.section().id().delete(id);
-    }
-    ids.len()
+/// Deletes one world's terrain directly through its index without reading block arrays into Rust.
+pub(super) fn remove_all_in(ctx: &ReducerContext, world_id: u32) -> u64 {
+    super::columns::remove_all(ctx, world_id);
+    ctx.db.section().by_position().delete(world_id)
 }
 
 /// Removes every stored section of the chunk column that holds the point (x, z), in blocks.
 pub(super) fn remove_column(ctx: &ReducerContext, world_id: u32, [x, z]: [f64; 2]) {
     let side = f64::from(SECTION_BLOCKS);
-    ctx.db.section().by_position().delete((world_id, (x / side).floor() as i32, (z / side).floor() as i32));
+    let (chunk_x, chunk_z) = ((x / side).floor() as i32, (z / side).floor() as i32);
+    super::columns::remove_column(ctx, world_id, chunk_x, chunk_z);
+    ctx.db.section().by_position().delete((world_id, chunk_x, chunk_z));
 }
 
 /// Whether world generation has stored the chunk column a block is in (its bottom section exists).

@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 use crate::Content;
 use crate::content_id::ContentId;
+use crate::model::{Rgb, parse_hex};
 use crate::world::check::{check_lengths, require};
 
 /// Most precipitation kinds one world's weather types may use (the game draws each in its own pass).
@@ -77,7 +78,7 @@ pub struct Storms {
 }
 
 /// How a biome changes its places' weather. Both factors are 1 when left out.
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BiomeWeather {
     /// Factor on the world's wind: open plains above 1, sheltered forests below.
@@ -86,11 +87,25 @@ pub struct BiomeWeather {
     /// Factor on the world's precipitation value: 0 for a desert where it never rains.
     #[serde(default = "one")]
     pub precipitation: f32,
+    /// The biome's own haze, on the scale of a weather type's `fog` (0 none, 1 a few
+    /// blocks of sight), added to the weather's fog: dust over a desert, steam over a jungle.
+    #[serde(default)]
+    pub fog: f32,
+    /// The haze's color as `#rrggbb`; it tints the fog by its share of the thickness.
+    #[serde(default)]
+    pub fog_color: Option<String>,
 }
 
 impl Default for BiomeWeather {
     fn default() -> Self {
-        Self { wind: 1.0, precipitation: 1.0 }
+        Self { wind: 1.0, precipitation: 1.0, fog: 0.0, fog_color: None }
+    }
+}
+
+impl BiomeWeather {
+    /// The haze's color, checked at load; `None` when the biome adds no haze.
+    pub fn fog_rgb(&self) -> Option<Rgb> {
+        self.fog_color.as_deref().map(|color| parse_hex(color).expect("checked at load"))
     }
 }
 
@@ -100,7 +115,10 @@ fn one() -> f32 {
 
 pub(crate) fn check_biome_weather(weather: &BiomeWeather) -> Result<(), String> {
     require((0.0..=10.0).contains(&weather.wind), "'weather.wind' must be a factor from 0 to 10")?;
-    require((0.0..=10.0).contains(&weather.precipitation), "'weather.precipitation' must be a factor from 0 to 10")
+    require((0.0..=10.0).contains(&weather.precipitation), "'weather.precipitation' must be a factor from 0 to 10")?;
+    require((0.0..=1.0).contains(&weather.fog), "'weather.fog' must be from 0 to 1")?;
+    require(weather.fog == 0.0 || weather.fog_color.is_some(), "'weather.fog' needs a 'weather.fog_color'")?;
+    require(weather.fog_color.as_deref().is_none_or(|color| parse_hex(color).is_some()), "'weather.fog_color' must be a '#rrggbb' color")
 }
 
 pub(crate) fn check_world_weather(weather: &WorldWeather, content: &Content) -> Result<(), String> {

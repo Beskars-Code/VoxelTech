@@ -2,6 +2,15 @@
   "id": "voxeltech:salt_crust",
   "name": "Salt Crust",
   "blends_with": ["voxeltech:sand", "voxeltech:white_sand"],
+  "surface": {
+    "preset": "voxeltech:soil",
+    "colors": {
+      "salt_shade": "voxeltech:salt",
+      "salt": "voxeltech:salt",
+      "salt_light": "voxeltech:salt",
+      "ridge": "voxeltech:salt"
+    }
+  },
   "model": {
     "colors": {
       "soil_dark": "#b4ab9b",

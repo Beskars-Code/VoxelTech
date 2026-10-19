@@ -51,7 +51,6 @@ A broken file stops loading with the file name and the reason, for example `step
 | `name` | The name players see. |
 | `opaque` | Optional, `true` by default. Set `false` for see-through blocks such as leaves or glass, so the blocks behind them still draw their faces. |
 | `hardness` | Optional: seconds to break by hand in survival (plants 0, other blocks 1 by default), or `"unbreakable"` (bedrock). Creative breaks any block at once. |
-| `liquid` | Optional, `false` by default. Set `true` for liquids such as water: the game draws them as one surface with the liquid material, and you move through them. Liquids must also set `"opaque": false`. |
 | `plant` | Optional, `false` by default. Set `true` for plants such as grass, flowers or bamboo: the game draws the block as its own voxel model (many copies at once, swaying in the wind) instead of block faces, and it never hides the blocks behind it. Leave most of the cube empty and let stems touch `y = 0`, since the plant stands on the block below. Biomes place plants with `ground_cover`. |
 | `passable` | Plants only. Optional, `true` by default: you walk through the plant. Set `false` for a plant that blocks you, such as cactus. |
 | `size` | Plants only for now. Optional, `[1, 1, 1]` by default: how many cells the block takes along x, y and z (1 to 8 each), facing north. Its model is that many blocks big (`[1, 2, 1]` is 31 by 62 by 31 voxels, coordinates up to `[30, 61, 30]`), drawn from the cell it was placed in. See [Blocks taking several cells](#blocks-taking-several-cells). |
@@ -61,6 +60,7 @@ A broken file stops loading with the file name and the reason, for example `step
 | `variants` | Optional. See [Variants](#variants). |
 | `details` | Optional; solid blocks only. Raised details on top of the faces: see [Details](#details). |
 | `glow` | Optional; solid blocks only. Colors that shine faintly by themselves, with no light cast around: see [Glow](#glow). |
+| `surface` | Optional. How its voxels take light (how rough, how shiny, whether metal, how much each voxel differs), usually a shared preset such as `"voxeltech:rock"`, for all of them and by color: see [Surface](#surface). |
 | `blends_with` | Optional list of block IDs. Where this block and one of them meet on the same surface (two tops side by side, or two sides one above the other), their textures mix across the edge in small clumps, so stone fades into dirt instead of meeting in a line. Naming the pair in either file is enough. |
 | `random_rotation` | Optional, `false` by default; solid blocks only. Turns the top and bottom faces' texture a random quarter turn per block (picked by the block's position, so it never changes and every player sees the same), so noisy ground never shows the same block twice. Side faces keep their way up, and details never turn. Only for noise-like textures (dirt, sand, grass tops): a pattern that runs across blocks would break at each edge. |
 | `light` | Optional. Light the block gives off, such as a torch's: see [Light](#light). |
@@ -213,6 +213,60 @@ A solid block can make some of its colors shine faintly by themselves, so ore sp
 
 The game shows the glow on the block's faces and its raised details alike. Up close it may tint nearby rock a little through the game's global lighting. Previews do not show it; check it in a dark place, for example at midnight with `-VoxelPlaytestTime=00:00`.
 
+## Surface
+
+How a block's voxels take light, as Unreal's materials take it: sand stays dull, ice and wet mud shine, stone is rough voxel by voxel and an ore's metal flecks glint in it. Most blocks name a shared look, a **surface preset** from `definitions/surfaces/`:
+
+```json
+"surface": "voxeltech:rock"
+```
+
+Some colors can take their own (a preset's ID, or values), so stone stays rock while the ore in it shines:
+
+```json
+"surface": {
+  "preset": "voxeltech:rock",
+  "colors": {
+    "gold": "voxeltech:metal_ore",
+    "gold_light": { "preset": "voxeltech:metal_ore", "roughness": 0.2 }
+  }
+}
+```
+
+Every value is from 0 to 1:
+
+| Field | Meaning |
+| --- | --- |
+| `roughness` | 0.9 by default: 0 is a mirror, 1 fully matte. Sand and dirt about 0.95, stone 0.88, polished or wet things 0.2 to 0.5, ice under 0.1. |
+| `specular` | 0.35 by default: how much a surface that is not metal reflects; 0.5 is Unreal's usual. Soil and sand about 0.3, wet or crystal 0.5 and more. |
+| `metallic` | 0 by default: 1 for bare metal, which reflects in its own color. |
+| `variation` | 0 by default: how far each voxel's roughness strays from the others' (up to half of it either way), so a face is not one even sheen. Rock 0.15. |
+| `facets` | 0 by default: how far each voxel's face tilts at random (1 is about 30 degrees), so voxels catch the light one by one: rough rock 0.35, glinting metal and crystal 0.7 and more, ice and glass little or none. The tilt fades into a little extra roughness where voxels get smaller than a pixel, so far away it does not flicker. |
+| `preset` | In an object: the preset its values start from. Without one, a block's values start from the default and a color's from its block's surface. |
+| `colors` | On a block or variant: model colors (on a variant: its own or the shared ones) or details colors, each with a preset's ID or values of its own. Colors with the same value share one surface. |
+
+A **preset** is one file in `definitions/surfaces/` (folders inside only sort them) with an `id` and any of the five values; what it leaves out is the default:
+
+```json
+{
+  "id": "voxeltech:metal_ore",
+  "roughness": 0.28,
+  "specular": 0.5,
+  "metallic": 1,
+  "variation": 0.15,
+  "facets": 0.7
+}
+```
+
+| Group | Presets |
+| --- | --- |
+| Ground (`ground/`) | `soil`, `sand`, `gravel`, `clay`, `mud`, `wet`, `snow`, `ice`, `packed_ice`, `salt` |
+| Rock and ore (`rock/`) | `rock`, `sandstone`, `lustrous` (shiny minerals that are not metal: coal, malachite, salt), `crystal` (quartz, mica, glints), `gem`, `metal_ore` (native metals: gold, silver, copper), `metallic_ore` (metal-looking ores: iron, magnetite, ilmenite), `earthy_ore` (dull ores: bauxite, limonite) |
+| Made (`made/`) | `iron`, `glass`, `wood` (planks) |
+| Living (`living/`) | `bark`, `moss`, `grass`, `foliage`, `dry_plant`, `waxy_plant` (cactus, bamboo, pumpkin), `petal`, `berry`, `mushroom` |
+
+A variant's `surface` goes on top of its block's: a preset or values replace the block's, and its colors add to them. A block made from another's model (`model.base`) with no `surface` of its own takes the base's, so ores keep stone's rock and only set their flecks apart. The game shows surfaces on faces, raised details (their tops tilt by their facets), leaves, plant models and the far terrain; plant models show only roughness and specular, leaves and the far terrain have no facets, far plants keep the default. Previews and icons do not show surfaces: check them in the game, in sunlight and at a low angle, where shine shows most, and move the camera to see facets glint.
+
 ## Light
 
 A block with `light` shines and lights the blocks around it (`definitions/blocks/lights/torch.json`, `lamp.json`):
@@ -304,6 +358,6 @@ Players aim at a plant (a block drawn as its own model: grass, flowers, a torch)
 ## Recipes
 
 - **Stone-like:** full box, a `noise` with 4 or 5 grays, `details` with `bumps` of height 2.
-- **Ores:** no new block. Add a variant to `definitions/blocks/rocks/ore.json` with a `spots` step in the ore's colors, a `raise` detail step on those colors (height `[3, 5]`), and a `glow` on them (strength about 0.12; a dark ore glows only on a lighter glint, about 0.3).
+- **Ores:** no new block. Add a variant to `definitions/blocks/rocks/ore.json` with a `spots` step in the ore's colors, a `raise` detail step on those colors (height `[3, 5]`), a `glow` on them (strength about 0.12; a dark ore glows only on a lighter glint, about 0.3), and a `surface` naming a preset for each of them (`voxeltech:metal_ore`, `metallic_ore`, `lustrous`, `crystal`, `gem` or `earthy_ore`), so they glint in the stone's rock.
 - **Two materials on top of each other** (grass over dirt): full box of the bottom material, `noise` on it, `coat` from `top` with the top material, then `noise` with `only` set to the top color, so the top layer gets its own shades.
 - **Rough natural blocks:** taller `bumps` with a small `scale`, plus `patches` (moss, pebbles, tufts). Machines and smooth surfaces: no `details`.

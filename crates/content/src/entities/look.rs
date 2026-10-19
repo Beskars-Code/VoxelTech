@@ -82,7 +82,7 @@ pub(crate) fn paint_look(entity: &EntityType, look: &Look, content: &Content, se
         })
         .collect();
     Painted {
-        parts: entity.parts.iter().map(|part| painted[part.paint].rows(part.paint_row, part.size[1])).collect(),
+        parts: entity.parts.iter().map(|part| painted[part.paint].rows(part.paint_row, part.size[1]).without(|voxel| part.pointed(voxel))).collect(),
         glow: worn.iter().zip(&palettes).flat_map(|(wearable, palette)| wearable.glow_in(palette)).collect(),
     }
 }

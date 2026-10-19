@@ -40,9 +40,10 @@ typedef struct VtMesh
 	const float* normals;    /* 3 per vertex */
 	const float* tangents;   /* 3 per vertex: where texture u grows */
 	const float* bitangents; /* 3 per vertex: where texture v grows */
-	const float* uvs;        /* 2 per vertex: 0 to 1 across the face (a details shell reaches past its outer edges) */
+	const float* uvs;        /* 2 per vertex: 0 to 1 across the face (a details skirt stands on its face's edge) */
 	const uint32_t* tiles;   /* 1 per vertex: the face's atlas tile */
-	const uint8_t* colors;   /* 4 per vertex, RGBA: terrain faces keep blend bits in R, a random-turn flag in G (255 or 0), open sides in A */
+	const uint8_t* colors;   /* 4 per vertex, RGBA: terrain faces keep blend bits in R, a random-turn flag in G (255 or 0), open sides in A;
+	                          * details volumes keep in B how deep in the volume a vertex lies (0 on the shell, 255 on the face) */
 	const float* neighbors;  /* 4 per vertex: tiles of the flush faces past +u, -u, +v, -v (-1 for none) */
 	size_t vertex_count;
 	const uint32_t* indices;
@@ -58,15 +59,32 @@ typedef struct VtTerrain VtTerrain;
 VtTerrain* vt_terrain_new(const VtDefinitionFile* files, size_t file_count, const VtPaletteEntry* palette, size_t palette_count, char** error);
 void vt_terrain_free(VtTerrain* terrain);
 
+/* Exact full-depth columns. Near and far terrain share this immutable seeded plan.
+ * Creation and generation run on workers, independently of far-terrain rendering. */
+typedef struct VtWorldGenerator VtWorldGenerator;
+typedef struct VtWorldGeneratorInfo { int32_t half_size, height, sea_level; } VtWorldGeneratorInfo;
+typedef struct VtGeneratedPart { uint16_t cell, part; } VtGeneratedPart;
+typedef struct VtGeneratedSection
+{
+	uint8_t level;
+	const uint16_t* blocks; /* exactly 3375, x then z then y */
+	const VtGeneratedPart* parts;
+	size_t part_count;
+} VtGeneratedSection;
+typedef struct VtGeneratedColumn
+{
+	const VtGeneratedSection* sections;
+	size_t section_count;
+	void* owner;
+} VtGeneratedColumn;
+VtWorldGenerator* vt_world_generator_new(const VtTerrain* terrain, uint64_t seed, char** error);
+void vt_world_generator_free(VtWorldGenerator* generator);
+VtWorldGeneratorInfo vt_world_generator_info(const VtWorldGenerator* generator);
+bool vt_world_generate_column(const VtWorldGenerator* generator, int32_t x, int32_t z, VtGeneratedColumn* out);
+void vt_generated_column_free(VtGeneratedColumn column);
+
 /* The ID of the world type players start in. Valid while the terrain lives. */
 VtText vt_terrain_home_world_type(const VtTerrain* terrain);
-
-/* A solid mesh (with collision) and a liquid mesh (without). The horizon's tiles use it. */
-typedef struct VtSectionMeshes
-{
-	VtMesh solid;  /* blocks, drawn with the terrain material and given collision */
-	VtMesh liquid; /* liquid surfaces, drawn with the liquid material, no collision */
-} VtSectionMeshes;
 
 /* Meshes one section from 17 * 17 * 17 palette numbers: the section plus a
  * one-block border from its six neighbors, x fastest, then z, then y, 0 for
@@ -78,12 +96,12 @@ typedef struct VtChunkMeshes
 	VtMesh solid;   /* opaque blocks' flat faces: terrain material, collision */
 	VtMesh cutout;  /* see-through blocks' (leaves) flat faces: cut-out material */
 	VtMesh lit;     /* flat faces of opaque blocks that give light (lamps): terrain material, collision, casts no shadows */
-	VtMesh details; /* shells above faces of blocks with raised details: details material */
+	VtMesh details; /* volumes over faces of blocks with raised details (a shell, and skirts along open edges): details material */
 	VtMesh liquid;  /* liquid surfaces: liquid material, no collision */
 } VtChunkMeshes;
 
 VtChunkMeshes vt_terrain_mesh(const VtTerrain* terrain, const uint16_t* padded_blocks);
-void vt_mesh_free(VtMesh mesh); /* free each mesh of a VtChunkMeshes or VtSectionMeshes */
+void vt_mesh_free(VtMesh mesh); /* free each mesh of a VtChunkMeshes */
 
 /* The voxel atlas: every block's full 31-cube of colors as 31 height slices
  * of 32 by 32 RGBA8 texels (alpha 255 solid, 0 empty). Shape i (the atlas
@@ -107,7 +125,8 @@ bool vt_terrain_is_see_through(const VtTerrain* terrain, uint16_t number);
 
 /* A plant's voxel mesh (grass, flowers, a torch), centered on its block's bottom face, in
  * blocks; empty (vertex_count 0) for any other block. A block with light marks its glowing
- * voxels with vertex alpha 255 (0 for the rest). Free it with vt_mesh_free. */
+ * voxels with vertex alpha 255 (0 for the rest). Each vertex's uv is how its voxel takes light:
+ * roughness, then specular (0 to 1). Free it with vt_mesh_free. */
 VtMesh vt_terrain_plant_mesh(const VtTerrain* terrain, uint16_t number);
 
 /* Which way a placed block faces, numbered as content's Facing::ALL: up unless it hangs on a wall
@@ -210,126 +229,137 @@ VtAtlas vt_terrain_details_atlas(const VtTerrain* terrain);
  * Decode with height = floor(a / 28), glow = (a - height * 28) / 27. Valid while the terrain lives. */
 const uint8_t* vt_terrain_details_atlas_pixels(const VtTerrain* terrain);
 
+/* How each voxel takes light (its block's 'surface'): roughness (varied per voxel), specular, metallic, and in alpha
+ * its facets (how far its face tilts at random), all 0 to 255. vt_terrain_surface_atlas_mip is laid out like
+ * vt_terrain_atlas_mip (same mips), vt_terrain_details_surface_pixels like vt_terrain_details_atlas_pixels (all 0
+ * where there is no detail). Valid while the terrain lives. */
+const uint8_t* vt_terrain_surface_atlas_mip(const VtTerrain* terrain, uint32_t level);
+const uint8_t* vt_terrain_details_surface_pixels(const VtTerrain* terrain);
+
 void vt_free_error(char* error);
 
-/* ---- Distant terrain (crates/bridge/src/horizon/) ---- */
+/* ---- Far terrain (crates/horizon, through crates/bridge/src/horizon/) ---- */
 
+/* After Voxy: the world as cubes of 30 by 30 by 30 cells, a cell at level L being 2^L blocks on each side
+ * (levels 0 to 13). A tile is one level's stack of cubes (nodes) over a 30 by 30 cell square: tile (level, x, z)
+ * spans blocks x * 30 * 2^level to (x + 1) * 30 * 2^level on x, the same on z, and the whole world's height. */
 typedef struct VtHorizon VtHorizon;
 
-/* Expensive, immutable generator. Create once on a worker, using the home
- * world's seed and the server definitions/palette. Returns NULL and an error
- * freed with vt_free_error on invalid content. Terrain must remain live for
- * construction; only its immutable palette colors are read and copied. */
-VtHorizon* vt_horizon_new(const VtTerrain* terrain, const VtDefinitionFile* files, size_t file_count,
-    const VtPaletteEntry* palette, size_t palette_count, uint64_t seed, char** error);
+/* The world generator of the home world for the seed, from the server's definitions and palette. Expensive:
+ * create once, on a worker. Returns NULL and an error freed with vt_free_error on invalid content. The terrain
+ * need only live for this call. */
+VtHorizon* vt_horizon_new(const VtTerrain* terrain, uint64_t seed, char** error);
 void vt_horizon_free(VtHorizon* horizon);
-/* A hash of the source files far tiles are made by (the generator, content and meshers), taken when
+/* A hash of the source files far tiles are made by (the generator, content, meshers, far terrain), taken when
  * the library is built: key cached tiles on it, so tiles made by other code are never reused. */
 uint64_t vt_horizon_generator_hash(void);
 
 typedef struct VtHorizonInfo
 {
-    int32_t half_size; /* world border, in blocks from its center */
-    int32_t height;
+	int32_t half_size; /* the world spans -half_size to half_size blocks on x and z */
+	int32_t height;    /* blocks */
+	int32_t sea_level; /* blocks */
 } VtHorizonInfo;
 
 VtHorizonInfo vt_horizon_info(const VtHorizon* horizon);
 
-/* World-height intervals, including air, partition every column from zero to height.
- * Facing uses VT_FACING_*. Reserved bytes must be zero. Native layout is 10 bytes, alignment 2. */
-typedef struct VtHorizonRun
-{
-    uint16_t bottom, top, number, part;
-    uint8_t facing, reserved;
-} VtHorizonRun;
-
-typedef struct VtHorizonEditedFacing
-{
-    uint16_t cell;
-    uint8_t facing, reserved;
-} VtHorizonEditedFacing;
-
-typedef struct VtHorizonEditedPart
-{
-    uint16_t cell, part;
-} VtHorizonEditedPart;
-
-/* Complete authoritative 15-cubed section, x fastest, then z, then y. Sparse
- * metadata is strictly sorted by unique cell index. Missing metadata means Up / part zero. */
+/* A section players edited: 3375 palette numbers, x fastest, then z, then y. */
 typedef struct VtHorizonEditedSection
 {
-    int32_t chunk_x, chunk_z, level;
-    const uint16_t* blocks; /* exactly 3375, including air */
-    const VtHorizonEditedFacing* facings;
-    size_t facing_count;
-    const VtHorizonEditedPart* parts;
-    size_t part_count;
+	int32_t chunk_x, chunk_z, level;
+	const uint16_t* blocks;
+	const uint8_t* facings; /* 3375 dense facing numbers, or NULL for all up */
+	const uint16_t* parts; /* 3375 dense part numbers, or NULL for all zero */
 } VtHorizonEditedSection;
 
-/* A tile is 15 * 2^level blocks wide, level 0..13. Height is 1..65535.
- * Provenance: 0 ExactLeaf, 1 ReducedChildren, 2 SampledBootstrap, 3 ReducedChildrenWithBootstrap.
- * ExactLeaf is valid only at level zero. Columns are row-major Z then X. */
-typedef struct VtHorizonVolumeView
+/* One merged rectangle, 8 bytes. low: the corner cell inside its node (x, y, z: 5 bits each, from bit 0),
+ * width - 1 and height - 1 along the face's u and v axes (5 bits each, from bit 15), the direction (3 bits from
+ * bit 25: +x, -x, +y, -y, +z, -z) and the sky light in front of it (4 bits from bit 28, 0 to 15). high: the tile
+ * atlas tile (16 bits), then bit 16 when the tile's alpha holds glow, then from bit 17 (10 bits) a liquid's inset: how
+ * many blocks below the top of its cells its surface lies. A face's u axis is the next axis after its own (x, y, z
+ * wrapping), v the one after that. Matches FVoxelHorizonQuad in VoxelHorizonRendering. */
+typedef struct VtHorizonQuad
 {
-    int32_t tile_x, tile_z;
-    uint32_t level, height, provenance;
-    const uint32_t* column_offsets; /* exactly 226 entries, first 0 and last run_count */
-    const VtHorizonRun* runs;
-    size_t run_count;
-} VtHorizonVolumeView;
+	uint32_t low, high;
+} VtHorizonQuad;
 
-typedef struct VtHorizonSourceRequest
+#define VT_HORIZON_BUCKETS 7 /* opaque faces by direction (+x, -x, +y, -y, +z, -z), then translucent fluid faces */
+
+/* Canonical quad neighbor atlas tiles (+u, -u, +v, -v). Flags: blend bits 0..3, rotation bit 4, fluid bit 5.
+ * For a fluid face, reserved packs four 7-bit top heights in units of 1/96 block, at (x * 2 + z) * 7. */
+typedef struct VtHorizonSurface
 {
-    int32_t tile_x, tile_z;
-    uint32_t level;
-    const VtHorizonEditedSection* sections;
-    size_t section_count;
-    const VtHorizonVolumeView* children; /* null, or exactly four: NW, NE, SW, SE */
-    size_t max_runs;
-} VtHorizonSourceRequest;
+	uint16_t tiles[4];
+	uint32_t flags;
+	uint32_t reserved;
+} VtHorizonSurface;
 
-typedef struct VtHorizonOwnedVolume
+/* One node of a tile: node n spans cell rows 30 * n to 30 * n + 29. Quads by bucket: counts[0] of bucket 0
+ * first, and so on. low and high: the lowest and highest heights the quads reach, in blocks. */
+typedef struct VtHorizonNode
 {
-    VtHorizonVolumeView volume;
-    void* owner;
-} VtHorizonOwnedVolume;
+	int32_t node, low, high;
+	uint32_t counts[VT_HORIZON_BUCKETS];
+	const VtHorizonQuad* quads;
+	size_t quad_count;
+	const VtHorizonSurface* surfaces;
+	size_t surface_count;
+} VtHorizonNode;
 
-/* Exactly 16 bytes, alignment 4. Matches FVoxelHorizonFace in VoxelHorizonRendering. */
-typedef struct VtHorizonFace
+typedef struct VtHorizonTile
 {
-    uint32_t origin, extent, height_and_tile, color;
-} VtHorizonFace;
+	const VtHorizonNode* nodes; /* only nodes holding quads, bottom up */
+	size_t node_count;
+	void* owner;
+	int32_t detail_error;
+	uint32_t reserved;
+} VtHorizonTile;
 
-typedef struct VtHorizonMeshRequest
+/* Builds one tile, reading at most samples by samples generator columns per cell and, in a coarse cell, the top of
+ * surface_samples by surface_samples more (1 reads none), with the edited sections it touches (its square and one
+ * cell around). Thread-safe. Returns false, with an empty output, when cancelled (polled with context) said so
+ * midway. */
+bool vt_horizon_build(const VtHorizon* horizon, uint8_t level, int32_t x, int32_t z,
+	const VtHorizonEditedSection* sections, size_t section_count, uint32_t samples, uint32_t surface_samples,
+	bool (*cancelled)(const void*), const void* context, VtHorizonTile* output);
+void vt_horizon_free_tile(VtHorizonTile tile);
+
+/* Blocks: x east, y up, z south. range: how far far terrain reaches at least, 0 for the whole world. scale: pixels a block covers one block away
+ * (half the viewport width over the tangent of half the field of view). planet_radius 0 keeps the world flat;
+ * otherwise far terrain curves down past flat blocks, as the vertex factory draws it. */
+typedef struct VtHorizonView
 {
-    VtHorizonVolumeView volume;
-    size_t max_faces; /* total across all three passes */
-} VtHorizonMeshRequest;
+	double camera[3];
+	double range, scale, pixel_error, planet_radius, flat;
+} VtHorizonView;
 
-typedef struct VtHorizonOwnedFaces
+typedef struct VtHorizonWanted
 {
-    const VtHorizonFace* solid;
-    size_t solid_count;
-    const VtHorizonFace* cutout;
-    size_t cutout_count;
-    const VtHorizonFace* water;
-    size_t water_count;
-    float min_height, max_height, coarsening_error;
-    uint32_t flags; /* bit 0 shoreline, bit 2 uniform exposed water/ice; all other bits zero */
-    void* owner;
-} VtHorizonOwnedFaces;
+	int32_t x, z;
+	uint8_t level;
+	uint8_t split; /* 1 when the camera wants the tile's four children instead */
+	uint8_t reserved[2];
+} VtHorizonWanted;
 
-/* Borrowed requests and cancellation context remain live for these synchronous calls.
- * Limits apply during construction. False leaves a zeroed, unowned output.
- * Meshes close each tile perimeter against air; no neighbor or morph inputs exist. */
-/* Rust scratch/output bound. Zero limits omit that phase; UINT64_MAX means invalid or overflow. */
-uint64_t vt_horizon_rust_work_bytes(const VtHorizon* horizon, size_t max_runs, size_t max_faces, size_t section_count);
-bool vt_horizon_build_source(const VtHorizon* horizon, const VtHorizonSourceRequest* request,
-    bool (*cancelled)(const void*), const void* context, VtHorizonOwnedVolume* output);
-bool vt_horizon_mesh_volume(const VtHorizon* horizon, const VtHorizonMeshRequest* request,
-    bool (*cancelled)(const void*), const void* context, VtHorizonOwnedFaces* output);
-void vt_horizon_free_volume(VtHorizonOwnedVolume volume);
-void vt_horizon_free_faces(VtHorizonOwnedFaces faces);
+typedef struct VtHorizonSelection
+{
+	const VtHorizonWanted* tiles; /* parents before their children */
+	size_t count;
+	void* owner;
+} VtHorizonSelection;
+
+/* The tiles a camera wants: each splits while its cells look bigger than pixel_error, and none the planet's
+ * curve hides. heights writes a built tile's lowest and highest block into heights[0] and heights[1], its observed
+ * local reconstruction error into heights[2], and returns
+ * true, or returns false for a tile not built yet, which then waits to be built before it splits. heights is
+ * called on the calling thread only. */
+VtHorizonSelection vt_horizon_select(const VtHorizon* horizon, const VtHorizonView* view,
+	bool (*heights)(const void* context, uint8_t level, int32_t x, int32_t z, int32_t* heights), const void* context);
+void vt_horizon_free_selection(VtHorizonSelection selection);
+/* How far far terrain reaches from the view: its range, or farther when the camera stands high enough to see past
+ * it (1.25 times the sea's horizon), so land sinks below the horizon before it ends; 0 for the whole world.
+ * vt_horizon_select wants tiles out to it. */
+double vt_horizon_reach(const VtHorizon* horizon, const VtHorizonView* view);
 
 /* ---- Creatures, items and movement (crates/bridge/src/gameplay.rs) ---- */
 
@@ -494,6 +524,8 @@ typedef struct VtItem
 	int32_t worn_slot;
 	bool block;           /* whether it places a block */
 	int32_t spawns;       /* the creature it spawns (a spawn egg), or -1 */
+	bool pours_fluid;     /* whether it holds a fluid it pours (a water bucket) */
+	bool takes_fluid;     /* whether it is an empty container a fluid fills (a bucket) */
 } VtItem;
 
 /* Returns false for an unknown item ID. The name lives as long as the gameplay. */
@@ -594,6 +626,7 @@ typedef struct VtBlock
 {
 	bool targetable;  /* not air, not a liquid */
 	float hardness;   /* seconds to break by hand in survival; below 0 when it never breaks */
+	bool fluid_source; /* a fluid's still source, which an empty bucket takes up */
 } VtBlock;
 
 VtBlock vt_block(const VtGameplay* gameplay, uint16_t number);

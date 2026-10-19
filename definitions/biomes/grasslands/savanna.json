@@ -74,5 +74,5 @@
   ],
   "relief": {"cliffs": 10, "crags": 4, "roughness": 1.5},
   "map_color": "#b5ab4e",
-  "weather": {"wind": 1.3, "precipitation": 0.45}
+  "weather": {"wind": 1.3, "precipitation": 0.45, "fog": 0.06, "fog_color": "#e0c27a"}
 }

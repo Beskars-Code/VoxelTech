@@ -1,6 +1,7 @@
 {
   "id": "voxeltech:terracotta",
   "name": "Terracotta",
+  "surface": "voxeltech:clay",
   "model": {
     "colors": {
       "clay": "#985e44"

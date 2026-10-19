@@ -2,6 +2,7 @@
   "id": "voxeltech:bedrock",
   "name": "Bedrock",
   "hardness": "unbreakable",
+  "surface": { "preset": "voxeltech:rock", "roughness": 0.92 },
   "model": {
     "colors": {
       "black": "#1f1f21",

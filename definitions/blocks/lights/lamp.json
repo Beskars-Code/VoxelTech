@@ -2,6 +2,14 @@
   "id": "voxeltech:lamp",
   "name": "Lamp",
   "light": { "level": 15, "color": "#ffd08a", "glow": ["glass", "glass_bright", "glass_core"] },
+  "surface": {
+    "preset": "voxeltech:iron",
+    "colors": {
+      "glass": "voxeltech:glass",
+      "glass_bright": "voxeltech:glass",
+      "glass_core": "voxeltech:glass"
+    }
+  },
   "model": {
     "colors": {
       "frame_dark": "#2f2a26",

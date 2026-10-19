@@ -3,6 +3,7 @@
   "name": "Leaves",
   "opaque": false,
   "effects": { "ambient": ["voxeltech:falling_leaves"] },
+  "surface": "voxeltech:foliage",
   "model": {
     "colors": {
       "leaf": "#4f8a32"

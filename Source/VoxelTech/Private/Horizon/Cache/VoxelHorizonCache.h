@@ -1,47 +1,31 @@
 #pragma once
 
+#include "ModuleBindings/Types/DefinitionFileType.g.h"
+#include "ModuleBindings/Types/BlockPaletteType.g.h"
+
 #include "CoreMinimal.h"
 #include "Horizon/VoxelHorizonCore.h"
 
-/** Worker-only owned tile cache. Failed or stale disk entries are ordinary misses. */
-class FVoxelHorizonCache : public TSharedFromThis<FVoxelHorizonCache, ESPMode::ThreadSafe>
+/**
+ * Built far tiles on disk, so a place seen once loads at once next time: Saved/HorizonCache/<world>/<level>/,
+ * one file per tile and edits. The world folder's name hashes the code tiles are made by, the definitions, the
+ * palette and the seed, so tiles of anything else are never read. Thread-safe.
+ */
+class FVoxelHorizonCache
 {
 public:
-	FVoxelHorizonCache(const TArray<FDefinitionFileType>& Files, const TArray<FBlockPaletteType>& Palette, uint64 Seed, uint32 Height);
-	~FVoxelHorizonCache();
-	/** Deletes this world's tiles from disk once the last tile job is done with the cache: the world's seed changed. */
-	void Discard() { bDiscard.Store(true); }
-	FSHAHash BaseInputKey(const FVoxelHorizonSourceInput& Input) const;
-	FSHAHash SourceFingerprint(const FVoxelHorizonSourceInput& Input) const;
-	FString FaceKey(const FSHAHash& SourceIdentity) const;
-	FVoxelHorizonVolumePtr LoadSource(const FSHAHash& Key, const FIntVector& Tile, uint64 MaxRuns,
-		TSharedRef<FVoxelHorizonVolumeMemory, ESPMode::ThreadSafe> Memory, FSHAHash& Fingerprint);
-	void QueueStoreSource(const FSHAHash& Key, const FSHAHash& Fingerprint, FVoxelHorizonVolumePtr Volume,
-		TSharedPtr<FVoxelHorizonWorkReservation, ESPMode::ThreadSafe> Work);
-	bool LoadFaces(const FString& Key, FVoxelHorizonMeshes& Meshes, uint64 MaxFaces);
-	void StoreFaces(const FString& Key, const FVoxelHorizonMeshes& Meshes);
-	const FSHAHash& WorldIdentity() const { return Identity; }
-	FString Stats() const;
+	FVoxelHorizonCache(const TArray<FDefinitionFileType>& Files, const TArray<FBlockPaletteType>& Palette, uint64 Seed);
+
+	/** The tile saved for these edits, if any. */
+	TOptional<FVoxelHorizonTileMesh> Load(const FVoxelHorizonTileKey& Key, uint64 Edits) const;
+	void Save(const FVoxelHorizonTileMesh& Mesh, uint64 Edits) const;
+	/** Past the size limit, deletes files down to three quarters of it: those of other code, content or seeds first,
+	 *  then the least recently read or written. */
+	void Trim() const;
 
 private:
-	struct FEntry { int64 Bytes; FDateTime Used; };
-	void Index();
-	void StorePayload(const FString& Key, const TArray<uint8>& Bytes, uint64 Token = 0);
-	void StoreLocked(const FString& Key, const TArray<uint8>& Bytes);
-	uint64 BeginSourceWrite(const FString& Key);
-	bool MakeRoom(int64 Bytes);
-	FString Oldest() const;
-	void Touch(const FString& Path, int64 Bytes);
+	FString PathOf(const FVoxelHorizonTileKey& Key, uint64 Edits) const;
+
 	FString Root;
 	FString World;
-	FSHAHash Identity;
-	uint32 Height;
-	TMap<FString, FEntry> Entries;
-	int64 DiskBytes = 0;
-	int64 Hits = 0;
-	int64 Misses = 0;
-	TAtomic<bool> bDiscard{false};
-	uint64 NextWriteToken = 0;
-	TMap<FString, uint64> SourceWrites;
-	mutable FCriticalSection Guard;
 };

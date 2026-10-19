@@ -1,7 +1,7 @@
 //! A world's weather types, precipitation kinds and effects, resolved from the
 //! definitions into indexes, and how layered weather types blend into one sample.
 
-use content::{Content, ContentId, MOST_PRECIPITATION_KINDS, Rgb, WorldWeather};
+use content::{BiomeWeather, Content, ContentId, MOST_PRECIPITATION_KINDS, Rgb, WorldWeather};
 
 use crate::Sample;
 use crate::conditions::{Local, When, weight};
@@ -186,6 +186,19 @@ fn effect_info(content: &Content, id: &ContentId, world_biomes: &[ContentId], ty
         during,
         per_minute: effect.per_minute,
     }
+}
+
+/// Adds a biome's haze to the weather's fog: the thicknesses add up (to 1 at most),
+/// and the haze's color takes its share of the thickness, so a desert's dust tints
+/// clear air but a storm's own fog still wins in a storm.
+pub(crate) fn add_haze(sample: &mut Sample, biome: &BiomeWeather) {
+    let Some(color) = biome.fog_rgb().filter(|_| biome.fog > 0.0) else { return };
+    let thickness = sample.fog + biome.fog;
+    let share = biome.fog / thickness;
+    for (channel, haze) in sample.fog_color.iter_mut().zip(unit_rgb(color)) {
+        *channel += (haze - *channel) * share;
+    }
+    sample.fog = thickness.min(1.0);
 }
 
 fn unit_rgb(rgb: Rgb) -> [f32; 3] {

@@ -137,26 +137,27 @@ pub struct Part {
     /// The part it rides on, always listed before it: it moves with that part,
     /// then turns on its own joint. None: it rides on the creature itself.
     pub parent: Option<usize>,
-    /// Set on the fillers a bend adds: they fill the outside of the bent joint.
-    pub fill: Option<Fill>,
     /// The paint box wearables paint it in (`EntityType::paint_boxes`), and the
     /// row of that box where its own voxels start.
     pub(crate) paint: usize,
     pub(crate) paint_row: usize,
+    /// How many rows at its bottom and at its top narrow to a point, one voxel
+    /// on every side per row: a bent limb's two pieces each reach into the other
+    /// with a point, so a bent knee shows no gap (`Part::pointed`).
+    pub(crate) points: [usize; 2],
 }
 
-/// A joint filler: a copy of the rows at a bend that turns `share` of the way
-/// the piece below the bend (the part at index `piece`) turns, so a bent knee or
-/// elbow fills in with steps instead of opening a notch. Drawn a little smaller
-/// (`FILL_SCALE`) so its faces never lie on the limb's own.
-#[derive(Clone, Copy)]
-pub struct Fill {
-    pub piece: usize,
-    pub share: f32,
+impl Part {
+    /// Whether voxel (x, y, z) of the part is cut away by its pointed ends: in a
+    /// point's row `k` (counted from 1 at the row nearest the rest of the part),
+    /// only voxels at least `k` from every side stay.
+    pub(crate) fn pointed(&self, [x, y, z]: [usize; 3]) -> bool {
+        let [width, height, depth] = self.size;
+        let [below, above] = self.points;
+        let row = if y < below { below - y } else if y + above >= height { y + above + 1 - height } else { return false };
+        x < row || z < row || x + row >= width || z + row >= depth
+    }
 }
-
-/// How much smaller a joint filler is drawn than the rows it copies.
-pub const FILL_SCALE: f32 = 0.97;
 
 /// A box wearables paint, named like the part in the entity file: a part's
 /// own, or a whole limb that a bend cuts into two parts.

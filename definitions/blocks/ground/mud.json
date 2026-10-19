@@ -2,6 +2,13 @@
   "id": "voxeltech:mud",
   "name": "Mud",
   "random_rotation": true,
+  "surface": {
+    "preset": "voxeltech:mud",
+    "colors": {
+      "wet": "voxeltech:wet",
+      "sheen": "voxeltech:wet"
+    }
+  },
   "model": {
     "colors": {
       "deep": "#2a1e17",

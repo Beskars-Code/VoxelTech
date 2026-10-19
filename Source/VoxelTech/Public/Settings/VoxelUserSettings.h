@@ -34,6 +34,16 @@ struct FVoxelGameOptions
 	UPROPERTY()
 	int32 FarTerrainMeters = 8000;
 
+	/** How far detailed terrain draws, in meters, before the far terrain takes over: voxel.Horizon.DetailDistance.
+	 *  Shadows and full lighting end there; nearer is faster. */
+	UPROPERTY()
+	int32 DetailMeters = 384;
+
+	/** How fine the far terrain draws: the pixels a far cell may cover before it splits (voxel.Horizon.PixelError),
+	 *  4 Normal, 3 High, 2 Ultra. Finer builds more tiles and takes longer to fill in after arriving somewhere. */
+	UPROPERTY()
+	int32 FarTerrainPixels = 4;
+
 	/** Whether visual effects draw (a torch's fire, falling leaves, debris): voxel.Effects.Draw. */
 	UPROPERTY()
 	bool bEffects = true;

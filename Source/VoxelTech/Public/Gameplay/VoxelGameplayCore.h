@@ -128,6 +128,10 @@ struct FVoxelItemInfo
 	bool bBlock = false;
 	/** The creature it spawns (a spawn egg), or INDEX_NONE. */
 	int32 SpawnsEntity = INDEX_NONE;
+	/** Whether it holds a fluid it pours (a water bucket). */
+	bool bPoursFluid = false;
+	/** Whether it is an empty container a fluid fills (a bucket). */
+	bool bTakesFluid = false;
 };
 
 /** What aiming and breaking need to know about a block. */
@@ -137,6 +141,8 @@ struct FVoxelBlockInfo
 	bool bTargetable = false;
 	/** Seconds to break by hand in survival; below 0 when it never breaks. */
 	float Hardness = 0.f;
+	/** A fluid's still source, which an empty bucket takes up. */
+	bool bFluidSource = false;
 };
 
 /** What a creature wants to do for one movement step. */

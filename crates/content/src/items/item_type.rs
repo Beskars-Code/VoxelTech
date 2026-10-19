@@ -4,7 +4,8 @@
 use serde::Deserialize;
 
 use crate::Content;
-use crate::blocks::{Variant, VariantId};
+use crate::blocks::{BlockId, Variant, VariantId};
+use crate::content_error::ContentError;
 use crate::content_id::ContentId;
 use crate::effects::ShapeFile;
 use crate::model::ModelDefinition;
@@ -30,6 +31,14 @@ pub struct ItemType {
     pub model: Option<ModelDefinition>,
     /// The creature it puts on the ground where it is used (a spawn egg), in creative mode.
     pub spawns: Option<ContentId>,
+    /// The fluid it holds (a water bucket), which it pours where it is used, becoming its empty container.
+    pub fluid: Option<HeldFluid>,
+}
+
+/// The fluid a full container holds, and the item it becomes once poured (a water bucket becomes a bucket).
+pub struct HeldFluid {
+    pub fluid: BlockId,
+    pub empty: String,
 }
 
 /// The item every placeable block variant gets, without a file of its own.
@@ -42,6 +51,7 @@ pub(crate) fn block_item(variant: &Variant) -> ItemType {
         places: Some(variant.id.clone()),
         model: None,
         spawns: None,
+        fluid: None,
     }
 }
 
@@ -59,6 +69,16 @@ struct ItemFile {
     model: Option<ShapeFile>,
     #[serde(default)]
     spawns: Option<ContentId>,
+    #[serde(default)]
+    fluid: Option<HeldFluidFile>,
+}
+
+/// `fluid`: the fluid a full container holds (`id`) and the item it becomes once poured (`empty`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HeldFluidFile {
+    id: String,
+    empty: ContentId,
 }
 
 fn one() -> u32 {
@@ -89,7 +109,35 @@ pub(crate) fn parse_item(text: &str, content: &Content) -> Result<ItemType, Stri
         }
     }
     let model = file.model.as_ref().map(|model| model.check().map_err(|message| format!("'model': {message}"))).transpose()?;
-    Ok(ItemType { id: file.id.to_string(), name: file.name, stack: file.stack, wear: file.wear, places: None, model, spawns: file.spawns })
+    let fluid = file.fluid.as_ref().map(|held| check_held_fluid(held, &file, content)).transpose()?;
+    Ok(ItemType { id: file.id.to_string(), name: file.name, stack: file.stack, wear: file.wear, places: None, model, spawns: file.spawns, fluid })
+}
+
+/// A full container holds a fluid and stacks to 1, so pouring it leaves exactly one empty container.
+fn check_held_fluid(held: &HeldFluidFile, file: &ItemFile, content: &Content) -> Result<HeldFluid, String> {
+    let fluid = content.block(&held.id).filter(|block| block.liquid()).ok_or_else(|| format!("'fluid.id': there is no fluid '{}'", held.id))?;
+    if file.stack != 1 {
+        return Err(format!("an item holding a fluid stacks to 1, found 'stack': {}", file.stack));
+    }
+    if file.wear.is_some() || file.spawns.is_some() {
+        return Err("an item holding a fluid is neither worn nor spawns a creature".to_string());
+    }
+    if held.empty == file.id {
+        return Err("'fluid.empty' names the empty container, another item".to_string());
+    }
+    Ok(HeldFluid { fluid: fluid.id.clone(), empty: held.empty.to_string() })
+}
+
+/// Every full container's empty one is an item holding no fluid, checked once every item is loaded.
+pub(crate) fn check_fluid_containers(content: &Content) -> Result<(), ContentError> {
+    for item in content.items() {
+        let Some(held) = &item.fluid else { continue };
+        if !content.item(&held.empty).is_some_and(|empty| empty.fluid.is_none()) {
+            let message = format!("'fluid.empty': '{}' is not an item holding no fluid", held.empty);
+            return Err(ContentError::new(format!("items ({})", item.id), message));
+        }
+    }
+    Ok(())
 }
 
 fn check_wear(wear: &ContentId, stack: u32, content: &Content) -> Result<(), String> {

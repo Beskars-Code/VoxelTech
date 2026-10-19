@@ -2,6 +2,7 @@
   "id": "voxeltech:podzol",
   "name": "Podzol",
   "random_rotation": true,
+  "surface": "voxeltech:soil",
   "model": {
     "colors": {
       "dirt_dark": "#5e4129",

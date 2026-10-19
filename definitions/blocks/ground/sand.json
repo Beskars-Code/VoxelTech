@@ -3,6 +3,7 @@
   "name": "Sand",
   "random_rotation": true,
   "blends_with": ["voxeltech:sandstone", "voxeltech:gravel", "voxeltech:red_sand", "voxeltech:grass_block"],
+  "surface": "voxeltech:sand",
   "model": {
     "colors": {
       "dark": "#c9b27a",

@@ -1,6 +1,7 @@
 {
   "id": "voxeltech:red_sandstone",
   "name": "Red Sandstone",
+  "surface": "voxeltech:sandstone",
   "model": {
     "colors": {
       "dark": "#9c4719",

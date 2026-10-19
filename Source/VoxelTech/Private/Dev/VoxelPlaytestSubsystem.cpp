@@ -641,9 +641,9 @@ bool UVoxelPlaytestSubsystem::ApplyHorizonTourBudget()
 {
 	int32 Requested = 0;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("VoxelPlaytestHorizonTourCacheMiB="), Requested)) { return true; }
-	if (Requested < 32 || Requested > 1024)
+	if (Requested < 32 || Requested > 384)
 	{
-		UE_LOG(LogVoxelPlaytest, Error, TEXT("Horizon tour cache budget must be 32..1024 MiB; requested %d."), Requested);
+		UE_LOG(LogVoxelPlaytest, Error, TEXT("Horizon tour cache budget must be 32..384 MiB; requested %d."), Requested);
 		return false;
 	}
 	IConsoleVariable* Budget = IConsoleManager::Get().FindConsoleVariable(TEXT("voxel.Horizon.CacheMiB"));

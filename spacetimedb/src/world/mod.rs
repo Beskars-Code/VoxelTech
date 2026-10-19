@@ -1,8 +1,10 @@
 //! Worlds and the sections of blocks they are made of.
 
 mod body;
+mod columns;
 mod edit;
 mod facing;
+mod fluids;
 mod footprint;
 mod hanging;
 mod new_map;

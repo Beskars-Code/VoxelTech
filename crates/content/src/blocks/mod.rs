@@ -12,8 +12,12 @@ mod hardness;
 mod icon;
 mod light;
 mod placement;
+mod surface;
 
 pub(crate) use assemble::assemble;
+pub(crate) use block_file::{BlockFile, ModelFile};
+pub(crate) use effects::BlockEffectsFile;
+pub(crate) use light::LightFile;
 pub use block_type::{BlockId, BlockType, Variant, VariantId};
 pub use effects::BlockEffects;
 pub use facing::Facing;
@@ -23,3 +27,5 @@ pub(crate) use glow::GlowFile;
 pub use hardness::Hardness;
 pub use icon::IconAnimation;
 pub use light::BlockLight;
+pub use surface::{Surface, SurfacePreset, Surfaces};
+pub(crate) use surface::parse_preset;

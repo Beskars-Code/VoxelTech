@@ -1,6 +1,12 @@
 {
   "id": "voxeltech:packed_ice",
   "name": "Packed Ice",
+  "surface": {
+    "preset": "voxeltech:packed_ice",
+    "colors": {
+      "flake": "voxeltech:snow"
+    }
+  },
   "model": {
     "colors": {
       "dark": "#6a96d0",

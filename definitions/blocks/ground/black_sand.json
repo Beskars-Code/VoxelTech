@@ -3,6 +3,12 @@
   "name": "Black Sand",
   "random_rotation": true,
   "blends_with": ["voxeltech:basalt", "voxeltech:gravel"],
+  "surface": {
+    "preset": "voxeltech:sand",
+    "colors": {
+      "glint": "voxeltech:crystal"
+    }
+  },
   "model": {
     "colors": {
       "deep": "#18181b",

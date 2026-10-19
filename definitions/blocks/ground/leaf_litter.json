@@ -4,6 +4,7 @@
   "opaque": false,
   "plant": true,
   "placement": { "hangs_on": ["top"], "replaceable": true, "stands_on": ["#voxeltech:fertile"] },
+  "surface": "voxeltech:dry_plant",
   "model": {
     "colors": {
       "litter": "#b07a3c",

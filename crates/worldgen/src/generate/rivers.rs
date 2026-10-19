@@ -24,9 +24,10 @@ pub const CELL_BLOCKS: f64 = 256.0;
 const RIVER_FLOW: f32 = 10.0;
 /// How deep a basin must be (in blocks, at a cell's center) to hold a lake.
 const LAKE_DEPTH: f32 = 14.0;
-/// Distance from a lake cell's center (in blocks) where its level starts to sink, and how fast.
-const LAKE_REACH: f64 = 160.0;
-const LAKE_SINK: f64 = 0.2;
+/// Distance from a lake cell's center (in blocks) to the crest of the bank that closes the lake,
+/// and how fast the bank's sides fall away from that crest (blocks down per block across).
+const LAKE_REACH: f64 = 200.0;
+const BANK_SLOPE: f64 = 0.2;
 /// How far rivers wiggle off their course, in blocks.
 const MEANDER: f64 = 22.0;
 /// How far lake shores wander off their round shape, in blocks.
@@ -61,6 +62,18 @@ pub struct DrainageMap {
     /// River water surface at each cell: the lake's surface in a lake, otherwise
     /// never above the ground nor above any cell upstream.
     level: Vec<f32>,
+}
+
+/// The nearest lake to a column.
+pub struct LakeSample {
+    /// The lake's water surface, flat across the lake, in blocks above sea level.
+    pub level: f64,
+    /// The lowest the ground may be here: a bank one block above the water, on a
+    /// round line about the lake, with gentle sides. Where the land around a lake
+    /// falls away (toward the sea, down a valley), the bank holds the water in.
+    pub bank: f64,
+    /// Inside the bank's crest, where the lake's water stands over lower ground.
+    pub inside: bool,
 }
 
 /// The nearest river to a column.
@@ -117,23 +130,28 @@ impl DrainageMap {
         nearest
     }
 
-    /// The water surface of a lake near a column, in blocks above sea level. Past a lake cell's center
-    /// the level sinks with distance, so the shore follows the ground and rounds
-    /// off instead of tracing the grid.
-    pub fn lake_level(&self, x: f64, z: f64) -> Option<f64> {
+    /// The lake nearest a column, from the lake cells around it. Its water stays
+    /// flat out to a round bank (wandering off round by `SHORE_WANDER`), so the
+    /// shore follows the ground inside it instead of tracing the grid, and the
+    /// water never steps down where the land beyond falls away.
+    pub fn lake_near(&self, x: f64, z: f64) -> Option<LakeSample> {
         let (x, z) = self.warp(x, z, SHORE_WANDER);
         let (cell_x, cell_z) = self.cell_of(x, z);
-        let mut level: Option<f64> = None;
+        let mut nearest: Option<(f64, usize)> = None;
         for dz in -1..=1 {
             for dx in -1..=1 {
                 let Some(cell) = self.cell_at(cell_x + dx, cell_z + dz).filter(|&cell| self.lake[cell]) else { continue };
                 let (cx, cz) = center(self.origin, self.side, cell);
-                let reach = ((x - cx).hypot(z - cz) - LAKE_REACH).max(0.0);
-                let here = f64::from(self.surface[cell]) - reach * LAKE_SINK;
-                level = Some(level.map_or(here, |level| level.max(here)));
+                let distance = (x - cx).hypot(z - cz);
+                if nearest.is_none_or(|(closest, _)| distance < closest) {
+                    nearest = Some((distance, cell));
+                }
             }
         }
-        level
+        let (distance, cell) = nearest?;
+        let level = f64::from(self.surface[cell]);
+        let from_crest = (distance - LAKE_REACH).abs();
+        Some(LakeSample { level, bank: level + 1.0 - from_crest * BANK_SLOPE, inside: distance < LAKE_REACH })
     }
 
     /// Cells deep enough to hold a lake. A cell already spans 256 blocks, so

@@ -4,6 +4,15 @@
   "opaque": false,
   "plant": true,
   "placement": { "hangs_on": ["top"], "replaceable": true, "stands_on": ["#voxeltech:fertile"] },
+  "surface": {
+    "preset": "voxeltech:waxy_plant",
+    "colors": {
+      "pumpkin_stem_dark": "voxeltech:dry_plant",
+      "pumpkin_stem": "voxeltech:dry_plant",
+      "pumpkin_leaf_dark": "voxeltech:foliage",
+      "pumpkin_leaf": "voxeltech:foliage"
+    }
+  },
   "model": {
     "colors": {
       "pumpkin_dark": "#c56312",

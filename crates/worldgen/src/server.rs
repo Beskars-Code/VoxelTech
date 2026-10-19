@@ -96,7 +96,7 @@ pub fn subscribe(conn: &DbConnection) -> Result<(), String> {
 
 /// Loads who is online, where they are and their names, kept current from then on.
 pub fn watch_players(conn: &DbConnection) -> Result<(), String> {
-    let queries = ["player", "player_location", "player_name"].map(|table| format!("SELECT * FROM {table}"));
+    let queries = ["player", "player_location"].map(|table| format!("SELECT * FROM {table}"));
     subscribe_queries(conn, queries.into()).map(drop)
 }
 
@@ -127,7 +127,8 @@ pub fn palette(conn: &DbConnection) -> Palette {
 }
 
 pub struct OnlinePlayer {
-    pub name: String,
+    pub identity: String,
+    pub moves: u32,
     /// Where the player last reported standing, in blocks (x east, z south).
     pub x: f64,
     pub z: f64,
@@ -140,8 +141,8 @@ pub fn online_players(conn: &DbConnection, world_id: u32) -> Vec<OnlinePlayer> {
         .filter_map(|player| conn.db.player_location().identity().find(&player.identity))
         .filter(|location| location.world_id == world_id)
         .map(|location| OnlinePlayer {
-            name: conn.db.player_name().identity().find(&location.identity)
-                .map_or_else(|| location.identity.to_abbreviated_hex().to_string(), |row| row.name),
+            identity: location.identity.to_hex().to_string(),
+            moves: location.moves,
             x: location.x,
             z: location.z,
         })
@@ -216,26 +217,45 @@ pub fn is_clearing(conn: &DbConnection, world_id: u32) -> bool {
     conn.db.new_map().world_id().find(&world_id).is_some_and(|row| row.clearing)
 }
 
-/// A column becomes known when any of its sections reaches the local cache. The SDK puts the
-/// sections a reducer stored in the cache before answering, so a stored column is known at once.
+/// Receipts carry no block payloads. A map replacement creates a new tracking set.
 fn track_columns(conn: &DbConnection, world: &PublishedWorld) {
     let world_id = world.world_id;
     let inserted = Arc::clone(&world.known_columns);
-    conn.db.section().on_insert(move |_, row| {
+    conn.db.generated_column().on_insert(move |_, row| {
         if row.world_id == world_id {
             inserted.lock().expect("column tracking lock poisoned").insert((row.chunk_x, row.chunk_z));
         }
     });
+    let legacy = Arc::clone(&world.known_columns);
+    conn.db.section().on_insert(move |_, row| {
+        if row.world_id == world_id && row.level == 0 {
+            legacy.lock().expect("column tracking lock poisoned").insert((row.chunk_x, row.chunk_z));
+        }
+    });
 }
 
-/// Loads which columns within `radius` chunks of `center` the server has, and keeps that current
-/// until the handle unsubscribes. Only level 0 is read: every generated column has floor blocks there.
+/// Read-only discovery for one-off extension and dry-run commands. The moving
+/// follower uses scalar receipt tiles instead.
 pub fn watch_columns(conn: &DbConnection, world: &PublishedWorld, center: (i32, i32), radius: i32) -> Result<SubscriptionHandle, String> {
     let query = format!(
         "SELECT * FROM section WHERE world_id = {} AND level = 0 AND chunk_x >= {} AND chunk_x <= {} AND chunk_z >= {} AND chunk_z <= {}",
         world.world_id, center.0 - radius, center.0 + radius, center.1 - radius, center.1 + radius,
     );
     subscribe_queries(conn, vec![query])
+}
+
+pub fn watch_column_tile(conn: &DbConnection, world: &PublishedWorld, tile: (i32, i32)) -> Result<SubscriptionHandle, String> {
+    let (x, z) = (tile.0 * 8, tile.1 * 8);
+    let query = format!("SELECT * FROM generated_column WHERE world_id = {} AND chunk_x >= {x} AND chunk_x < {} AND chunk_z >= {z} AND chunk_z < {}", world.world_id, x + 8, z + 8);
+    let handle = subscribe_queries(conn, vec![query])?;
+    backfill_columns(conn, world, (x, z), 8)?;
+    Ok(handle)
+}
+
+fn backfill_columns(conn: &DbConnection, world: &PublishedWorld, min: (i32, i32), side: u8) -> Result<(), String> {
+    wait_for_reducer("backfill_generated_columns", |done| {
+        conn.reducers.backfill_generated_columns_then(world.world_id, world.seed, min.0, min.1, side, move |_, result| drop(done.send(reducer_outcome(result))))
+    })
 }
 
 /// Reads every level of one column for recovery, refusing any player-edited row.

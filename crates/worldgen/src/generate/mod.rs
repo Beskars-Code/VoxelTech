@@ -26,10 +26,10 @@ pub use biomes::{BiomeKind, ClimateSample};
 use biomes::BiomePlan;
 use caves::{CaveColumn, CavePlan};
 pub use climate::{ClimatePlan, ClimatePoint};
-pub use columns::{BlockRun, ChunkColumns};
+pub use columns::{BlockRun, ChunkColumns, Surface};
 pub use work::QueryWork;
-pub use features::{Part, PlacedFeature, sample_feature};
-use features::{FeaturePlan, Site};
+pub use features::{Part, PlacedFeature, Site, sample_feature};
+use features::FeaturePlan;
 pub use cover::Stack;
 pub use palette::Palette;
 use noise::smoothstep;
@@ -202,10 +202,11 @@ impl WorldPlan {
     /// The block at `(x, y, z)` in a column from `column(x, z)`: ground, water,
     /// caves, ravines and ore. Features are not included (see `generate_chunk`).
     pub fn block_at(&self, column: &Column, x: i64, y: i32, z: i64) -> u16 {
-        self.block_with_ore(column, x, y, z, || self.ore_or_stone(x, y, z))
+        self.block_with_ore(column, x, y, z, true, || self.ore_or_stone(x, y, z))
     }
 
-    fn block_with_ore(&self, column: &Column, x: i64, y: i32, z: i64, ore: impl FnOnce() -> u16) -> u16 {
+    /// `carve` false leaves caves out, for far terrain deep under the surface where nobody sees them.
+    fn block_with_ore(&self, column: &Column, x: i64, y: i32, z: i64, carve: bool, ore: impl FnOnce() -> u16) -> u16 {
         if y > column.top {
             return self.water_or_air(column, y);
         }
@@ -215,7 +216,7 @@ impl WorldPlan {
         if y < column.floor_top {
             return self.terrain.floor();
         }
-        if self.is_cave(column, x, y, z) {
+        if carve && self.is_cave(column, x, y, z) {
             return AIR;
         }
         self.ground_layer(column, y, ore)
@@ -341,15 +342,18 @@ impl WorldPlan {
     /// The ground under the water: rivers carve their beds and banks into it, and
     /// the sea, lakes and rivers set the water level.
     fn water_line(&self, x: f64, z: f64, elevation: f64, hills: f64) -> WaterLine {
-        let lake = self.drainage.lake_level(x, z);
+        let lake = self.drainage.lake_near(x, z);
+        let lake_level = lake.as_ref().map(|lake| lake.level);
         let river = self.drainage.river_near(x, z);
-        let elevation = elevation - hills * (1.0 - hill_room(river.as_ref(), lake, elevation - hills));
+        let elevation = elevation - hills * (1.0 - hill_room(river.as_ref(), lake_level, elevation - hills));
         // Where a lake reaches, canyon cuts fill up to the lake's level (never past the
         // uncut ground): the river map never saw the cuts, so the lake would flood them
         // and stand as walls of water where they run on. The canyon floor meets the
         // lake dry, at the water line, and its walls run down to it.
-        let elevation = match lake {
-            Some(level) if elevation < level => elevation.max(self.terrain.drainage_elevation(self.seed, x, z).min(level)),
+        let elevation = match &lake {
+            Some(lake) if lake.inside && elevation < lake.level => {
+                elevation.max(self.terrain.drainage_elevation(self.seed, x, z).min(lake.level))
+            }
             _ => elevation,
         };
         let mut line = WaterLine { ground: elevation, water: (elevation < 0.0).then_some(0.0), nearest_water: 0.0 };
@@ -357,8 +361,11 @@ impl WorldPlan {
             line.carve_river(&river);
         }
         if let Some(lake) = lake {
-            line.nearest_water = lake;
-            line.water = higher(line.water, (line.ground < lake).then_some(lake));
+            // The lake's bank closes it where the land around falls away, even where a
+            // lower river runs by: the river's water stays under the bank.
+            line.ground = line.ground.max(lake.bank);
+            line.nearest_water = lake.level;
+            line.water = higher(line.water, (lake.inside && line.ground < lake.level).then_some(lake.level));
         }
         line
     }
@@ -411,9 +418,13 @@ impl WorldPlan {
     }
 
     /// Features stand on the biome's own surface, on dry, gentle ground.
-    fn feature_site(&self, x: i64, z: i64) -> Option<Site<'_>> {
-        let column = self.column(x, z);
-        let top = self.dry_top(&column).filter(|_| !column.cliff)?;
+    pub fn feature_site(&self, x: i64, z: i64) -> Option<Site<'_>> {
+        self.site_on(&self.column(x, z))
+    }
+
+    /// The site a column offers features: its dry, gentle top, with its biome's layers.
+    fn site_on(&self, column: &Column) -> Option<Site<'_>> {
+        let top = self.dry_top(column).filter(|_| !column.cliff)?;
         Some(Site { top, slope: column.slope, layers: &self.biomes.kinds[column.biome].features })
     }
 }

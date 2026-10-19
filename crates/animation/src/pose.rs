@@ -1,8 +1,7 @@
 //! Placing a creature's parts: each part turns on its joint by its
-//! animation's motion, carried along by the part it rides on. A bend's joint
-//! fillers turn part of the way its lower piece turns.
+//! animation's motion, carried along by the part it rides on.
 
-use content::{EntityType, FILL_SCALE, Inputs, PartMotion, VOXELS_PER_SIDE};
+use content::{EntityType, Inputs, PartMotion, VOXELS_PER_SIDE};
 
 type Matrix = [[f32; 3]; 3];
 type Vec3 = [f32; 3];
@@ -11,8 +10,7 @@ const IDENTITY: Matrix = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 /// Where one part's mesh goes, in blocks from the point between the feet
 /// (`x` front, `y` up, `z` right). A part's mesh is built around its joint:
-/// `axes` are where the mesh's own x, y and z point (a joint filler's a little
-/// shorter than 1, drawing it smaller), and `at` is where its joint lands.
+/// `axes` are where the mesh's own x, y and z point, and `at` is where its joint lands.
 #[derive(Clone, Copy)]
 pub struct Placement {
     pub axes: [Vec3; 3],
@@ -41,8 +39,7 @@ pub fn pose(entity: &EntityType, inputs: &Inputs) -> Vec<Placement> {
     let side = VOXELS_PER_SIDE as f32;
     let mut moved: Vec<Transform> = Vec::with_capacity(count);
     let mut placements = Vec::with_capacity(count);
-    for (part, own) in entity.parts.iter().zip(&motions) {
-        let motion = &part.fill.map_or(*own, |fill| share(&motions[fill.piece], fill.share));
+    for (part, motion) in entity.parts.iter().zip(&motions) {
         let parent = part.parent.map_or(Transform::REST, |index| moved[index]);
         let pivot = part.pivot.map(|voxels| voxels / side);
         let joint = add(pivot, motion.offset.map(|voxels| voxels / side));
@@ -50,20 +47,9 @@ pub fn pose(entity: &EntityType, inputs: &Inputs) -> Vec<Placement> {
         let rotation = multiply(&parent.rotation, &turn(motion));
         let at = parent.apply(joint);
         moved.push(Transform { rotation, shift: sub(at, times(&rotation, pivot)) });
-        let size = if part.fill.is_some() { FILL_SCALE } else { 1.0 };
-        placements.push(Placement { axes: [0, 1, 2].map(|axis| rotation.map(|row| row[axis] * size)), at });
+        placements.push(Placement { axes: [0, 1, 2].map(|axis| rotation.map(|row| row[axis])), at });
     }
     placements
-}
-
-/// `share` of a motion: a joint filler's part of its lower piece's turn.
-fn share(motion: &PartMotion, share: f32) -> PartMotion {
-    PartMotion {
-        pitch: motion.pitch * share,
-        yaw: motion.yaw * share,
-        roll: motion.roll * share,
-        offset: motion.offset.map(|voxels| voxels * share),
-    }
 }
 
 /// The placements turned `yaw` degrees around the up axis, toward the creature's right: its body turning.

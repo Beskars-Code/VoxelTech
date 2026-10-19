@@ -47,6 +47,13 @@ public:
 	/** Shows one moment at the camera. Without Now (a world without a sky) the level's sun stays where it is. */
 	void Show(const FVoxelSkyNow* Now, const FVector& Camera, const FVoxelSkyWeather& Weather);
 
+	/**
+	 * Gives the atmosphere the far terrain's round planet (crates/horizon/src/planet.rs): its radius in meters, its top
+	 * at sea level (centimeters) under the camera, so the horizon line, the curve of the land and the haze below it all
+	 * agree. A radius of 0 puts back the level's own atmosphere.
+	 */
+	void SetPlanet(double RadiusMeters, double SeaLevel);
+
 	/** How brightly the open sky lit things at the last Show, as a share of the day's: 1 by day, a little at night. */
 	float GetDaylight() const { return Daylight; }
 	/** That light in color: the sun's through the air (nearly white high up, red as it sets) plus the night's (white). */
@@ -58,10 +65,20 @@ private:
 	void LightUp(const FVoxelSkyNow* Now, const FVoxelSkyWeather& Weather);
 	/** Only one of the sun and the moon lights the land at a time: it casts the shadows and is the main light for translucency, water and fog. */
 	void PickLeadingLight(const FVoxelSkyNow& Now);
+	/** Puts back the level's own atmosphere after a planet. */
+	void RestoreLevelAtmosphere(USkyAtmosphereComponent& Air);
+	/** Gives the atmosphere a planet of Radius (km) with its top at SeaLevel (centimeters). */
+	void CurvePlanet(USkyAtmosphereComponent& Air, float Radius, double SeaLevel);
 
 	TWeakObjectPtr<UDirectionalLightComponent> Sun;
 	TWeakObjectPtr<USkyLightComponent> SkyLight;
 	TWeakObjectPtr<USkyAtmosphereComponent> Atmosphere;
+	/** The level's own atmosphere, put back when far terrain stops curving: its radius (km), placement and ground. */
+	float LevelRadius = 0.f;
+	uint8 LevelTransformMode = 0;
+	FColor LevelGround = FColor::Black;
+	/** While set, the planet's top stays at this height under the camera. */
+	TOptional<double> PlanetTop;
 	float SunIntensity = 0.f;
 	float SkyIntensity = 0.f;
 	FVector Pole = FVector::UpVector;

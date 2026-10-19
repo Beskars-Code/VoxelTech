@@ -27,9 +27,7 @@ impl Figure {
 
     fn placed(entity: &EntityType, models: &[VoxelModel], keep: impl Fn(&Part) -> bool) -> Self {
         let mut placed = Vec::new();
-        // At rest a joint filler only repeats the voxels around its bend, so it is left out.
-        let drawn = |part: &Part| part.fill.is_none() && keep(part);
-        for (part, model) in entity.parts.iter().zip(models).filter(|(part, _)| drawn(part)) {
+        for (part, model) in entity.parts.iter().zip(models).filter(|(part, _)| keep(part)) {
             let [width, height, depth] = part.size;
             let voxels = (0..depth).flat_map(|z| (0..height).flat_map(move |y| (0..width).map(move |x| [x, y, z])));
             for voxel in voxels {

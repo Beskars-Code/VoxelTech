@@ -152,6 +152,7 @@ impl WeatherPlan {
         let shares = self.kinds.shares(&here.local, here.forced);
         let heaviness = if here.forced.is_some() { 1.0 } else { heaviness(here.local.storm, here.precipitation_value) };
         let (mut sample, wind_factor) = self.kinds.blend(&shares, heaviness);
+        kinds::add_haze(&mut sample, self.places.biome(place.biome));
         let speed = (here.lasting_wind * wind_factor + overrides.wind).max(0.0);
         let direction = self.fields.direction(x, z, time);
         sample.wind = [direction[0] * speed, direction[1] * speed];

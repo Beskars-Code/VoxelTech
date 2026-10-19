@@ -233,6 +233,14 @@ public:
 	/** The details atlas (each face's whole details pattern: color, and height in alpha), laid out as DetailsLayout says. Game thread only. */
 	UTexture2D* CreateDetailsTexture() const;
 
+	/** How each voxel of the tile atlas takes light (roughness, specular, metallic in RGB, facets in alpha), laid out
+	 *  like it with the same mips, as linear data. Game thread only. */
+	UTexture2D* CreateSurfaceTexture() const;
+
+	/** How each detail takes light (roughness, specular, metallic in RGB, facets in alpha), laid out like the details
+	 *  atlas, as linear data. Game thread only. */
+	UTexture2D* CreateDetailsSurfaceTexture() const;
+
 	/** The voxel atlas (every block's 31 height slices of colors) the terrain materials step rays through up close. Game thread only. */
 	FVoxelDetailAtlas CreateDetailAtlas() const;
 
@@ -245,6 +253,7 @@ public:
 
 private:
 	friend class FVoxelHorizonCore;
+	friend class FVoxelWorldGenerator;
 	explicit FVoxelTerrainCore(VtTerrain* InTerrain) : Terrain(InTerrain) {}
 
 	/** Reads what Create keeps of one palette entry: its plant and wall meshes, its light, whether it plays ambient effects. */
@@ -254,8 +263,10 @@ private:
 	static void KeepMesh(uint16 Number, const struct VtMesh& Raw, TMap<uint16, FVoxelSectionMesh>& Meshes);
 
 
-	/** A texture laid out as Atlas says, with its mips, from each mip level's pixels. */
-	static UTexture2D* CreateTileTexture(const TCHAR* Name, const struct VtAtlas& Atlas, TFunctionRef<const uint8*(uint32)> MipPixels);
+	/** A texture laid out as Atlas says, with its mips, from each mip level's pixels: colors (sRGB), or data read
+	 *  as it is when not bColors. */
+	static UTexture2D* CreateTileTexture(const TCHAR* Name, const struct VtAtlas& Atlas, TFunctionRef<const uint8*(uint32)> MipPixels,
+		bool bColors = true);
 
 	static FVoxelAtlasLayout ToLayout(const struct VtAtlas& Atlas);
 
@@ -263,7 +274,11 @@ private:
 	 *  the ways they face (Facings and CellParts as MeshSection takes them). A cell holding a later part of its block is
 	 *  none of these: the block's first cell draws its whole model, gives its light and plays its effects. */
 	void FindSpots(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings, const TArray<uint16>& CellParts, FVoxelSectionSpots& OutSpots) const;
-	void AddSpot(const FVoxelBlockSpot& Spot, bool bAirBelow, FVoxelSectionSpots& OutSpots) const;
+	/** Whether the light of block Number at Block (section blocks), under Above, shines from there: always, but for a
+	 * glowing fluid, only from its open surface and once per 3 by 3 patch (LitFluidPatches, filled as it goes). */
+	bool ShinesFrom(uint16 Number, const FIntVector& Block, uint16 Above, TSet<FIntVector>& LitFluidPatches) const;
+	/** bLit: whether the block's light, if it has one, shines from this spot. */
+	void AddSpot(const FVoxelBlockSpot& Spot, bool bAirBelow, bool bLit, FVoxelSectionSpots& OutSpots) const;
 	static FVoxelCachedSectionMesh ToCachedMesh(const struct VtMesh& Raw);
 
 	VtTerrain* Terrain;

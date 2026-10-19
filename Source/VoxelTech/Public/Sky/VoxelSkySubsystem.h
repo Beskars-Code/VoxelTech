@@ -28,6 +28,9 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 
+	/** The far terrain's planet, for the atmosphere: radius in meters (0 for the level's own) and sea level in centimeters. */
+	void SetPlanet(double RadiusMeters, double SeaLevel) { if (Actor) { Actor->SetPlanet(RadiusMeters, SeaLevel); } }
+
 	/** What the weather does to the sky; the weather sets it every frame. */
 	void SetWeather(const FVoxelSkyWeather& InWeather) { Weather = InWeather; }
 

@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:ice",
+  "roughness": 0.06,
+  "specular": 0.5,
+  "variation": 0.04,
+  "facets": 0.12
+}

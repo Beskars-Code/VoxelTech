@@ -5,6 +5,7 @@
 #include "VoxelBuildingComponent.generated.h"
 
 class FVoxelGameplayCore;
+struct FVoxelItemInfo;
 class UProceduralMeshComponent;
 class UVoxelTerrainSubsystem;
 
@@ -71,9 +72,10 @@ private:
 	TOptional<FTarget> Aim() const;
 	/** The ID of the item that places the block aimed at; empty when none is aimed at. */
 	FString AimedItem() const;
-	/** The first block within reach whose shape the ray from Start along Direction (blocks) meets. */
+	/** The first block within reach whose shape the ray from Start along Direction (blocks) meets, or with
+	 * bFluidSources a fluid's source before it (what an empty bucket takes up). */
 	TOptional<FTarget> AimAlong(const FVector& Start, const FVector& Direction, const FVoxelGameplayCore& Core,
-		const UVoxelTerrainSubsystem& Terrain) const;
+		const UVoxelTerrainSubsystem& Terrain, bool bFluidSources) const;
 	/** The creature the view aims at, nearer than the aimed block (Aimed, so call it after Aim). */
 	TOptional<uint64> AimCreature() const;
 	/** Hits a creature, at most every AttackSeconds while the button stays held. */
@@ -82,8 +84,8 @@ private:
 	void StartBreaking(const FIntVector& Block);
 	void AskToBreak(const FIntVector& Block);
 	void Place(const FTarget& Target, float DeltaTime);
-	/** Whether the selected hotbar slot holds an item that spawns a creature (a spawn egg). */
-	bool HoldsSpawnEgg() const;
+	/** The item in the selected hotbar slot, if any. */
+	TOptional<FVoxelItemInfo> HeldItem() const;
 	void ShowOutline(const TOptional<FTarget>& Target);
 	void BuildOutline();
 	/** Rebuilds the outline's edges around a box of Size (centimeters, Unreal's axes) from its lowest corner. */

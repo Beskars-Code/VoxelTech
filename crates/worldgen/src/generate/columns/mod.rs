@@ -1,12 +1,32 @@
 //! Complete generated block columns, shared by stored sections and bounded run queries.
 
-use super::{AIR, Column, Part, PlacedFeature, QueryWork, SIDE, WorldPlan, chunk_of, origin};
+mod far;
+
+pub use far::Surface;
+
+use super::veins::PlacedVein;
+use super::{AIR, Column, Part, PlacedFeature, QueryWork, SIDE, Site, WorldPlan, chunk_of, origin};
 
 /// One palette number and part over a half-open interval of world heights, including air (number 0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BlockRun { pub bottom: i32, pub top: i32, pub number: u16, pub part: u16 }
 
 struct GrownPlant { number: u16, cells: Vec<usize> }
+
+/// What every column of one ground area shares: its width in blocks, how far under the surface caves and ores are
+/// carved (all the way down when `None`), and the vein over its chunk.
+struct GroundFill<'a> {
+    side: usize,
+    cave_depth: Option<i32>,
+    vein: Option<PlacedVein<'a>>,
+}
+
+impl GroundFill<'_> {
+    /// How many blocks the area holds: `side` by `side` columns as high as the world; `None` when that overflows.
+    fn volume(&self, height: i32) -> Option<usize> {
+        self.side.checked_mul(self.side)?.checked_mul(height as usize)
+    }
+}
 
 /// A native footprint's selected features. Keep its query work context alive until it is dropped.
 pub struct ChunkColumns<'a> {
@@ -20,7 +40,7 @@ impl ChunkColumns<'_> {
     pub fn try_column_runs(&self, line: usize, max_runs: usize, work: &QueryWork<'_>) -> Option<Vec<BlockRun>> {
         if line >= SIDE * SIDE { return None; }
         let at = (self.origin.0 + (line % SIDE) as i64, self.origin.1 + (line / SIDE) as i64);
-        let (blocks, parts) = self.plan.compose_selected(at, 1, &self.features, work)?;
+        let (blocks, parts) = self.plan.compose_selected(at, 1, &self.features, None, work)?;
         runs_for_column(&blocks, &part_cells(blocks.len(), &parts, work)?, 1, 0, max_runs, work)
     }
 }
@@ -28,7 +48,7 @@ impl ChunkColumns<'_> {
 impl WorldPlan {
     pub fn try_column_runs(&self, x: i64, z: i64, max_runs: usize, work: &QueryWork<'_>) -> Option<Vec<BlockRun>> {
         let features = self.try_features_near(x, z, 1, work)?;
-        let (blocks, parts) = self.compose_selected((x, z), 1, &features, work)?;
+        let (blocks, parts) = self.compose_selected((x, z), 1, &features, None, work)?;
         runs_for_column(&blocks, &part_cells(blocks.len(), &parts, work)?, 1, 0, max_runs, work)
     }
 
@@ -41,36 +61,58 @@ impl WorldPlan {
     pub(super) fn compose_columns(&self, at: (i64, i64), side: usize) -> (Vec<u16>, Vec<(usize, u16)>) {
         let work = QueryWork::unlimited();
         let features = self.try_features_near(at.0, at.1, side as i64, &work).expect("unlimited features");
-        self.compose_selected(at, side, &features, &work).expect("unlimited composition")
+        self.compose_selected(at, side, &features, None, &work).expect("unlimited composition")
     }
 
-    fn compose_selected(&self, at: (i64, i64), side: usize, features: &[PlacedFeature], work: &QueryWork<'_>) -> Option<(Vec<u16>, Vec<(usize, u16)>)> {
-        let (mut blocks, plants) = self.ground(at, side, work)?;
+    /// `cave_depth`: how far under each column's surface caves and ores are carved; all the way down when `None`.
+    fn compose_selected(&self, at: (i64, i64), side: usize, features: &[PlacedFeature], cave_depth: Option<i32>, work: &QueryWork<'_>) -> Option<(Vec<u16>, Vec<(usize, u16)>)> {
+        let (mut blocks, plants) = self.ground(at, side, cave_depth, work)?;
         self.add_features(at, side, features, &mut blocks, work)?;
         let parts = whole_plants(&mut blocks, &plants, work)?;
         Some((blocks, parts))
     }
 
-    fn ground(&self, (x0, z0): (i64, i64), side: usize, work: &QueryWork<'_>) -> Option<(Vec<u16>, Vec<GrownPlant>)> {
+    fn ground(&self, (x0, z0): (i64, i64), side: usize, cave_depth: Option<i32>, work: &QueryWork<'_>) -> Option<(Vec<u16>, Vec<GrownPlant>)> {
         let (chunk_x, chunk_z) = chunk_of(x0, z0);
-        let vein = self.veins.vein_for_chunk(self.seed, chunk_x, chunk_z);
-        let mut blocks = work.filled(side.checked_mul(side)?.checked_mul(self.height as usize)?, AIR)?;
+        let fill = GroundFill { side, cave_depth, vein: self.veins.vein_for_chunk(self.seed, chunk_x, chunk_z) };
+        let mut blocks = work.filled(fill.volume(self.height)?, AIR)?;
         let mut plants = Vec::new();
         for local_z in 0..side {
             for local_x in 0..side {
-                work.step()?;
-                let (x, z) = (x0 + local_x as i64, z0 + local_z as i64);
-                let column = self.column(x, z);
-                for y in 0..=column.top.max(column.water.unwrap_or(0)).min(self.height - 1) {
-                    work.step()?;
-                    blocks[index(side, local_x, y as usize, local_z)] = self.block_with_ore(&column, x, y, z, || {
-                        vein.as_ref().and_then(|vein| vein.ore_at(self.seed, x, y, z)).unwrap_or(self.terrain.stone)
-                    });
-                }
-                if let Some(plant) = self.grow_cover(&column, (x, z), (local_x, local_z), side, &mut blocks, work)? { work.push(&mut plants, plant)?; }
+                self.ground_column(&fill, (x0 + local_x as i64, z0 + local_z as i64), (local_x, local_z), &mut blocks, &mut plants, work)?;
             }
         }
         Some((blocks, plants))
+    }
+
+    /// One column of the ground at `(x, z)`, local `(local_x, local_z)` in the area: its blocks, then the plant it grows.
+    fn ground_column(&self, fill: &GroundFill, at: (i64, i64), local: (usize, usize), blocks: &mut [u16], plants: &mut Vec<GrownPlant>, work: &QueryWork<'_>) -> Option<()> {
+        work.step()?;
+        let column = self.column(at.0, at.1);
+        self.carve_column(fill, &column, at, local, blocks, work)?;
+        if let Some(plant) = self.grow_cover(&column, at, local, fill.side, blocks, work)? { work.push(plants, plant)?; }
+        Some(())
+    }
+
+    /// The ground blocks of a column, from the bottom up to the highest of its ground and water.
+    fn carve_column(&self, fill: &GroundFill, column: &Column, (x, z): (i64, i64), (local_x, local_z): (usize, usize), blocks: &mut [u16], work: &QueryWork<'_>) -> Option<()> {
+        let carved_from = fill.cave_depth.map_or(i32::MIN, |depth| column.top - depth);
+        for y in 0..=column.top.max(column.water.unwrap_or(0)).min(self.height - 1) {
+            work.step()?;
+            blocks[index(fill.side, local_x, y as usize, local_z)] = self.ground_block(fill, column, carved_from, (x, y, z));
+        }
+        Some(())
+    }
+
+    /// The block at `(x, y, z)` in a column: its ground, with ore from the chunk's vein; below `carved_from` no caves or ores.
+    fn ground_block(&self, fill: &GroundFill, column: &Column, carved_from: i32, (x, y, z): (i64, i32, i64)) -> u16 {
+        if y < carved_from {
+            self.block_with_ore(column, x, y, z, false, || self.terrain.stone)
+        } else {
+            self.block_with_ore(column, x, y, z, true, || {
+                fill.vein.as_ref().and_then(|vein| vein.ore_at(self.seed, x, y, z)).unwrap_or(self.terrain.stone)
+            })
+        }
     }
 
     fn grow_cover(&self, column: &Column, (x, z): (i64, i64), (local_x, local_z): (usize, usize), side: usize, blocks: &mut [u16], work: &QueryWork<'_>) -> Option<Option<GrownPlant>> {
@@ -85,8 +127,10 @@ impl WorldPlan {
 
     /// Carving, then soft, then solid blocks, in the same order for every query.
     fn add_features(&self, (x0, z0): (i64, i64), side: usize, features: &[PlacedFeature], blocks: &mut [u16], work: &QueryWork<'_>) -> Option<()> {
+        // A feature whose reach misses the area puts no block in it: skipping it changes nothing but the time.
+        let reaching: Vec<&PlacedFeature> = features.iter().filter(|feature| feature.reaches((x0, z0), side as i64)).collect();
         for pass in Part::ORDER {
-            for feature in features {
+            for feature in &reaching {
                 work.step()?;
                 feature.try_blocks(work, |x, y, z, block, part| {
                     if part == pass { self.put_feature_block(blocks, (x - x0, y, z - z0), side, block, part); }

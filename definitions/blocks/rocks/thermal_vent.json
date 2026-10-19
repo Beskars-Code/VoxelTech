@@ -3,6 +3,7 @@
   "name": "Thermal Vent",
   "blends_with": ["voxeltech:calcite"],
   "effects": { "ambient": ["voxeltech:thermal_vent_steam"] },
+  "surface": "voxeltech:rock",
   "model": {
     "base": "voxeltech:calcite",
     "colors": {

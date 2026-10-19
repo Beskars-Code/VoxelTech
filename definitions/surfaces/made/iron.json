@@ -1,0 +1,8 @@
+{
+  "id": "voxeltech:iron",
+  "roughness": 0.45,
+  "specular": 0.5,
+  "metallic": 0.8,
+  "variation": 0.1,
+  "facets": 0.15
+}

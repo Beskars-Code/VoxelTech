@@ -38,7 +38,7 @@ bool UVoxelTerrainSubsystem::WantsColumn(const FIntPoint& Column) const
 
 bool UVoxelTerrainSubsystem::IsColumnLoaded(const FIntPoint& Column) const
 {
-	return SectionCells && StoredLevelsByColumn.Contains(Column) && SectionCells->IsReceived({Column, 0});
+	return GeneratedColumns.Contains(Column);
 }
 
 void UVoxelTerrainSubsystem::AddViewColumns(TSet<FIntPoint>& Out, const FVector& Center, double Radius) const
@@ -102,8 +102,7 @@ void UVoxelTerrainSubsystem::RefreshCollision()
 
 void UVoxelTerrainSubsystem::RefreshDetailWork()
 {
-	if (!Core || !SectionCells) { return; }
-	SectionCells->Follow(SquaresToReceive());
+	if (!Core) { return; }
 	RefreshCollision();
 	const TSet<FIntPoint> Previous = MoveTemp(WantedMeshColumns);
 	WantedMeshColumns = BuildWantedColumns();
@@ -112,15 +111,7 @@ void UVoxelTerrainSubsystem::RefreshDetailWork()
 	for (const auto& Column : WantedMeshColumns.Difference(Previous)) { ResumeColumn(Column); }
 	ScheduleRebuild();
 	for (const auto& Pair : ChunkActors) { UpdateRayTracing(*Pair.Value); }
-}
-
-TArray<FVoxelChunkSquare> UVoxelTerrainSubsystem::SquaresToReceive() const
-{
-	TArray<FVoxelChunkSquare> Squares;
-	if (const TOptional<FIntPoint> Player = PlayerChunk()) { Squares.Add({*Player, ReceiveRadius()}); }
-	// Placing spawn needs its ground, even for a player who arrives elsewhere.
-	if (SpawnColumn && !SpawnLocation) { Squares.Add({SpawnChunk(), 1}); }
-	return Squares;
+	ShowDetailsDebug();
 }
 
 TOptional<FIntPoint> UVoxelTerrainSubsystem::PlayerChunk() const

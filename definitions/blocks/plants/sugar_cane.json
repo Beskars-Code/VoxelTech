@@ -4,6 +4,7 @@
   "opaque": false,
   "plant": true,
   "placement": { "hangs_on": ["top"], "stacks": true, "replaceable": true, "stands_on": ["#voxeltech:fertile", "#c:sands"] },
+  "surface": "voxeltech:waxy_plant",
   "model": {
     "colors": {
       "cane_dark": "#8ebf5c",

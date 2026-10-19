@@ -48,6 +48,8 @@ public:
 	static float ToCelsius(float Temperature) { return Temperature * 50.f - 15.f; }
 	/** The climate's humidity at the camera, from 0 (dry) to 1 (wet); the same value weather conditions use. Unset until the weather starts. */
 	TOptional<float> GetLocalHumidity() const;
+	/** The biome at the camera (FVoxelWeatherPlace::Biome, named by FVoxelGameplayCore::BiomeName); unset until the weather starts. */
+	TOptional<int32> GetLocalBiome() const;
 	/** A humidity from 0 to 1 as a percentage, for screens: 0.42 is 42 %. */
 	static float ToPercent(float Humidity) { return Humidity * 100.f; }
 	/** The lasting character (biome, climate, average wind) of the place at a block column (x east, z south); unset until the weather starts. */

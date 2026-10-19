@@ -1,0 +1,14 @@
+[package]
+name = "voxeltech-fluids"
+edition.workspace = true
+version.workspace = true
+
+# How fluids (water, lava) flow, one cell at a time. It reads the world only
+# through `Cells` and returns the changes, so the server module runs it on a
+# timer today and a separate trusted program could run the same code later.
+# The game never runs it: it draws what the server stores.
+[lib]
+name = "fluids"
+
+[dependencies]
+voxeltech-content = { path = "../content" }

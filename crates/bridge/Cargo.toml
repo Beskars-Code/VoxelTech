@@ -13,6 +13,7 @@ crate-type = ["staticlib"]
 voxeltech-animation = { path = "../animation" }
 voxeltech-content = { path = "../content" }
 voxeltech-effects = { path = "../effects" }
+voxeltech-horizon = { path = "../horizon" }
 voxeltech-mesher = { path = "../mesher" }
 voxeltech-movement = { path = "../movement" }
 voxeltech-picture = { path = "../picture" }

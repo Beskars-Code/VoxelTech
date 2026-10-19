@@ -10,6 +10,8 @@ use super::hardness::Hardness;
 use super::icon::IconAnimation;
 use super::light::BlockLight;
 use super::placement::Placement;
+use super::surface::Surfaces;
+use crate::fluids::{Fluid, FluidState};
 use crate::model::{DetailsDefinition, ModelDefinition};
 
 /// A namespaced block ID such as `voxeltech:log`. Both parts use only
@@ -74,8 +76,9 @@ pub struct BlockType {
     pub name: String,
     /// Whether the block hides the faces of blocks behind it. Leaves do not.
     pub opaque: bool,
-    /// Liquids are drawn as a surface you move through, without collision.
-    pub liquid: bool,
+    /// How a fluid (water, lava) flows and is drawn; `None` for every other block. A fluid is a liquid:
+    /// drawn as a surface you move through, without collision.
+    pub fluid: Option<Fluid>,
     /// Plants are drawn as their own voxel model instead of terrain faces, and never hide the blocks behind them.
     pub plant: bool,
     /// Whether creatures move through it: liquids and most plants.
@@ -102,6 +105,16 @@ pub struct BlockType {
 }
 
 impl BlockType {
+    /// Whether it is a fluid's block (water, lava), which bodies move through.
+    pub fn liquid(&self) -> bool {
+        self.fluid.is_some()
+    }
+
+    /// A fluid's variant for one state of a cell (`voxeltech:water/level_3` for flowing 3); `None` for other blocks.
+    pub fn fluid_variant(&self, state: FluidState) -> Option<&Variant> {
+        self.variants.iter().find(|variant| variant.fluid == Some(state))
+    }
+
     /// The way it faces when put against a solid block's face pointing `face` (up for a top), or `None`
     /// when it may not go there. A block without placing rules goes against any face and faces up.
     pub fn facing_against(&self, face: Facing) -> Option<Facing> {
@@ -153,4 +166,8 @@ pub struct Variant {
     pub details: Option<DetailsDefinition>,
     /// Colors that glow by themselves, without giving light: the block's, then its own.
     pub glow: Vec<Glow>,
+    /// How its voxels take light: the block's surface with its own on top.
+    pub surfaces: Surfaces,
+    /// For a fluid's variant, the state of a cell holding it (a source, flowing 3); `None` for other blocks.
+    pub fluid: Option<FluidState>,
 }

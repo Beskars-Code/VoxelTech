@@ -296,6 +296,11 @@ impl DetailsDefinition {
         }
         details
     }
+
+    /// The color one of its own color names stands for, or `None` when it has no such name.
+    pub(crate) fn color(&self, name: &str) -> Option<Rgb> {
+        self.palette.rgb(name)
+    }
 }
 
 impl Details {

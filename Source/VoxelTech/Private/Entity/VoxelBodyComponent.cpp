@@ -5,7 +5,7 @@
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "ProceduralMeshComponent.h"
+#include "Entity/VoxelCreatureMeshComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVoxelBody, Log, All);
 
@@ -46,19 +46,16 @@ void UVoxelBodyComponent::SetSeed(uint32 InSeed)
 void UVoxelBodyComponent::Show(const FVoxelGameplayCore& Core, uint32 Entity, const TArray<FString>& WornItems)
 {
 	LoadMaterial();
-	// New clothes keep the parts (and where the animation put them); new definitions may change them.
-	if (&Core != ShownCore || Entity != ShownEntity || PartMeshes.Num() != Core.EntityInfo(Entity).PartCount)
-	{
-		RebuildParts(Core, Entity);
-	}
 	// Its number picks its own colors where a wearable varies them (each frog its own hue).
 	const TArray<FVoxelPartMesh> Meshes = Core.MeshEntity(Entity, WornItems, Seed.Get(GetOwner()->GetUniqueID()));
-	for (int32 Index = 0; Index < Meshes.Num() && Index < PartMeshes.Num(); ++Index)
+	TArray<FVector> Joints;
+	for (int32 Index = 0; Index < Meshes.Num(); ++Index)
 	{
-		const FVoxelPartMesh& Mesh = Meshes[Index];
-		PartMeshes[Index]->CreateMeshSection(0, Mesh.Vertices, Mesh.Triangles, Mesh.Normals, {}, Mesh.Colors, {}, false);
-		PartMeshes[Index]->SetMaterial(0, HurtMaterial ? HurtMaterial.Get() : Material.Get());
+		Joints.Add(Core.Part(Entity, Index).Pivot);
 	}
+	UVoxelCreatureMeshComponent* Body = GetMesh();
+	Body->SetParts(Meshes, Joints);
+	Body->SetMaterial(0, HurtMaterial ? HurtMaterial.Get() : Material.Get());
 	ShownCore = &Core;
 	ShownEntity = Entity;
 }
@@ -77,28 +74,15 @@ void UVoxelBodyComponent::LoadMaterial()
 	}
 }
 
-void UVoxelBodyComponent::RebuildParts(const FVoxelGameplayCore& Core, uint32 Entity)
+UVoxelCreatureMeshComponent* UVoxelBodyComponent::GetMesh()
 {
-	for (UProceduralMeshComponent* Mesh : PartMeshes)
+	if (!Mesh)
 	{
-		Mesh->DestroyComponent();
+		Mesh = NewObject<UVoxelCreatureMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UVoxelCreatureMeshComponent::StaticClass(), TEXT("BodyMesh")));
+		Mesh->SetupAttachment(this);
+		Mesh->SetOwnerNoSee(!bSeenByOwner);
+		Mesh->RegisterComponent();
 	}
-	PartMeshes.Reset();
-	const int32 PartCount = Core.EntityInfo(Entity).PartCount;
-	for (int32 Index = 0; Index < PartCount; ++Index)
-	{
-		PartMeshes.Add(MakePart(Core.Part(Entity, Index)));
-	}
-}
-
-UProceduralMeshComponent* UVoxelBodyComponent::MakePart(const FVoxelPartInfo& Info)
-{
-	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UProceduralMeshComponent::StaticClass(), Info.Name));
-	Mesh->SetupAttachment(this);
-	Mesh->SetRelativeLocation(Info.Pivot);
-	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Mesh->SetOwnerNoSee(!bSeenByOwner);
-	Mesh->RegisterComponent();
 	return Mesh;
 }
 
@@ -108,10 +92,7 @@ void UVoxelBodyComponent::FlashHurt()
 	if (!HurtMaterial)
 	{
 		HurtMaterial = UMaterialInstanceDynamic::Create(Material, this);
-		for (UProceduralMeshComponent* Mesh : PartMeshes)
-		{
-			Mesh->SetMaterial(0, HurtMaterial);
-		}
+		GetMesh()->SetMaterial(0, HurtMaterial);
 	}
 	HurtLeft = HurtSeconds;
 }
@@ -119,7 +100,7 @@ void UVoxelBodyComponent::FlashHurt()
 void UVoxelBodyComponent::SetSeenByOwner(bool bSeen)
 {
 	bSeenByOwner = bSeen;
-	for (UProceduralMeshComponent* Mesh : PartMeshes)
+	if (Mesh)
 	{
 		Mesh->SetOwnerNoSee(!bSeen);
 	}
@@ -143,9 +124,9 @@ void UVoxelBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		HurtLeft = FMath::Max(0.f, HurtLeft - DeltaTime);
 		HurtMaterial->SetScalarParameterValue(TEXT("Hurt"), HurtLeft / HurtSeconds);
 	}
-	for (int32 Index = 0; Index < Placements.Num() && Index < PartMeshes.Num(); ++Index)
+	if (Mesh)
 	{
-		PartMeshes[Index]->SetRelativeTransform(Placements[Index]);
+		Mesh->SetPose(Placements);
 	}
 }
 

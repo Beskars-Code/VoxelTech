@@ -5,6 +5,12 @@
   "plant": true,
   "placement": { "hangs_on": ["top"], "stacks": true, "stands_on": ["#c:sands"] },
   "passable": false,
+  "surface": {
+    "preset": "voxeltech:waxy_plant",
+    "colors": {
+      "cactus_spine": "voxeltech:dry_plant"
+    }
+  },
   "model": {
     "colors": {
       "cactus_dark": "#2c6a2e",

@@ -3,6 +3,7 @@
   "name": "Snow",
   "random_rotation": true,
   "blends_with": ["voxeltech:podzol", "voxeltech:gravel"],
+  "surface": "voxeltech:snow",
   "model": {
     "colors": {
       "shade": "#dfe7ef",

@@ -82,7 +82,7 @@ impl PosedFigure {
 impl PosedPart {
     /// How far along the ray it meets this part placed at `placement` (in voxels), and the color seen there.
     fn hit(&self, placement: &Placement, origin: Vec3, direction: Vec3) -> Option<(f32, Rgb)> {
-        // Axes may be a little shorter than 1 (a joint filler drawn smaller), so each divides by its squared length.
+        // Each axis divides by its squared length, so a placement drawn larger or smaller still traces right.
         let into = |vector: Vec3| placement.axes.map(|axis| dot(axis, vector) / dot(axis, axis));
         let start = sub(into(sub(origin, placement.at)), self.corner);
         let hit = trace(&self.model, self.size, start, into(direction))?;

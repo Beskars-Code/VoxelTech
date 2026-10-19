@@ -26,6 +26,19 @@ pub fn take_one_from_hotbar(ctx: &ReducerContext, player: Identity, slot: u32) -
     Ok(item)
 }
 
+/// Swaps one item in a hotbar slot for one `becomes` (a water bucket for an empty one): in that slot when it was the
+/// last there, so the player still holds it, otherwise wherever it fits. Returns how many did not fit (0 or 1).
+pub fn swap_one_in_hotbar(ctx: &ReducerContext, player: Identity, slot: u32, becomes: &str) -> Result<u32, String> {
+    let hotbar = container_of_kind(ctx, player, ContainerKind::Hotbar)?;
+    let stack = stack_at(ctx, hotbar.id, slot).ok_or("that hotbar slot is empty")?;
+    if stack.count == 1 {
+        ctx.db.item_stack().id().update(ItemStack { item: becomes.to_string(), ..stack });
+        return Ok(0);
+    }
+    take_one_from_hotbar(ctx, player, slot)?;
+    give_what_fits(ctx, player, becomes, 1)
+}
+
 /// How many of an item a player carries in their backpack and hotbar together.
 pub fn count_carried(ctx: &ReducerContext, player: Identity, item: &str) -> Result<u32, String> {
     let mut total = 0;

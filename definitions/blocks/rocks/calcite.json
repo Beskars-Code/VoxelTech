@@ -2,6 +2,7 @@
   "id": "voxeltech:calcite",
   "name": "Calcite",
   "blends_with": ["voxeltech:stone"],
+  "surface": "voxeltech:lustrous",
   "model": {
     "colors": {
       "shade": "#d3d1ca",

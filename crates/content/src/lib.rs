@@ -9,6 +9,7 @@ mod content_error;
 mod content_id;
 mod effects;
 mod entities;
+mod fluids;
 mod icons;
 mod items;
 mod model;
@@ -23,16 +24,17 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub use animations::{ACTIONS, Animation, Inputs, PartMotion};
-pub use blocks::{BlockEffects, BlockId, BlockLight, BlockType, Facing, Footprint, Glow, Hardness, IconAnimation, Variant, VariantId};
+pub use blocks::{BlockEffects, BlockId, BlockLight, BlockType, Facing, Footprint, Glow, Hardness, IconAnimation, Surface, SurfacePreset, Surfaces, Variant, VariantId};
 pub use content_error::ContentError;
 pub use content_id::ContentId;
 pub use effects::{Effect, Emitter, EmitterColors, Spawn, Trigger};
+pub use fluids::{FLOWING_AMOUNTS, Fluid, FluidReaction, FluidState};
 pub use entities::{
-    Appearance, Attack, BlockSet, Body, Category, EntityType, Equipment, FILL_SCALE, Fill, FlyAround, Goal, Graze, Hops, Idle, Life, Look, LookAround,
+    Appearance, Attack, BlockSet, Body, Category, EntityType, Equipment, FlyAround, Goal, Graze, Hops, Idle, Life, Look, LookAround,
     Movement, Near, Painted, Part, Perch, Sit, SpawnRule, SpawnTime, Stat, Temperament, Walk, Wander, Wearable,
 };
 pub use icons::{Icon, LARGEST_ICON};
-pub use items::{BLOCK_STACK, ItemType, LARGEST_STACK};
+pub use items::{BLOCK_STACK, HeldFluid, ItemType, LARGEST_STACK};
 pub use stable_hash::stable_hash;
 pub use tags::{Tag, TagKind, Tags};
 pub use model::{DETAIL_PATTERN_BLOCKS, DETAIL_VOXELS, Details, DetailsDefinition, ModelDefinition, Rgb, VOXELS_PER_SIDE, VoxelModel};
@@ -48,10 +50,13 @@ pub use world::{
 };
 
 /// The definition folders, in load order: each kind can refer to the kinds before it.
-const FOLDERS: [&str; 18] = [
+const FOLDERS: [&str; 21] = [
     "icons",
     "effects",
+    "surfaces",
+    "fluids",
     "blocks",
+    "fluid_reactions",
     "veins",
     "features",
     "landforms",
@@ -73,7 +78,9 @@ const FOLDERS: [&str; 18] = [
 pub struct Content {
     icons: BTreeMap<ContentId, Icon>,
     effects: BTreeMap<ContentId, Effect>,
+    surfaces: BTreeMap<ContentId, SurfacePreset>,
     blocks: BTreeMap<BlockId, BlockType>,
+    fluid_reactions: BTreeMap<ContentId, FluidReaction>,
     veins: BTreeMap<ContentId, Vein>,
     features: BTreeMap<ContentId, Feature>,
     landforms: BTreeMap<ContentId, Landform>,
@@ -103,6 +110,16 @@ impl Content {
 
     pub fn block(&self, id: &str) -> Option<&BlockType> {
         self.blocks.get(id)
+    }
+
+    /// The blocks of fluids (water, lava), in ID order.
+    pub fn fluids(&self) -> impl Iterator<Item = &BlockType> {
+        self.blocks().filter(|block| block.liquid())
+    }
+
+    /// What happens where two fluids meet, in ID order.
+    pub fn fluid_reactions(&self) -> impl Iterator<Item = &FluidReaction> {
+        self.fluid_reactions.values()
     }
 
     /// The block type a variant belongs to, such as `log` for `voxeltech:log/birch`.
@@ -187,6 +204,11 @@ impl Content {
         self.effects.get(id)
     }
 
+    /// Surface presets (`definitions/surfaces/`) in ID order.
+    pub fn surface_presets(&self) -> impl Iterator<Item = &SurfacePreset> {
+        self.surfaces.values()
+    }
+
     pub fn weather_effect(&self, id: &str) -> Option<&WeatherEffect> {
         self.weather_effects.get(id)
     }
@@ -266,6 +288,16 @@ impl Content {
 
     pub fn item(&self, id: &str) -> Option<&ItemType> {
         self.items.get(id)
+    }
+
+    /// The item `empty` (a bucket) becomes once filled with `fluid`, when there is one.
+    pub fn filled_with(&self, empty: &str, fluid: &str) -> Option<&ItemType> {
+        self.items().find(|item| item.fluid.as_ref().is_some_and(|held| held.empty == empty && held.fluid.as_str() == fluid))
+    }
+
+    /// Whether an item is an empty container some fluid fills (a bucket).
+    pub fn holds_fluids(&self, item: &str) -> bool {
+        self.items().any(|full| full.fluid.as_ref().is_some_and(|held| held.empty == item))
     }
 
     /// The wearable an item shows when worn, if it is worn at all.
@@ -359,10 +391,17 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
         insert_unique(&mut icons, icon.id.clone(), icon, &label)?;
     }
     let effects = effects::load_effects(take("effects"))?;
+    let mut surfaces = BTreeMap::new();
+    for (label, text) in take("surfaces") {
+        let preset = blocks::parse_preset(&text).map_err(|message| ContentError::new(&label, message))?;
+        insert_unique(&mut surfaces, preset.id.clone(), preset, &label)?;
+    }
     let mut content = Content {
         icons,
-        blocks: blocks::assemble(take("blocks"), &effects)?,
+        blocks: blocks::assemble(take("blocks"), take("fluids"), &effects, &surfaces)?,
+        fluid_reactions: BTreeMap::new(),
         effects,
+        surfaces,
         veins: BTreeMap::new(),
         features: BTreeMap::new(),
         landforms: BTreeMap::new(),
@@ -378,6 +417,10 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
         recipes: BTreeMap::new(),
         tags: Tags::default(),
     };
+    for (label, text) in take("fluid_reactions") {
+        let reaction = fluids::parse_reaction(&text, &content).map_err(|message| ContentError::new(&label, message))?;
+        insert_unique(&mut content.fluid_reactions, reaction.id.clone(), reaction, &label)?;
+    }
     for (label, text) in take("veins") {
         let vein = world::parse_vein(&text, &content).map_err(|message| ContentError::new(&label, message))?;
         insert_unique(&mut content.veins, vein.id.clone(), vein, &label)?;
@@ -440,10 +483,13 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
             return Err(ContentError::new("items", format!("an item file uses ID '{}', which is already the item of that block", variant.id)));
         }
     }
-    let block_items: Vec<ItemType> = content.variants().map(items::block_item).collect();
+    // A fluid's source is an item like any block's; its flowing and falling cells are not.
+    let placeable = content.variants().filter(|variant| variant.fluid.is_none_or(|state| state == FluidState::Source));
+    let block_items: Vec<ItemType> = placeable.map(items::block_item).collect();
     for item in block_items {
         content.items.insert(item.id.clone(), item);
     }
+    items::check_fluid_containers(&content)?;
     // Tags name items (block items included) and blocks; recipes name items and tags.
     content.tags = tags::build_tags(take("item_tags"), take("block_tags"), &content)?;
     // A block's `placement.stands_on` names blocks and block tags, worked out only now.

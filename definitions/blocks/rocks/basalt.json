@@ -1,6 +1,7 @@
 {
   "id": "voxeltech:basalt",
   "name": "Basalt",
+  "surface": "voxeltech:rock",
   "model": {
     "colors": {
       "joint": "#1e1f22",

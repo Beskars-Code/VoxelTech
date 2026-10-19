@@ -117,7 +117,15 @@ server timer, 5 times a second  ->  spacetimedb/src/creatures/think.rs  ->  crat
 - **The game** (`Source/VoxelTech/*/Creatures/`): each actor follows its route row every frame, fades a small jump
   between an old route and a new one, looks where it goes or at the player it watches, plays a bite's swing when
   `bites` rises, flashes red when `hurts` rises (the `Hurt` parameter of `M_VoxelEntity`) and tips over when `dying`.
-  Left click on a creature (nearer than any block) calls `attack_creature`; the look-at panel describes it.
+  Left click on a creature (nearer than any block) calls `attack_creature`; the look-at panel describes it. A
+  creature out of view and more than 12 blocks from the camera is hidden (no drawing, no shadow, no moving; it checks
+  4 times a second whether it came back into view); one in view beyond 48 blocks moves 20 times a second instead of
+  every frame (`EVoxelCreatureDetail`). A whole body is one mesh drawn in one draw (plus its shadow), whatever its
+  parts: `UVoxelCreatureMeshComponent` holds every part's voxels with their part's number, and each frame sends the
+  parts' placements to the graphics card, where `FVoxelCreatureVertexFactory` (`Source/VoxelCreatureRendering/`,
+  shader `Shaders/Private/VoxelCreatureVertexFactory.ush`) moves each vertex by its part, then by the body's own
+  transform, with last frame's placements for motion vectors. It compiles only for materials marked "Used with
+  Geometry Cache", which `M_VoxelEntity` is (`Tools/assets/setup_editor_assets.py entity`).
 
 ## Adding things
 

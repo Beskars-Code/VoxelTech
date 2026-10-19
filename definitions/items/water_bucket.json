@@ -1,0 +1,23 @@
+{
+  "id": "voxeltech:water_bucket",
+  "name": "Water Bucket",
+  "fluid": { "id": "voxeltech:water", "empty": "voxeltech:bucket" },
+  "model": {
+    "size": [12, 12, 12],
+    "colors": {
+      "metal_dark": "#6d7177", "metal": "#9aa0a6", "metal_light": "#c3c8cd",
+      "deep": "#1f4f8a", "water": "#2b62a3", "shine": "#3a76b8"
+    },
+    "steps": [
+      { "box": { "from": [1, 0, 1], "to": [10, 8, 10], "color": "metal" } },
+      { "box": { "from": [0, 8, 0], "to": [11, 9, 11], "color": "metal_light" } },
+      { "box": { "from": [2, 1, 2], "to": [9, 9, 9], "color": "empty" } },
+      { "box": { "from": [2, 1, 2], "to": [9, 7, 9], "color": "water" } },
+      { "box": { "from": [0, 10, 5], "to": [0, 11, 6], "color": "metal_dark" } },
+      { "box": { "from": [11, 10, 5], "to": [11, 11, 6], "color": "metal_dark" } },
+      { "box": { "from": [0, 11, 5], "to": [11, 11, 6], "color": "metal_dark" } },
+      { "noise": { "colors": ["metal_dark", "metal", "metal_light"], "scale": 2, "seed": 6201, "only": ["metal"] } },
+      { "noise": { "colors": ["deep", "water", "shine"], "scale": 2, "seed": 6202, "only": ["water"] } }
+    ]
+  }
+}
