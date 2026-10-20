@@ -173,6 +173,8 @@ private:
 	FString ScreenshotPath;
 	bool bAskedForSpawn = false;
 	bool bShowScreens = false;
+	/** Whether screenshots include the HUD and screens: -VoxelPlaytestNoScreens leaves them out, to compare looks. */
+	bool ShowsScreens() const;
 	/** -VoxelPlaytestStrike: lightning already struck for the screenshot. */
 	bool bStruck = false;
 	/** -VoxelPlaytestEffect: the effect already played for the screenshot. */

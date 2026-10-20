@@ -1,0 +1,9 @@
+[package]
+name = "voxeltech-sections"
+edition.workspace = true
+version.workspace = true
+
+# How the server stores generated sections: packed, so a section takes tens of bytes instead of 6.75 KB.
+# Shared by the server module (which stores and reads them) and the world generator (which sends them).
+[lib]
+name = "sections"

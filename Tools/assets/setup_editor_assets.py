@@ -13,9 +13,10 @@ It makes:
 - /Game/Terrain/M_VoxelDetails: raised details (bumps, moss, pebbles), drawn in a
   thin volume over each face (a shell above it, skirts along its open edges) from
   the details tiles (color, and height in alpha).
-- /Game/Terrain/M_VoxelWater: the liquid surface material: animated waves,
-  shallow-to-deep color, foam and a soft edge where water meets blocks,
-  refraction and reflections.
+- /Game/Terrain/M_VoxelWater: the liquid surface material, unlit and translucent: all its color is its own
+  (run setup_lighting_assets.py first: it reads the sky's light from MPC_Light). Animated waves, the scene behind
+  it refracted and tinted by the water's depth, screen-space reflections (the sky atmosphere's own luminance where
+  nothing on screen is reflected), Schlick's Fresnel mixing them, the light's glint and foam at the shore.
 - /Game/Maps/Terra: a level with sky, sun, clouds and fog, and nothing else.
 - /Game/Entities/M_VoxelEntity: the creature material. Creature parts are real voxel
   geometry with each voxel's color in the vertex colors (crates/mesher/src/part.rs).
@@ -27,7 +28,8 @@ It makes:
   more toward their tops.
 - /Game/Terrain/M_VoxelGlowModel: models of blocks giving light (a torch): like plants
   but still, with their glowing voxels (vertex alpha 255) shining, flickering as much as
-  the block's light does (Flicker, set per block by the game). Solid blocks glow
+  the block's light `flicker` says (Flicker, set per block by the game). The light the block
+  gives (the voxel lighting's) stays steady. Solid blocks glow
   in M_VoxelTerrain, from tile texels with alpha below 255 (a lamp's glass).
 - /Game/Effects/M_VoxelEffect: effect particles (definitions/effects). One batch per
   shape (a leaf, a chunk, a single voxel); each copy is placed, scaled, turned and tinted
@@ -48,12 +50,15 @@ import unreal
 # Plants and leaves sway with the weather's wind (MPC_Weather and RT_WeatherMap):
 # run Tools/assets/setup_weather_assets.py first.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import light_collection  # noqa: E402
 from setup_weather_assets import add_wind  # noqa: E402
 from tile_atlas import GLOW_STRENGTH, TILE_ATLAS_HLSL, tile_inputs  # noqa: E402
 
 SHADER_FOLDER = Path(__file__).parent / "shaders"
 SURFACE_LIBRARY = (SHADER_FOLDER / "surface.hlsl").read_text(encoding="utf-8").replace("/* VOXEL_TILE_ATLAS */", TILE_ATLAS_HLSL)
 COVERAGE_LIBRARY = (SHADER_FOLDER / "coverage.hlsl").read_text(encoding="utf-8")
+WATER_LIBRARY = (SHADER_FOLDER / "water.hlsl").read_text(encoding="utf-8")
+WATER_SCREEN_LIBRARY = (SHADER_FOLDER / "water_screen.hlsl").read_text(encoding="utf-8")
 NEAR_COVERAGE = COVERAGE_LIBRARY + """
 VoxelCoverage coverage;
 return coverage.Near(Mask, MaskSampler, WorldPos, Bounds, Enabled);
@@ -88,8 +93,9 @@ MAP_TEMPLATE = "/Engine/Maps/Templates/Template_Default"
 # blocks get real dents, holes and ragged outlines; a ray that reaches a covered
 # side stops on it. Farther away it fakes the relief from the tile atlas
 # (parallax occlusion mapping), or for see-through blocks samples the tile and
-# cuts out its gaps. Shadows use the flat faces (with see-through gaps): rays
-# from the light would need their own march. A face's block is the one half a
+# cuts out its gaps. The sun's and the moon's shadows are the voxel lighting's: it
+# traces its own rays through the blocks and their coarse shapes (docs/lighting.md),
+# not through these faces. A face's block is the one half a
 # block behind it; leaves march from where their face rests without the wind,
 # so their voxels sway with it. Unreal's X, Y, Z are the block's x, z and height.
 # Surface is how the face's texel takes light (roughness, specular, metallic),
@@ -630,81 +636,87 @@ def custom_node(material, code, description, output_type, inputs, x, y):
     return node
 
 
-# Wave normals from a few sines moving across the water, in meters.
-WAVES_HLSL = """
-float2 p = WorldPos.xy / 100.0;
-float t = Time;
-float2 slope = 0.10 * float2(cos(p.x * 1.1 + t * 0.9), cos(p.y * 0.9 + t * 0.7));
-slope += 0.05 * float2(cos(p.x * 2.7 - p.y * 1.9 + t * 1.6), cos(p.y * 2.3 + p.x * 1.4 - t * 1.3));
-slope += 0.025 * float2(cos(p.x * 6.1 + p.y * 4.7 + t * 2.4), cos(p.y * 5.3 - p.x * 3.9 + t * 2.1));
-return normalize(float3(-slope.x, -slope.y, 1.0));
+# Near water, Unlit and translucent: the scene behind it (the translucent pass's copy of scene color) refracted by the
+# waves and tinted by the water's depth toward its deep color, the screen reflected (the sky atmosphere where nothing on screen is),
+# the two mixed by Fresnel, then the light's glint. The water's body takes light like land (what MPC_Light says), so it
+# darkens at dusk and at night, and the sky's share of it (SkyShare) fades out under rock, so water in a cave gets no
+# daylight, foam or sky reflection. Foam shows where the water is thin, at the shore, and the water fades out there to
+# the ground. Opacity leaves room for the coverage fade between near and far water.
+NEAR_WATER_HLSL = WATER_LIBRARY + WATER_SCREEN_LIBRARY + """
+VoxelWater water;
+VoxelWaterScreen screen;
+float3 skyAmbient = SkyAmbient.xyz * SkyShare;
+float3 lightColor = LightColor.xyz * SkyShare;
+float3 up = float3(0.0, 0.0, 1.0);
+float3 normal = normalize(Normal);
+float3 N = normalize(normal + (water.Waves(WorldPos, Time, Camera) - up) * saturate(normal.z));
+float3 position = SvPositionToTranslatedWorld(Parameters.SvPosition);
+float3 toPixel = position - View.TranslatedWorldCameraOrigin;
+float range = length(toPixel);
+float3 V = -toPixel / range;
+float waterW = Parameters.ScreenPosition.w;
+float2 uv = SvPositionToBufferUV(Parameters.SvPosition);
+float noise = frac(52.9829189 * frac(dot(Parameters.SvPosition.xy, float2(0.06711056, 0.00583715))));
+
+// Refraction: the waves bend what lies behind, a little more the deeper it is, never to something in front of the water.
+float3 viewN = mul(float4(N, 0.0), View.TranslatedWorldToView).xyz;
+float3 viewUp = mul(float4(up, 0.0), View.TranslatedWorldToView).xyz;
+float2 bend = (viewN.xy - viewUp.xy) * float2(1.0, -1.0) * 0.05 / (1.0 + waterW / 2000.0);
+float2 behindUV = uv + bend;
+float behindW = screen.Depth(behindUV);
+if (behindW < waterW)
+{
+    behindUV = uv;
+    behindW = screen.Depth(uv);
+}
+// Centimeters of water the view ray runs through.
+float thickness = max(behindW - waterW, 0.0) * range / waterW;
+float3 body = water.Body(skyAmbient, lightColor, TowardLight.xyz);
+float3 transmit = exp(-float3(0.009, 0.0028, 0.0018) * thickness);
+float3 refracted = screen.Color(behindUV) * transmit + water.Deep(body) * (1.0 - transmit);
+float foam = saturate(1.0 - thickness / 35.0);
+refracted = lerp(refracted, body * float3(0.9, 0.95, 1.0), foam * 0.85);
+
+// Reflection: the screen where the ray finds it, else the sky atmosphere's; rays pointing back at the camera see nothing
+// of the screen. Reflections ripple less than the glint sparkles: the waves are flattened for them.
+float3 Nr = normalize(lerp(normal, N, 0.4));
+float3 R = reflect(-V, Nr);
+R.z = abs(R.z);
+float fresnel = water.Fresnel(saturate(dot(Nr, V))) * (1.0 - foam * 0.85);
+float4 seen = float4(0.0, 0.0, 0.0, 0.0);
+if (fresnel > 0.03 && dot(R, -V) > 0.05)
+{
+    seen = screen.March(position, R, noise);
+}
+float3 reflected = lerp(MaterialExpressionSkyAtmosphereViewLuminance(Parameters, R) * SkyShare, seen.rgb, seen.a);
+Opacity = saturate(thickness / 10.0);
+return lerp(refracted, reflected, fresnel) + water.Glint(N, V, TowardLight.xyz, lightColor, 0.1);
 """
 
 
 def create_water_material():
-    tools = unreal.AssetToolsHelpers.get_asset_tools()
-    path = f"{MATERIAL_FOLDER}/{WATER_NAME}"
-    if unreal.EditorAssetLibrary.does_asset_exist(path):
-        unreal.EditorAssetLibrary.delete_asset(path)
-    material = tools.create_asset(WATER_NAME, MATERIAL_FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    path, material = new_material(WATER_NAME)
     material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-    material.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
-    edit = unreal.MaterialEditingLibrary
-
-    def node(kind, x, y, **properties):
-        expression = edit.create_material_expression(material, kind, x, y)
-        for name, value in properties.items():
-            expression.set_editor_property(name, value)
-        return expression
-
-    def connect(source, target, pin):
-        edit.connect_material_expressions(source, "", target, pin)
-
-    # How deep the view ray runs through the water (0 at the shore, 1 deep), and a thin band at contact for foam.
-    deep = node(unreal.MaterialExpressionDepthFade, -900, -200, fade_distance_default=600.0)
-    shore = node(unreal.MaterialExpressionDepthFade, -900, 50, fade_distance_default=35.0)
-    foam = node(unreal.MaterialExpressionOneMinus, -700, 50)
-    connect(shore, foam, "")
-
-    shallow_color = node(unreal.MaterialExpressionConstant3Vector, -900, -450, constant=unreal.LinearColor(0.12, 0.5, 0.58, 1.0))
-    deep_color = node(unreal.MaterialExpressionConstant3Vector, -900, -350, constant=unreal.LinearColor(0.01, 0.07, 0.17, 1.0))
-    water_color = node(unreal.MaterialExpressionLinearInterpolate, -600, -400)
-    connect(shallow_color, water_color, "A")
-    connect(deep_color, water_color, "B")
-    connect(deep, water_color, "Alpha")
-    white = node(unreal.MaterialExpressionConstant3Vector, -600, -250, constant=unreal.LinearColor(0.9, 0.95, 1.0, 1.0))
-    color = node(unreal.MaterialExpressionLinearInterpolate, -350, -350)
-    connect(water_color, color, "A")
-    connect(white, color, "B")
-    connect(foam, color, "Alpha")
-    edit.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
-
-    clear = node(unreal.MaterialExpressionConstant, -700, 250, r=0.45)
-    murky = node(unreal.MaterialExpressionConstant, -700, 330, r=0.93)
-    see_through = node(unreal.MaterialExpressionLinearInterpolate, -500, 250)
-    connect(clear, see_through, "A")
-    connect(murky, see_through, "B")
-    connect(deep, see_through, "Alpha")
-    opacity = node(unreal.MaterialExpressionMax, -300, 250)
-    connect(see_through, opacity, "A")
-    connect(foam, opacity, "B")
-    covered_opacity = node(unreal.MaterialExpressionMultiply, -100, 350)
-    connect(opacity, covered_opacity, "A")
-    connect(near_coverage(material, node, clip_pixel=True), covered_opacity, "B")
-    edit.connect_material_property(covered_opacity, "", unreal.MaterialProperty.MP_OPACITY)
-
-    world_position = node(unreal.MaterialExpressionWorldPosition, -900, 500)
-    time = node(unreal.MaterialExpressionTime, -900, 600)
-    waves = node(unreal.MaterialExpressionCustom, -500, 520, code=WAVES_HLSL, description="Waves",
-                 output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3,
-                 inputs=[custom_input("WorldPos"), custom_input("Time")])
-    connect(world_position, waves, "WorldPos")
-    connect(time, waves, "Time")
-    edit.connect_material_property(waves, "", unreal.MaterialProperty.MP_NORMAL)
-
-    for value, prop, y in [(0.04, unreal.MaterialProperty.MP_ROUGHNESS, 700), (0.9, unreal.MaterialProperty.MP_SPECULAR, 780), (1.33, unreal.MaterialProperty.MP_REFRACTION, 860)]:
-        edit.connect_material_property(node(unreal.MaterialExpressionConstant, -300, y, r=value), "", prop)
-
+    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    edit, node = material_nodes(material)
+    inputs = {
+        "WorldPos": node(unreal.MaterialExpressionWorldPosition, -1100, -300),
+        "Camera": node(unreal.MaterialExpressionCameraPositionWS, -1100, -220),
+        "Time": node(unreal.MaterialExpressionTime, -1100, -140),
+        "Normal": node(unreal.MaterialExpressionVertexNormalWS, -1100, -60),
+        # Only in the graph so the renderer copies scene color for this material, and the sky atmosphere's luminance is
+        # available to it (its HLSL reads the copy and calls the sky's function itself).
+        "SceneColorRef": node(unreal.MaterialExpressionSceneColor, -1100, 20),
+        "SkyRef": node(unreal.MaterialExpressionSkyAtmosphereViewLuminance, -1100, 60),
+        **light_collection.inputs(node, -1100, 100),
+    }
+    water = custom_node(material, NEAR_WATER_HLSL, "VoxelWater", unreal.CustomMaterialOutputType.CMOT_FLOAT3, inputs, -700, 0)
+    custom_outputs(water, {"Opacity": unreal.CustomMaterialOutputType.CMOT_FLOAT1})
+    edit.connect_material_property(water, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    opacity = node(unreal.MaterialExpressionMultiply, -300, 100)
+    edit.connect_material_expressions(water, "Opacity", opacity, "A")
+    edit.connect_material_expressions(near_coverage(material, node, clip_pixel=True), "", opacity, "B")
+    edit.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
     edit.recompile_material(material)
     unreal.EditorAssetLibrary.save_loaded_asset(material)
     unreal.log(f"Created {path}")
@@ -791,9 +803,9 @@ def create_plant_material():
     unreal.log(f"Created {path}")
 
 
-# How bright a flame is now, from 1 - Flicker to 1: the same formula as FlameBrightness in
-# Source/VoxelTech/Private/Effects/VoxelEffectsSubsystem.cpp, so a torch's flame and its light dim
-# together. BlockPos is the model's origin (its block's bottom middle); its column sets the phase.
+# How bright a flame is now, from 1 - Flicker to 1: a few sines at a phase from its block's column, so
+# neighbors never flicker in step. Only the flame flickers; the light the block gives stays steady.
+# BlockPos is the model's origin (its block's bottom middle); its column sets the phase.
 FLICKER_HLSL = """
 uint2 column = (uint2)(int2)floor(BlockPos.xy / 100.0);
 float phase = (float)(((column.x * 73856093u) ^ (column.y * 19349663u)) & 1023u) / 1024.0 * 6.2831853;
@@ -804,7 +816,7 @@ return 1.0 - Flicker * wave;
 
 def create_glow_model_material():
     """Models of blocks giving light (a torch): vertex colors like plants, without wind, and voxels
-    with vertex alpha 255 shine (emissive), flickering as much as the block's light (Flicker)."""
+    with vertex alpha 255 shine (emissive), flickering as much as the block's light `flicker` says (Flicker)."""
     path, material = new_material(GLOW_MODEL_MATERIAL_NAME)
     material.set_editor_property("used_with_instanced_static_meshes", True)
     edit, node = material_nodes(material)

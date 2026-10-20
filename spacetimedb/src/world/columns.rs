@@ -2,7 +2,7 @@
 
 use spacetimedb::{ReducerContext, Table};
 
-use super::{new_map::check_generated_for, section::section, world};
+use super::{new_map::check_generated_for, section, world};
 use crate::server_owner::require_owner;
 
 #[spacetimedb::table(
@@ -21,13 +21,18 @@ pub struct GeneratedColumn {
 
 pub(super) fn reconcile(ctx: &ReducerContext, world_id: u32, chunk_x: i32, chunk_z: i32) {
     let key = (world_id, chunk_x, chunk_z);
-    let exists = ctx.db.section().by_position().filter((world_id, chunk_x, chunk_z, 0u8)).next().is_some();
+    let exists = section::column_stored(ctx, world_id, chunk_x, chunk_z);
     let marker = ctx.db.generated_column().by_position().filter(key).next();
     match (exists, marker) {
         (true, None) => { ctx.db.generated_column().insert(GeneratedColumn { id: 0, world_id, chunk_x, chunk_z }); }
         (false, Some(row)) => { ctx.db.generated_column().id().delete(row.id); }
         _ => {}
     }
+}
+
+/// Whether any chunk column of the world has a receipt.
+pub(super) fn any_in(ctx: &ReducerContext, world_id: u32) -> bool {
+    ctx.db.generated_column().by_position().filter(world_id).next().is_some()
 }
 
 pub(super) fn remove_all(ctx: &ReducerContext, world_id: u32) {
@@ -40,8 +45,8 @@ pub(super) fn remove_column(ctx: &ReducerContext, world_id: u32, chunk_x: i32, c
 
 pub(super) fn rebuild_after_clear(ctx: &ReducerContext, world_id: u32) {
     remove_all(ctx, world_id);
-    for row in ctx.db.section().by_position().filter(world_id).filter(|row| row.level == 0) {
-        ctx.db.generated_column().insert(GeneratedColumn { id: 0, world_id, chunk_x: row.chunk_x, chunk_z: row.chunk_z });
+    for (chunk_x, chunk_z) in section::stored_columns(ctx, world_id) {
+        ctx.db.generated_column().insert(GeneratedColumn { id: 0, world_id, chunk_x, chunk_z });
     }
 }
 

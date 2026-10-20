@@ -184,8 +184,9 @@ void UVoxelTerrainSubsystem::CommitGeneratedColumn(FVoxelGeneratedColumn Column)
 	const FIntPoint Position = Column.Column;
 	GeneratedColumns.Add(Position);
 	for (auto& Section : Column.Sections) { InstallGeneratedSection(Position, MoveTemp(Section)); }
+	// Players' edits are not in the generated surfaces: those columns are scanned from what is stored.
 	if (!IsColumnEdited(Position)) { ColumnSurfaces.Add(Position, MoveTemp(Column.Surfaces)); }
-	else { ColumnSurfaces.Remove(Position); }
+	else { StoreColumnSurfaces(Position); }
 	const auto* Levels = StoredLevelsByColumn.Find(Position);
 	if (Levels) { for (int32 Level : *Levels) { RequestMeshWithNeighbors(FSectionKey(Position.X, Level, Position.Y)); } }
 	OnColumnsChanged.Broadcast(FIntRect(Position, Position + FIntPoint(1, 1)));

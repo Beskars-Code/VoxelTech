@@ -34,7 +34,7 @@
 #include "ModuleBindings/Reducers/SetWorldSeed.g.h"
 #include "ModuleBindings/Reducers/SpawnCreature.g.h"
 #include "ModuleBindings/Reducers/SplitStack.g.h"
-#include "ModuleBindings/Reducers/SubmitSections.g.h"
+#include "ModuleBindings/Reducers/SubmitColumns.g.h"
 #include "ModuleBindings/Reducers/SyncContent.g.h"
 #include "ModuleBindings/Reducers/UseBucket.g.h"
 #include "ModuleBindings/Types/BlockPaletteType.g.h"
@@ -42,7 +42,7 @@
 #include "ModuleBindings/Types/BookmarkType.g.h"
 #include "ModuleBindings/Types/ChatMessageType.g.h"
 #include "ModuleBindings/Types/ChatReplyType.g.h"
-#include "ModuleBindings/Types/ColumnSectionType.g.h"
+#include "ModuleBindings/Types/ColumnSectionsType.g.h"
 #include "ModuleBindings/Types/ContainerType.g.h"
 #include "ModuleBindings/Types/CraftJobType.g.h"
 #include "ModuleBindings/Types/CreatureRouteType.g.h"
@@ -194,7 +194,7 @@ enum class EReducerTag : uint8
     SetWorldSeed,
     SpawnCreature,
     SplitStack,
-    SubmitSections,
+    SubmitColumns,
     SyncContent,
     UseBucket
 };
@@ -208,7 +208,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FAddBookmarkArgs, FAttackCreatureArgs, FBackfillGeneratedColumnsArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FDropItemArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSetWorldSeedArgs, FSpawnCreatureArgs, FSplitStackArgs, FSubmitSectionsArgs, FSyncContentArgs, FUseBucketArgs> Data;
+    TVariant<FAddBookmarkArgs, FAttackCreatureArgs, FBackfillGeneratedColumnsArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FDropItemArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSetWorldSeedArgs, FSpawnCreatureArgs, FSplitStackArgs, FSubmitColumnsArgs, FSyncContentArgs, FUseBucketArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -568,20 +568,20 @@ public:
         return Data.Get<FSplitStackArgs>();
     }
 
-    static FReducer SubmitSections(const FSubmitSectionsArgs& Value)
+    static FReducer SubmitColumns(const FSubmitColumnsArgs& Value)
     {
         FReducer Out;
-        Out.Tag = EReducerTag::SubmitSections;
-        Out.Data.Set<FSubmitSectionsArgs>(Value);
-        Out.ReducerName = TEXT("submit_sections");
+        Out.Tag = EReducerTag::SubmitColumns;
+        Out.Data.Set<FSubmitColumnsArgs>(Value);
+        Out.ReducerName = TEXT("submit_columns");
         return Out;
     }
 
-    FORCEINLINE bool IsSubmitSections() const { return Tag == EReducerTag::SubmitSections; }
-    FORCEINLINE FSubmitSectionsArgs GetAsSubmitSections() const
+    FORCEINLINE bool IsSubmitColumns() const { return Tag == EReducerTag::SubmitColumns; }
+    FORCEINLINE FSubmitColumnsArgs GetAsSubmitColumns() const
     {
-        ensureMsgf(IsSubmitSections(), TEXT("Reducer does not hold SubmitSections!"));
-        return Data.Get<FSubmitSectionsArgs>();
+        ensureMsgf(IsSubmitColumns(), TEXT("Reducer does not hold SubmitColumns!"));
+        return Data.Get<FSubmitColumnsArgs>();
     }
 
     static FReducer SyncContent(const FSyncContentArgs& Value)
@@ -665,8 +665,8 @@ public:
             return GetAsSpawnCreature() == Other.GetAsSpawnCreature();
         case EReducerTag::SplitStack:
             return GetAsSplitStack() == Other.GetAsSplitStack();
-        case EReducerTag::SubmitSections:
-            return GetAsSubmitSections() == Other.GetAsSubmitSections();
+        case EReducerTag::SubmitColumns:
+            return GetAsSubmitColumns() == Other.GetAsSubmitColumns();
         case EReducerTag::SyncContent:
             return GetAsSyncContent() == Other.GetAsSyncContent();
         case EReducerTag::UseBucket:
@@ -971,16 +971,16 @@ private:
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
-    static FReducer SubmitSections(const FSubmitSectionsArgs& Value) {
-        return FReducer::SubmitSections(Value);
+    static FReducer SubmitColumns(const FSubmitColumnsArgs& Value) {
+        return FReducer::SubmitColumns(Value);
     }
 
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
-    static bool IsSubmitSections(const FReducer& Reducer) { return Reducer.IsSubmitSections(); }
+    static bool IsSubmitColumns(const FReducer& Reducer) { return Reducer.IsSubmitColumns(); }
 
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
-    static FSubmitSectionsArgs GetAsSubmitSections(const FReducer& Reducer) {
-        return Reducer.GetAsSubmitSections();
+    static FSubmitColumnsArgs GetAsSubmitColumns(const FReducer& Reducer) {
+        return Reducer.GetAsSubmitColumns();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -1848,23 +1848,21 @@ public:
     bool InvokeSplitStack(const FReducerEventContext& Context, const USplitStackReducer* Args);
     bool InvokeSplitStackWithArgs(const FReducerEventContext& Context, const FSplitStackArgs& Args);
 
-    DECLARE_DYNAMIC_MULTICAST_DELEGATE_SixParams(
-        FSubmitSectionsHandler,
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(
+        FSubmitColumnsHandler,
         const FReducerEventContext&, Context,
         uint32, WorldId,
         uint64, Seed,
-        int32, ChunkX,
-        int32, ChunkZ,
-        const TArray<FColumnSectionType>&, Sections
+        const TArray<FColumnSectionsType>&, Columns
     );
     // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
-    FSubmitSectionsHandler OnSubmitSections;
+    FSubmitColumnsHandler OnSubmitColumns;
 
     // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
-    void SubmitSections(const uint32 WorldId, const uint64 Seed, const int32 ChunkX, const int32 ChunkZ, const TArray<FColumnSectionType>& Sections);
+    void SubmitColumns(const uint32 WorldId, const uint64 Seed, const TArray<FColumnSectionsType>& Columns);
 
-    bool InvokeSubmitSections(const FReducerEventContext& Context, const USubmitSectionsReducer* Args);
-    bool InvokeSubmitSectionsWithArgs(const FReducerEventContext& Context, const FSubmitSectionsArgs& Args);
+    bool InvokeSubmitColumns(const FReducerEventContext& Context, const USubmitColumnsReducer* Args);
+    bool InvokeSubmitColumnsWithArgs(const FReducerEventContext& Context, const FSubmitColumnsArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
         FSyncContentHandler,

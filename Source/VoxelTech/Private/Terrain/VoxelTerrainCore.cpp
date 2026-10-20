@@ -3,6 +3,7 @@
 #include "Engine/Texture2D.h"
 #include "Bridge/VoxelBridgeConversions.h"
 #include "voxeltech_bridge.h"
+#include "VoxelLightWorld.h"
 
 static_assert(sizeof(FVoxelCachedSectionVertex) == 52);
 static_assert(static_cast<uint8>(EFacingType::Up) == VT_FACING_UP && static_cast<uint8>(EFacingType::West) == VT_FACING_WEST,
@@ -128,12 +129,7 @@ void FVoxelTerrainCore::ReadBlock(uint16 Number)
 	const VtLight Light = vt_terrain_light(Terrain, Number);
 	if (Light.level > 0)
 	{
-		FVoxelBlockLight& Kept = Lights.Add(Number, {Light.level, FColor(Light.color[0], Light.color[1], Light.color[2]), Light.flicker});
-		for (int32 Facing = 0; Facing < Kept.Spots.Num(); ++Facing)
-		{
-			// Unreal's X, Y, Z are the world's x, z and height.
-			Kept.Spots[Facing] = FVector(Light.spots[Facing][0], Light.spots[Facing][2], Light.spots[Facing][1]);
-		}
+		Lights.Add(Number, {Light.level, FColor(Light.color[0], Light.color[1], Light.color[2]), Light.flicker});
 	}
 	if (vt_terrain_has_ambient_effects(Terrain, Number))
 	{
@@ -391,6 +387,15 @@ FVoxelDetailAtlas FVoxelTerrainCore::CreateDetailAtlas() const
 	Mip.BulkData.Unlock();
 	Atlas.Texture->UpdateResource();
 	return Atlas;
+}
+
+TArray<FVoxelLightBlock> FVoxelTerrainCore::LightBlocks() const
+{
+	static_assert(sizeof(FVoxelLightBlock) == sizeof(VtLightBlock), "FVoxelLightBlock mirrors VtLightBlock");
+	TArray<FVoxelLightBlock> Blocks;
+	Blocks.SetNumZeroed(static_cast<int32>(vt_terrain_light_blocks(Terrain, nullptr, 0)));
+	vt_terrain_light_blocks(Terrain, reinterpret_cast<VtLightBlock*>(Blocks.GetData()), Blocks.Num());
+	return Blocks;
 }
 
 FVoxelAtlasLayout FVoxelTerrainCore::AtlasLayout() const

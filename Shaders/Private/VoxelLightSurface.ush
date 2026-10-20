@@ -1,0 +1,16 @@
+// What the voxel lighting's shadow and lighting passes share about the surface at a pixel (include after
+// DeferredShadingCommon.ush and VoxelLightCommon.ush).
+
+#pragma once
+
+/** Whether a pixel holds a surface the lighting lights: not the sky, and not unlit (it glows by itself). */
+bool IsLitSurface(float DeviceZ, FGBufferData Surface)
+{
+	return DeviceZ > 0 && Surface.ShadingModelID != SHADINGMODELID_UNLIT;
+}
+
+/** A pixel's position in blocks from the block window's corner (CameraToWindow: the camera's position there). */
+float3 WindowPosition(float3 Translated, float3 CameraToWindow)
+{
+	return ToBlockAxes(Translated) / 100.0 + CameraToWindow;
+}

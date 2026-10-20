@@ -215,7 +215,6 @@ namespace
 			RenderScaleRow(),
 			QualityRow(LOCTEXT("Quality", "Quality"), &UGameUserSettings::GetOverallScalabilityLevel, &UGameUserSettings::SetOverallScalabilityLevel),
 			QualityRow(LOCTEXT("Shadows", "Shadows"), &UGameUserSettings::GetShadowQuality, &UGameUserSettings::SetShadowQuality),
-			QualityRow(LOCTEXT("Lighting", "Lighting"), &UGameUserSettings::GetGlobalIlluminationQuality, &UGameUserSettings::SetGlobalIlluminationQuality),
 			QualityRow(LOCTEXT("Reflections", "Reflections"), &UGameUserSettings::GetReflectionQuality, &UGameUserSettings::SetReflectionQuality),
 			QualityRow(LOCTEXT("AntiAliasing", "Anti-aliasing"), &UGameUserSettings::GetAntiAliasingQuality, &UGameUserSettings::SetAntiAliasingQuality),
 			QualityRow(LOCTEXT("PostProcessing", "Post processing"), &UGameUserSettings::GetPostProcessingQuality, &UGameUserSettings::SetPostProcessingQuality),

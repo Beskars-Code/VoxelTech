@@ -1168,7 +1168,7 @@ bool URemoteReducers::InvokeSplitStackWithArgs(const FReducerEventContext& Conte
     return true;
 }
 
-void URemoteReducers::SubmitSections(const uint32 WorldId, const uint64 Seed, const int32 ChunkX, const int32 ChunkZ, const TArray<FColumnSectionType>& Sections)
+void URemoteReducers::SubmitColumns(const uint32 WorldId, const uint64 Seed, const TArray<FColumnSectionsType>& Columns)
 {
     if (!Conn)
     {
@@ -1176,41 +1176,41 @@ void URemoteReducers::SubmitSections(const uint32 WorldId, const uint64 Seed, co
         return;
     }
 
-	FSubmitSectionsArgs ReducerArgs(WorldId, Seed, ChunkX, ChunkZ, Sections);
-	const uint32 RequestId = Conn->CallReducerTyped(TEXT("submit_sections"), ReducerArgs);
-	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SubmitSections(ReducerArgs)); }
+	FSubmitColumnsArgs ReducerArgs(WorldId, Seed, Columns);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("submit_columns"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::SubmitColumns(ReducerArgs)); }
 }
 
-bool URemoteReducers::InvokeSubmitSections(const FReducerEventContext& Context, const USubmitSectionsReducer* Args)
+bool URemoteReducers::InvokeSubmitColumns(const FReducerEventContext& Context, const USubmitColumnsReducer* Args)
 {
-    if (!OnSubmitSections.IsBound())
+    if (!OnSubmitColumns.IsBound())
     {
         // Handle unhandled reducer error
         if (InternalOnUnhandledReducerError.IsBound())
         {
             // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
             // For now, just broadcast any error
-            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SubmitSections"));
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SubmitColumns"));
         }
         return false;
     }
 
-    OnSubmitSections.Broadcast(Context, Args->WorldId, Args->Seed, Args->ChunkX, Args->ChunkZ, Args->Sections);
+    OnSubmitColumns.Broadcast(Context, Args->WorldId, Args->Seed, Args->Columns);
     return true;
 }
 
-bool URemoteReducers::InvokeSubmitSectionsWithArgs(const FReducerEventContext& Context, const FSubmitSectionsArgs& Args)
+bool URemoteReducers::InvokeSubmitColumnsWithArgs(const FReducerEventContext& Context, const FSubmitColumnsArgs& Args)
 {
-    if (!OnSubmitSections.IsBound())
+    if (!OnSubmitColumns.IsBound())
     {
         if (InternalOnUnhandledReducerError.IsBound())
         {
-            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SubmitSections"));
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for SubmitColumns"));
         }
         return false;
     }
 
-    OnSubmitSections.Broadcast(Context, Args.WorldId, Args.Seed, Args.ChunkX, Args.ChunkZ, Args.Sections);
+    OnSubmitColumns.Broadcast(Context, Args.WorldId, Args.Seed, Args.Columns);
     return true;
 }
 
@@ -1525,10 +1525,10 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
         Reducers->InvokeSplitStackWithArgs(Context, Args);
         return;
     }
-    if (ReducerName == TEXT("submit_sections"))
+    if (ReducerName == TEXT("submit_columns"))
     {
-        FSubmitSectionsArgs Args = ReducerEvent.Reducer.GetAsSubmitSections();
-        Reducers->InvokeSubmitSectionsWithArgs(Context, Args);
+        FSubmitColumnsArgs Args = ReducerEvent.Reducer.GetAsSubmitColumns();
+        Reducers->InvokeSubmitColumnsWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("sync_content"))

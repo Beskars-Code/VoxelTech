@@ -1,0 +1,162 @@
+// Lights every opaque surface Unreal drew this frame (after its base pass, before its own lights), the way Minecraft
+// shader packs do: the sky's light and colored block light by the light levels around the surface, and the sun or
+// moon through the traced shadows. Light levels hold out to SPREAD_FADE_START blocks from the camera and fade to the
+// far fallback (FallbackSkyLevel) by SPREAD_FADE_END, which moves smoothly with the camera. Adds to scene color; the
+// debug views (voxel.Light.Debug) replace it instead.
+
+#include "/Engine/Private/Common.ush"
+#include "/Engine/Private/DeferredShadingCommon.ush"
+#include "VoxelLightCommon.ush"
+#include "VoxelLightSurface.ush"
+
+Texture3D<uint> Light;
+Texture2D<float2> Shadow;
+float3 CameraToWindow;
+/** Toward the light, in Unreal's axes (the surface normals' axes). */
+float3 TowardLight;
+float3 LightColor;
+float3 SkyAmbient;
+float3 BlockLightColor;
+uint ShadowScale;
+uint2 ShadowSize;
+uint2 ViewMin;
+uint DebugMode;
+
+/** Minecraft's brightness curve: a light level (0 to 15) to its share of full light, dim fast below the top levels. */
+float Brightness(float Level)
+{
+	const float Share = saturate(Level / 15.0);
+	return Share / (4.0 - 3.0 * Share);
+}
+
+/** A cell's light levels (sky, red, green, blue): stored inside the block window, the far fallback outside. */
+float4 CellLight(int3 Relative)
+{
+	const int3 World = Relative + WindowMinBlock;
+	if (InBlockWindow(World)) { return float4(UnpackLight(Light.Load(int4(WrapInt3(World, WINDOW_BLOCKS), 0)))); }
+	return float4(FallbackSkyLevel(World), 0, 0, 0);
+}
+
+/** The spread light levels at a point (blocks from the window's corner), blended between the eight nearest cell centers. */
+float4 SpreadLevels(float3 Position)
+{
+	const float3 Corner = Position - 0.5;
+	const int3 Base = (int3)floor(Corner);
+	const float3 Blend = Corner - Base;
+	float4 Sum = 0;
+	[unroll]
+	for (int Index = 0; Index < 8; ++Index)
+	{
+		const int3 Offset = int3(Index & 1, (Index >> 1) & 1, Index >> 2);
+		const float3 Weights = lerp(1.0 - Blend, Blend, float3(Offset));
+		Sum += Weights.x * Weights.y * Weights.z * CellLight(Base + Offset);
+	}
+	return Sum;
+}
+
+/** How much the spread levels count at a point, by how far it is from the camera along any axis: all of them near,
+ *  none past SPREAD_FADE_END, where only the fallback is. */
+float SpreadShare(float3 Position)
+{
+	const float3 Away = abs(Position - CameraToWindow);
+	const float Farthest = max(Away.x, max(Away.y, Away.z));
+	return saturate((SPREAD_FADE_END - Farthest) / (SPREAD_FADE_END - SPREAD_FADE_START));
+}
+
+/** The light levels at a point: the spread ones near the camera, fading to the far fallback. */
+float4 LightLevels(float3 Position)
+{
+	const float Share = SpreadShare(Position);
+	const float4 Far = float4(FallbackSkyLevel((int3)floor(Position) + WindowMinBlock), 0, 0, 0);
+	return Share > 0 ? lerp(Far, SpreadLevels(Position), Share) : Far;
+}
+
+/** The traced shadow at a full-resolution pixel: from the half-resolution trace, blended over its four nearest
+ *  samples weighted by how close their depth is, so shadows keep to the edges of things. */
+float ShadowAt(uint2 Pixel, float SceneDepth)
+{
+	const float2 Position = float2(Pixel - ViewMin) / ShadowScale;
+	const int2 Base = (int2)floor(Position);
+	const float2 Blend = Position - Base;
+	float Sum = 0;
+	float Total = 0;
+	[unroll]
+	for (int Index = 0; Index < 4; ++Index)
+	{
+		const int2 Offset = int2(Index & 1, Index >> 1);
+		const float2 Sample = Shadow.Load(int3(clamp(Base + Offset, int2(0, 0), int2(ShadowSize) - 1), 0));
+		const float2 Weights = lerp(1.0 - Blend, Blend, float2(Offset));
+		const float Weight = Weights.x * Weights.y * exp(-abs(Sample.y - SceneDepth) / (SceneDepth * 0.02 + 1.0)) + 1e-4;
+		Sum += Sample.x * Weight;
+		Total += Weight;
+	}
+	return Sum / Total;
+}
+
+/** GGX specular with Smith visibility and Schlick's Fresnel. */
+float3 Specular(FGBufferData Surface, float3 N, float3 V, float3 L)
+{
+	const float3 H = normalize(V + L);
+	const float NoH = saturate(dot(N, H));
+	const float NoV = saturate(abs(dot(N, V)) + 1e-5);
+	const float NoL = saturate(dot(N, L));
+	const float VoH = saturate(dot(V, H));
+	const float A = max(Surface.Roughness * Surface.Roughness, 0.002);
+	const float A2 = A * A;
+	const float D = A2 / (PI * Pow2(NoH * NoH * (A2 - 1.0) + 1.0));
+	const float Vis = 0.5 / (NoL * (NoV * (1.0 - A) + A) + NoV * (NoL * (1.0 - A) + A) + 1e-5);
+	const float3 F = Surface.SpecularColor + (1.0 - Surface.SpecularColor) * Pow5(1.0 - VoH);
+	return D * Vis * F;
+}
+
+/** Light passing through thin things (leaves of a foliage material) to their back. */
+float3 Transmission(FGBufferData Surface, float3 N, float3 V, float3 L)
+{
+	const bool bThin = Surface.ShadingModelID == SHADINGMODELID_TWOSIDED_FOLIAGE || Surface.ShadingModelID == SHADINGMODELID_SUBSURFACE;
+	const float Wrap = saturate((-dot(N, L) + 0.5) / 2.25);
+	const float Forward = pow(saturate(-dot(V, L)), 4.0);
+	return bThin ? ExtractSubsurfaceColor(Surface) * Wrap * (0.3 + Forward) / PI : 0;
+}
+
+/** The sky's light and block light reaching the surface, by its light levels. */
+float3 AmbientLight(FGBufferData Surface, float4 Levels)
+{
+	const float3 BlockShare = float3(Brightness(Levels.y), Brightness(Levels.z), Brightness(Levels.w));
+	return Surface.DiffuseColor / PI * (SkyAmbient * Brightness(Levels.x) + BlockLightColor * BlockShare) * Surface.GBufferAO;
+}
+
+/** The sun's or moon's light on the surface, through its traced shadow (Lit). */
+float3 DirectLight(FGBufferData Surface, float3 V, float Lit)
+{
+	const float3 N = Surface.WorldNormal;
+	const float NoL = saturate(dot(N, TowardLight));
+	return ((Surface.DiffuseColor / PI + Specular(Surface, N, V, TowardLight)) * NoL + Transmission(Surface, N, V, TowardLight)) * LightColor * Lit;
+}
+
+/** What the pass shows: the lit scene, or the debug view voxel.Light.Debug asks for (the traced shadow, the sky level,
+ *  the block levels, ambient light only, direct light only). */
+float3 ShownColor(float3 Ambient, float3 Direct, float Lit, float4 Levels)
+{
+	if (DebugMode == 1) { return Lit; }
+	if (DebugMode == 2) { return Levels.x / 15.0; }
+	if (DebugMode == 3) { return Levels.yzw / 15.0; }
+	if (DebugMode == 4) { return Ambient; }
+	if (DebugMode == 5) { return Direct; }
+	return Ambient + Direct;
+}
+
+void CompositePS(float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
+{
+	const uint2 Pixel = (uint2)SvPosition.xy;
+	const float DeviceZ = SceneTexturesStruct.SceneDepthTexture.Load(int3(Pixel, 0)).r;
+	const FGBufferData Surface = GetGBufferData(SvPosition.xy * View.BufferSizeAndInvSize.zw);
+	if (!IsLitSurface(DeviceZ, Surface)) { discard; }
+	const float3 Translated = SvPositionToTranslatedWorld(float4(SvPosition.xy, DeviceZ, 1));
+	// Half a block off the surface: the air the face looks into, so faces in a corner are a little darker.
+	const float4 Levels = LightLevels(WindowPosition(Translated, CameraToWindow) + ToBlockAxes(Surface.WorldNormal) * 0.5);
+	const float Lit = ShadowAt(Pixel, ConvertFromDeviceZ(DeviceZ));
+	const float3 Ambient = AmbientLight(Surface, Levels);
+	const float3 Direct = DirectLight(Surface, normalize(View.TranslatedWorldCameraOrigin - Translated), Lit);
+	// Scene color is stored pre-exposed.
+	OutColor = float4(ShownColor(Ambient, Direct, Lit, Levels) * View.PreExposure, 0);
+}

@@ -13,7 +13,14 @@ use crate::module_bindings::*;
 
 const WAIT: Duration = Duration::from_secs(30);
 const GAME_CONFIG: &str = "Config/DefaultGame.ini";
+/// The most chunk columns one `submit_columns` call carries: one journal window, stored in one transaction.
+const COLUMNS_PER_CALL: usize = 16;
+const BLOCKS_PER_SECTION: usize = (content::SECTION_BLOCKS * content::SECTION_BLOCKS * content::SECTION_BLOCKS) as usize;
 type KnownColumns = Arc<Mutex<HashSet<(i32, i32)>>>;
+
+/// The server address and database `connect` reached last, for owner SQL: client bindings leave private tables out,
+/// so recovery reads the packed `generated_section` table through `spacetime sql` as the owner.
+static CONNECTED: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 /// The server address and database name the game uses, from its config.
 pub fn server_address() -> Result<(String, String), String> {
@@ -57,6 +64,7 @@ pub fn connect(uri: &str, database: &str, token: String) -> Result<DbConnection,
     conn.run_threaded();
     let identity = receiver.recv_timeout(WAIT).map_err(|_| format!("timed out connecting to {uri}"))??;
     println!("connected to {database} as {identity}");
+    *CONNECTED.lock().expect("connection target lock poisoned") = Some((uri.to_string(), database.to_string()));
     Ok(conn)
 }
 
@@ -234,14 +242,15 @@ fn track_columns(conn: &DbConnection, world: &PublishedWorld) {
     });
 }
 
-/// Read-only discovery for one-off extension and dry-run commands. The moving
-/// follower uses scalar receipt tiles instead.
+/// Read-only discovery for one-off extension and dry-run commands: the generation receipts in the area, and the
+/// bottom sections still in `section` (edited, or old land not packed yet). The moving follower uses scalar receipt
+/// tiles instead.
 pub fn watch_columns(conn: &DbConnection, world: &PublishedWorld, center: (i32, i32), radius: i32) -> Result<SubscriptionHandle, String> {
-    let query = format!(
-        "SELECT * FROM section WHERE world_id = {} AND level = 0 AND chunk_x >= {} AND chunk_x <= {} AND chunk_z >= {} AND chunk_z <= {}",
+    let area = format!(
+        "world_id = {} AND chunk_x >= {} AND chunk_x <= {} AND chunk_z >= {} AND chunk_z <= {}",
         world.world_id, center.0 - radius, center.0 + radius, center.1 - radius, center.1 + radius,
     );
-    subscribe_queries(conn, vec![query])
+    subscribe_queries(conn, vec![format!("SELECT * FROM generated_column WHERE {area}"), format!("SELECT * FROM section WHERE level = 0 AND {area}")])
 }
 
 pub fn watch_column_tile(conn: &DbConnection, world: &PublishedWorld, tile: (i32, i32)) -> Result<SubscriptionHandle, String> {
@@ -258,15 +267,16 @@ fn backfill_columns(conn: &DbConnection, world: &PublishedWorld, min: (i32, i32)
     })
 }
 
-/// Reads every level of one column for recovery, refusing any player-edited row.
+/// Reads every level of one column for recovery, refusing any player-edited row: the old unpacked rows still in
+/// `section`, and the packed rows of the private `generated_section` through owner SQL.
 pub fn column_sections(
     conn: &DbConnection,
     world_id: u32,
     position: (i32, i32),
 ) -> Result<Vec<GeneratedSection>, String> {
-    let query = format!("SELECT * FROM section WHERE world_id = {world_id} AND chunk_x = {} AND chunk_z = {}", position.0, position.1);
-    subscribe_queries(conn, vec![query])?;
-    conn.db.section().iter()
+    let column = format!("world_id = {world_id} AND chunk_x = {} AND chunk_z = {}", position.0, position.1);
+    subscribe_queries(conn, vec![format!("SELECT * FROM section WHERE {column}")])?;
+    let mut sections = conn.db.section().iter()
         .filter(|row| row.world_id == world_id && (row.chunk_x, row.chunk_z) == position)
         .map(|row| {
             if row.edited {
@@ -275,46 +285,86 @@ pub fn column_sections(
             let parts = row.parts.iter().map(|entry| SectionPart { cell: entry.cell, part: entry.part }).collect();
             Ok(GeneratedSection { chunk_x: row.chunk_x, chunk_z: row.chunk_z, level: row.level, blocks: row.blocks, parts })
         })
-        .collect()
+        .collect::<Result<Vec<_>, String>>()?;
+    for row in owner_rows(&format!("SELECT level, packed, parts FROM generated_section WHERE {column}"))? {
+        sections.push(packed_row(&row, position).map_err(|err| format!("column {position:?}: {err}"))?);
+    }
+    Ok(sections)
 }
 
-/// Sends the sections of each chunk column in one call, so the game receives one update per
-/// column, and waits until the server has answered each column. They are land of the map `seed`
-/// grows: the server refuses them once the map was replaced.
-pub fn submit_sections(conn: &DbConnection, world_id: u32, seed: u64, sections: Vec<GeneratedSection>) -> Result<(), String> {
-    let columns = by_column(sections);
-    let total = columns.len();
+/// One `[level, packed, parts]` row of owner SQL as a generated section.
+fn packed_row(row: &serde_json::Value, (chunk_x, chunk_z): (i32, i32)) -> Result<GeneratedSection, String> {
+    let level = row.get(0).and_then(serde_json::Value::as_u64).and_then(|level| u8::try_from(level).ok()).ok_or("a stored level is not a number")?;
+    let hex = row.get(1).and_then(serde_json::Value::as_str).ok_or("stored packed blocks are not hex")?;
+    let packed = (0..hex.len()).step_by(2)
+        .map(|at| hex.get(at..at + 2).and_then(|pair| u8::from_str_radix(pair, 16).ok()))
+        .collect::<Option<Vec<u8>>>()
+        .ok_or("stored packed blocks are not hex")?;
+    let blocks = sections::unpack(&packed, BLOCKS_PER_SECTION).map_err(|err| format!("level {level}: {err}"))?;
+    let parts = row.get(2).and_then(serde_json::Value::as_array).ok_or("stored parts are not a list")?
+        .iter()
+        .map(|entry| {
+            let field = |index| entry.get(index).and_then(serde_json::Value::as_u64).and_then(|value| u16::try_from(value).ok());
+            Some(SectionPart { cell: field(0)?, part: field(1)? })
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or("a stored part is not two numbers")?;
+    Ok(GeneratedSection { chunk_x, chunk_z, level, blocks, parts })
+}
+
+/// The rows of one query run by `spacetime sql` as the server owner (the CLI's login), on the database `connect`
+/// reached: private tables included.
+fn owner_rows(query: &str) -> Result<Vec<serde_json::Value>, String> {
+    let (uri, database) = CONNECTED.lock().expect("connection target lock poisoned").clone().ok_or("owner SQL needs a connection first")?;
+    let output = Command::new("spacetime")
+        .args(["sql", "--no-config", "--server", &uri, "--format", "json", &database, query])
+        .output()
+        .map_err(|err| format!("could not run the spacetime CLI: {err}"))?;
+    if !output.status.success() {
+        return Err(format!("spacetime sql failed: {}", String::from_utf8_lossy(&output.stderr).trim()));
+    }
+    let tables: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|err| format!("spacetime sql answered: {err}"))?;
+    tables.get(0).and_then(|table| table.get("rows")).and_then(serde_json::Value::as_array).cloned().ok_or_else(|| "spacetime sql answered no rows list".to_string())
+}
+
+/// Sends the sections packed (`sections::pack`), up to `COLUMNS_PER_CALL` chunk columns per call, and waits until the
+/// server has answered every call. A call stores all of its columns or none. They are land of the map `seed` grows:
+/// the server refuses them once the map was replaced.
+pub fn submit_sections(conn: &DbConnection, world_id: u32, seed: u64, generated: Vec<GeneratedSection>) -> Result<(), String> {
+    let mut columns = by_column(generated).into_iter().peekable();
     let (sender, receiver) = mpsc::channel();
-    for ((chunk_x, chunk_z), levels) in columns {
+    let mut calls = 0;
+    while columns.peek().is_some() {
+        let batch: Vec<ColumnSections> = columns.by_ref().take(COLUMNS_PER_CALL).collect();
+        let first = (batch[0].chunk_x, batch[0].chunk_z);
         let sender = sender.clone();
         conn.reducers
-            .submit_sections_then(world_id, seed, chunk_x, chunk_z, levels, move |_, result| {
-                drop(sender.send(((chunk_x, chunk_z), reducer_outcome(result))))
-            })
+            .submit_columns_then(world_id, seed, batch, move |_, result| drop(sender.send((first, reducer_outcome(result)))))
             .map_err(|err| err.to_string())?;
+        calls += 1;
     }
     let mut refused = 0;
-    for _ in 0..total {
-        let (position, outcome) = receiver.recv_timeout(WAIT).map_err(|_| "timed out waiting for the server".to_string())?;
+    for _ in 0..calls {
+        let (first, outcome) = receiver.recv_timeout(WAIT).map_err(|_| "timed out waiting for the server".to_string())?;
         if let Err(message) = outcome {
             refused += 1;
-            eprintln!("column {position:?} refused: {message}");
+            eprintln!("columns from {first:?} refused: {message}");
         }
     }
     if refused > 0 {
-        return Err(format!("the server refused {refused} of {total} columns"));
+        return Err(format!("the server refused {refused} of {calls} calls"));
     }
     Ok(())
 }
 
-fn by_column(sections: Vec<GeneratedSection>) -> BTreeMap<(i32, i32), Vec<ColumnSection>> {
+fn by_column(generated: Vec<GeneratedSection>) -> Vec<ColumnSections> {
     let mut columns: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    for section in sections {
+    for section in generated {
         let column = columns.entry((section.chunk_x, section.chunk_z)).or_default();
         let parts = section.parts.into_iter().map(|entry| CellPart { cell: entry.cell, part: entry.part }).collect();
-        column.push(ColumnSection { level: section.level, blocks: section.blocks, parts });
+        column.push(PackedSection { level: section.level, packed: sections::pack(&section.blocks), parts });
     }
-    columns
+    columns.into_iter().map(|((chunk_x, chunk_z), sections)| ColumnSections { chunk_x, chunk_z, sections }).collect()
 }
 
 fn reducer_outcome<E: std::fmt::Display>(result: Result<Result<(), String>, E>) -> Result<(), String> {

@@ -34,7 +34,7 @@ namespace
 {
 	/** Wait between staged steps that need a server answer first. */
 	constexpr float StepSeconds = 1.5f;
-	/** Wait after landing before measuring, so one-time warm-up (lighting and ray tracing data for new meshes) is not counted. -VoxelPlaytestSettle=N overrides it. */
+	/** Wait after landing before measuring, so one-time warm-up (the voxel lighting reading and spreading light for new terrain) is not counted. -VoxelPlaytestSettle=N overrides it. */
 	constexpr float DefaultSettleSeconds = 8.f;
 	/** How long frame timing is recorded. */
 	constexpr float MeasureSeconds = 5.f;
@@ -492,7 +492,7 @@ void UVoxelPlaytestSubsystem::Finish()
 	GetWorld()->GetSubsystem<UVoxelHorizonSubsystem>()->LogWorkStats();
 	GEngine->Exec(GetWorld(), TEXT("StopFPSChart"));
 	GEngine->Exec(GetWorld(), TEXT("ProfileGPU"));
-	FScreenshotRequest::RequestScreenshot(ScreenshotPath, bShowScreens, false);
+	FScreenshotRequest::RequestScreenshot(ScreenshotPath, ShowsScreens(), false);
 	UE_LOG(LogVoxelPlaytest, Log, TEXT("Screenshot requested: %s"), *ScreenshotPath);
 	const uint64 QuitFrame = GFrameCounter + ProfileFrames;
 	const double QuitBy = GetWorld()->GetTimeSeconds() + ScreenshotTimeoutSeconds;
@@ -505,6 +505,11 @@ void UVoxelPlaytestSubsystem::Finish()
 		GetWorld()->GetTimerManager().ClearTimer(Timer);
 		FPlatformMisc::RequestExit(false);
 	}, 0.05f, true);
+}
+
+bool UVoxelPlaytestSubsystem::ShowsScreens() const
+{
+	return bShowScreens && !FParse::Param(FCommandLine::Get(), TEXT("VoxelPlaytestNoScreens"));
 }
 
 bool UVoxelPlaytestSubsystem::FireBeforeScreenshot()
@@ -549,7 +554,7 @@ void UVoxelPlaytestSubsystem::CaptureLoadingFrame()
 	const FString Name = FString::Printf(TEXT("%s_load_%04dms.png"), *FPaths::GetBaseFilename(ScreenshotPath), FMath::RoundToInt32(Target * 1000.0));
 	const FString Path = FPaths::Combine(FPaths::GetPath(ScreenshotPath), Name);
 	LoadingCapture.bPending = true;
-	FScreenshotRequest::RequestScreenshot(Path, bShowScreens, false, false, FIntRect(), true);
+	FScreenshotRequest::RequestScreenshot(Path, ShowsScreens(), false, false, FIntRect(), true);
 	UE_LOG(LogVoxelPlaytest, Log, TEXT("Loading-frame capture requested target=%.2fs actual=%.3fs path=%s"), Target, Elapsed, *Path);
 }
 
@@ -668,7 +673,7 @@ bool UVoxelPlaytestSubsystem::AwaitHorizonTourCapture(double Elapsed)
 	const FString Name = FString::Printf(TEXT("%s_tour_%d.png"), *FPaths::GetBaseFilename(ScreenshotPath), HorizonTour.Stage);
 	const FString Path = FPaths::Combine(FPaths::GetPath(ScreenshotPath), Name);
 	HorizonTour.Capture = ETourCapture::Pending;
-	FScreenshotRequest::RequestScreenshot(Path, bShowScreens, false, false, FIntRect(), true);
+	FScreenshotRequest::RequestScreenshot(Path, ShowsScreens(), false, false, FIntRect(), true);
 	UE_LOG(LogVoxelPlaytest, Log, TEXT("Horizon tour capture %d requested at %.3fs (stage %.3fs): %s"), HorizonTour.Stage, FPlatformTime::Seconds() - HorizonTour.Started, Elapsed, *Path);
 	return true;
 }
@@ -847,7 +852,7 @@ void UVoxelPlaytestSubsystem::SaveShot()
 		Shots.ProcessedHandle = FScreenshotRequest::OnScreenshotRequestProcessed().AddUObject(this, &UVoxelPlaytestSubsystem::ShotProcessed);
 	}
 	Shots.bPending = true;
-	FScreenshotRequest::RequestScreenshot(Path, bShowScreens, false);
+	FScreenshotRequest::RequestScreenshot(Path, ShowsScreens(), false);
 	UE_LOG(LogVoxelPlaytest, Log, TEXT("Shot %s: screenshot requested: %s"), *Shot.Name, *Path);
 }
 

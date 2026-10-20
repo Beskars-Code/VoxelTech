@@ -74,8 +74,8 @@ namespace
 
 	/**
 	 * Draws one creature: its mesh and one buffer of its parts' placements, the newest pose and the one before
-	 * (motion vectors), rewritten when the game sends a pose. Drawing only reads them, so the main view and the
-	 * shadows may gather it at once.
+	 * (motion vectors), rewritten when the game sends a pose. Drawing only reads them, so several views
+	 * may gather it at once.
 	 */
 	class FVoxelCreatureSceneProxy final : public FPrimitiveSceneProxy
 	{
@@ -89,7 +89,7 @@ namespace
 			MaterialProxy = (Material ? Material : UMaterial::GetDefaultMaterial(MD_Surface))->GetRenderProxy();
 			// Its parts move every frame without the primitive moving: it always writes motion vectors.
 			bAlwaysHasVelocity = true;
-			// Its transforms come from the GPU scene, which virtual shadow maps need to draw its shadow.
+			// Its transforms come from the GPU scene.
 			EnableGPUSceneSupportFlags();
 		}
 
@@ -237,11 +237,13 @@ void UVoxelCreatureMeshComponent::SetParts(const TArray<FVoxelPartMesh>& Parts, 
 	TSharedRef<FVoxelCreatureMeshData, ESPMode::ThreadSafe> Data = MakeShared<FVoxelCreatureMeshData, ESPMode::ThreadSafe>();
 	Data->PartCount = Parts.Num();
 	FBox Rest(ForceInit);
+	PartBounds.Reset(Parts.Num());
 	for (int32 Part = 0; Part < Parts.Num(); ++Part)
 	{
 		const FVoxelPartMesh& Piece = Parts[Part];
 		const uint32 First = static_cast<uint32>(Data->Vertices.Num());
 		const FVector Joint = RestJoints.IsValidIndex(Part) ? RestJoints[Part] : FVector::ZeroVector;
+		PartBounds.Add(FBox(Piece.Vertices));
 		for (int32 Index = 0; Index < Piece.Vertices.Num(); ++Index)
 		{
 			FVoxelCreatureVertex& Vertex = Data->Vertices.AddDefaulted_GetRef();
@@ -262,19 +264,31 @@ void UVoxelCreatureMeshComponent::SetParts(const TArray<FVoxelPartMesh>& Parts, 
 	if (Pose.Num() != Data->PartCount * PlacementFloats)
 	{
 		Pose.Reset();
+		Placements.Reset();
 	}
 	UpdateBounds();
 	MarkRenderStateDirty();
 }
 
-void UVoxelCreatureMeshComponent::SetPose(const TArray<FTransform>& Placements)
+void UVoxelCreatureMeshComponent::SetPose(const TArray<FTransform>& NewPlacements)
 {
-	Pose.Reset(Placements.Num() * PlacementFloats);
-	for (const FTransform& Placement : Placements)
+	Pose.Reset(NewPlacements.Num() * PlacementFloats);
+	for (const FTransform& Placement : NewPlacements)
 	{
 		AppendRows(Pose, Placement);
 	}
+	Placements = NewPlacements;
 	MarkRenderDynamicDataDirty();
+}
+
+void UVoxelCreatureMeshComponent::GetPartBoxes(TArray<FVoxelPartBox>& Out) const
+{
+	if (Placements.Num() != PartBounds.Num()) { return; }
+	const FTransform& Body = GetComponentTransform();
+	for (int32 Part = 0; Part < Placements.Num(); ++Part)
+	{
+		if (PartBounds[Part].IsValid) { Out.Add({Placements[Part] * Body, PartBounds[Part]}); }
+	}
 }
 
 void UVoxelCreatureMeshComponent::SendRenderDynamicData_Concurrent()

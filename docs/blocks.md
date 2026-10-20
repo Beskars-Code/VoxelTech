@@ -49,7 +49,7 @@ A broken file stops loading with the file name and the reason, for example `step
 | --- | --- |
 | `id` | `namespace:name`, lowercase letters, digits and underscores. Base game blocks use `voxeltech:`. Must be unique. |
 | `name` | The name players see. |
-| `opaque` | Optional, `true` by default. Set `false` for see-through blocks such as leaves or glass, so the blocks behind them still draw their faces. |
+| `opaque` | Optional, `true` by default. Set `false` for see-through blocks such as leaves or glass, so the blocks behind them still draw their faces. It also decides what stops light: see [Light](#light). |
 | `hardness` | Optional: seconds to break by hand in survival (plants 0, other blocks 1 by default), or `"unbreakable"` (bedrock). Creative breaks any block at once. |
 | `plant` | Optional, `false` by default. Set `true` for plants such as grass, flowers or bamboo: the game draws the block as its own voxel model (many copies at once, swaying in the wind) instead of block faces, and it never hides the blocks behind it. Leave most of the cube empty and let stems touch `y = 0`, since the plant stands on the block below. Biomes place plants with `ground_cover`. |
 | `passable` | Plants only. Optional, `true` by default: you walk through the plant. Set `false` for a plant that blocks you, such as cactus. |
@@ -200,7 +200,7 @@ Solid blocks tile: their noise, coats and spots repeat every block side, so a wa
 
 ## Glow
 
-A solid block can make some of its colors shine faintly by themselves, so ore spots show in a dark cave. Unlike [Light](#light), it casts no light on other blocks and adds no point light, so it costs nothing per placed block:
+A solid block can make some of its colors shine faintly by themselves, so ore spots show in a dark cave. Unlike [Light](#light), it casts no light on other blocks, so it costs nothing per placed block:
 
 ```json
 "glow": { "colors": ["iron_dark", "iron", "iron_light"], "strength": 0.12 }
@@ -211,7 +211,7 @@ A solid block can make some of its colors shine faintly by themselves, so ore sp
 | `colors` | Color names from the model (on a variant: its own colors or the shared ones). Voxels of those colors glow, and so do the raised details over them. |
 | `strength` | Above 0, at most 1: 1 shines as brightly as a lamp's glowing voxels. Ores use about 0.12, and their dark glints about 0.3. |
 
-The game shows the glow on the block's faces and its raised details alike. Up close it may tint nearby rock a little through the game's global lighting. Previews do not show it; check it in a dark place, for example at midnight with `-VoxelPlaytestTime=00:00`.
+The game shows the glow on the block's faces and its raised details alike. It does not light the rock beside it. Previews do not show it; check it in a dark place, for example at midnight with `-VoxelPlaytestTime=00:00`.
 
 ## Surface
 
@@ -269,7 +269,7 @@ A variant's `surface` goes on top of its block's: a preset or values replace the
 
 ## Light
 
-A block with `light` shines and lights the blocks around it (`definitions/blocks/lights/torch.json`, `lamp.json`):
+A block with `light` shines and lights the blocks around it, block by block as Minecraft's light does (`definitions/blocks/lights/torch.json`, `lamp.json`):
 
 ```json
 "light": { "level": 14, "color": "#ffb565", "glow": ["flame_core", "flame", "flame_edge", "ember"] }
@@ -277,12 +277,12 @@ A block with `light` shines and lights the blocks around it (`definitions/blocks
 
 | Field | Meaning |
 | --- | --- |
-| `level` | 1 to 15, as in Minecraft: how many blocks the light reaches. A torch is 14, the brightest lamp 15. |
-| `color` | The light's color, `#rrggbb`. |
+| `level` | 1 to 15, as in Minecraft: the light at the block itself, which drops by one for every block it spreads (a level 14 torch reaches 13 blocks out). A torch is 14, the brightest lamp 15. |
+| `color` | The light's color, `#rrggbb`. The level scaled by each channel gives the red, green and blue levels (a level 14 `#ffb565` gives 14, 10 and 6), and each spreads on its own, so a warm light turns redder toward its edge. |
 | `glow` | Optional color names from the block's shared `model.colors`: voxels of those colors shine (the flame, not the stick). Solid blocks and plants only. |
-| `flicker` | Optional, 0 by default: how much the light and the glowing voxels flicker together, like a flame, from 0 (steady) to 1 (dips to dark). A torch is 0.18. |
+| `flicker` | Optional, 0 by default: how much the glowing voxels flicker, like a flame, from 0 (steady) to 1 (dips to dark). A torch is 0.18. Only the flame model flickers (and the block's item icon, when its `icon` animation is `flicker`): the light the block gives stays steady. |
 
-The game gives each placed block with light a point light at a little above its middle (raised with a wall model's `shift` but kept in the middle of the block, half a block from the wall, so the wall is not blown out; see [Placement](#placement)), with shadows, and switches it off past 50 m. A solid block with light (a lamp) casts no shadows itself, or its own faces would hold its light in; other blocks still stop it. A light-giving plant (a torch) does not sway in the wind and casts no shadow, so the parts under its flame (a tall torch's collar) never throw a square onto the ground around it. Previews do not show the glow; see it in the game, for example with `/setblock 67 271 64 torch`.
+The game spreads each placed block's light through the blocks around the camera (`docs/lighting.md`); there is no Unreal point light per block. What stops it comes from the block definitions, never from code naming a block: an opaque block lets no light in, so a lamp shines from its own cell and walls and ground stop it; leaves and other see-through blocks (not opaque, not plants) pass light and lose one extra level; plants and torches pass it freely; water loses two extra levels a block. The same voxels decide the sun's and the moon's shadows: a full opaque cube shades everything behind it, while a partial block (leaves, a plant, a torch) casts the shadow of its shape, traced in cells an eighth of a block wide (a leaf block lets dappled light through; a plant's thin stem casts a thin shadow). A light-giving plant (a torch) does not sway in the wind. `blocktool light-blocks` prints what each variant gives and stops. Previews do not show the glow; see it in the game, for example with `/setblock 67 271 64 torch`.
 
 ## Placement
 
@@ -307,9 +307,9 @@ A tall torch (`definitions/blocks/lights/tall_torch.json`) only stands on tops, 
 | `stacks` | Optional, `false` by default; blocks that hang only on a `"top"`. It may also stand on a block of its own kind (sugar cane, bamboo, cactus), so cutting a stack breaks everything above the cut. |
 | `stands_on` | Optional; blocks that hang on a `"top"`. The blocks it may stand on, by block ID, variant ID or block tag (`["#voxeltech:fertile"]` for grass and flowers, `["#c:sands"]` for cactus); any solid block when left out. Players can only put it there, and biomes only grow it there. |
 | `replaceable` | Optional, `false` by default: a block placed in its cell replaces it, like grass and flowers. Without it the block stays (a torch). |
-| `shift` | Optional, `[0, 0, 0]` by default: how far the block's light and ambient effects move when it stands, in voxels (x east, y up, z south), from where they are in a one-block model. A tall torch's flame is 31 voxels above a torch's, so `torch_fire` plays at its tip. It stays within the model. |
+| `shift` | Optional, `[0, 0, 0]` by default: how far the block's ambient effects move when it stands, in voxels (x east, y up, z south), from where they are in a one-block model. A tall torch's flame is 31 voxels above a torch's, so `torch_fire` plays at its tip. It stays within the model. |
 | `wall` | Optional; plants only. How it looks on a wall: `steps` run instead of `model.steps`, with the same colors, drawn hanging on a south wall (its back against the cube's `z = 30` side) and facing north. The game turns it for the other walls. A variant's own steps run after them. Without `wall`, a block on a wall shows its own model, turned to face away from the wall. |
-| `wall.shift` | Optional, `[0, 0, 0]` by default: how far the block's ambient effects move on a wall, in voxels (x east, y up, z south), so they follow what moved, like a wall torch's flame. Its light only rises by the `y` part and stays half a block from the wall. |
+| `wall.shift` | Optional, `[0, 0, 0]` by default: how far the block's ambient effects move on a wall, in voxels (x east, y up, z south), so they follow what moved, like a wall torch's flame. |
 
 A placed block that hangs faces away from the block it hangs on: up on a top, north, east, south or west on a side. The world stores that facing beside the block. When the block it hangs on is broken, or `/setblock` replaces it with something that is not solid, it breaks too (and whatever hung on it), and in survival the player who broke the block gets it back (dropped where it stood when their inventory is full). Operators set a facing with `/setblock 67 271 64 torch north` (no hanging rules for cheats). `blocktool preview` draws the wall model beside the block (`<id>_wall.png`). A block is never placed into a cell holding a block that hangs, so holding the button never swaps one torch for another, unless that block is `replaceable`; water still gives way.
 
@@ -322,7 +322,7 @@ A block with a `size` above one cell (a tall torch, tall grass, prairie grass an
 - **Placing.** It goes in the cell the player aims at, like any block, and spreads from there toward its model's far corner, turned with its facing. Every cell must be inside the world, on generated land, and free (air, water or a `replaceable` plant, which gives way: tall grass goes whole), or nothing is placed and nothing is spent. Any block placed into a cell of tall grass removes all of it the same way. A block that hangs checks only the block behind the cell it was placed in.
 - **Storing.** Every cell holds the block's palette number and facing. Each section lists in `parts` which part of its block each later cell holds (part 0, the cell it was placed in, has no entry, like a block facing up). Parts count from the placed cell, x fastest, then z, then y, before turning (`Footprint` in `crates/content`).
 - **Breaking.** Breaking any of its cells breaks all of them, and in survival gives one item. It hangs by the cell it was placed in: when the block under a tall torch goes, the whole torch goes. `/setblock` on any of its cells removes all of them first.
-- **Drawing.** Only the cell it was placed in draws the model, gives the light and plays the effects. A block taking several cells is never turned at random like grass.
+- **Drawing.** Only the cell it was placed in draws the model and plays the effects. Every cell holds the block, and the lighting reads the palette number alone, so each of its cells gives the block's light. A block taking several cells is never turned at random like grass.
 - **Aiming.** Aiming at any of its cells tests the whole model from the cell it was placed in, and the outline covers all of it. The look panel shows `part N` on later cells.
 
 Only plants take several cells for now: solid blocks are drawn as one cube's faces. A bed or flagpole will need a solid big block (collision and faces), and a facing that follows the way the player looks.

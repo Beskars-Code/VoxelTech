@@ -1,7 +1,6 @@
 #include "Effects/VoxelEffectsSubsystem.h"
 
 #include "Camera/PlayerCameraManager.h"
-#include "Components/PointLightComponent.h"
 #include "Connection/VoxelConnectionSubsystem.h"
 #include "Effects/VoxelEffectsActor.h"
 #include "Engine/GameInstance.h"
@@ -21,29 +20,11 @@ namespace
 {
 	const TCHAR* EffectMaterialPath = TEXT("/Game/Effects/M_VoxelEffect.M_VoxelEffect");
 	const TCHAR* SeeThroughMaterialPath = TEXT("/Game/Effects/M_VoxelEffectSeeThrough.M_VoxelEffectSeeThrough");
-	/** Block lights flicker within this many centimeters of the camera; farther ones are too far to tell. */
-	constexpr double FlickerReach = 4000.0;
 	/** The longest step particles take at once, so a hitch never flings them. */
 	constexpr float LongestStep = 0.1f;
 
 	TAutoConsoleVariable<int32> CVarDraw(TEXT("voxel.Effects.Draw"), 1,
 		TEXT("1 draws effect particles; 0 hides them and stops spawning new ones, to compare a scene or its frame time without them."));
-
-	/**
-	 * How bright a flame is now, from 1 - Flicker to 1: a few sines at a phase from its block column, so
-	 * neighbors never flicker together. M_VoxelGlowModel (FLICKER_HLSL in Tools/assets/setup_editor_assets.py)
-	 * uses the same formula, so a torch's flame and its light dim together.
-	 */
-	float FlameBrightness(const FVector& Location, double Seconds, float Flicker)
-	{
-		const uint32 X = static_cast<uint32>(FMath::FloorToInt(Location.X / FVoxelTerrainCore::BlockSize));
-		const uint32 Y = static_cast<uint32>(FMath::FloorToInt(Location.Y / FVoxelTerrainCore::BlockSize));
-		const float Phase = static_cast<float>(((X * 73856093u) ^ (Y * 19349663u)) & 1023u) / 1024.f * UE_TWO_PI;
-		const float Time = static_cast<float>(Seconds);
-		const float Wave = 0.5f + 0.25f * FMath::Sin(Time * 9.1f + Phase) + 0.15f * FMath::Sin(Time * 15.7f + Phase * 2.3f)
-			+ 0.1f * FMath::Sin(Time * 27.3f + Phase * 4.1f);
-		return 1.f - Flicker * Wave;
-	}
 
 	/** voxel.Effects.Play <id>: plays an effect once on the ground 8 blocks in front of the camera, in the ground's colors. */
 	void PlayInFront(const TArray<FString>& Args, UWorld* World)
@@ -158,7 +139,6 @@ void UVoxelEffectsSubsystem::Tick(float DeltaTime)
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (!Core || !Actor || !Player || !Player->PlayerCameraManager) { return; }
 	const FVector Camera = Player->PlayerCameraManager->GetCameraLocation();
-	FlickerLights(Camera);
 	Actor->SetActorHiddenInGame(CVarDraw.GetValueOnGameThread() == 0);
 	if (Actor->IsHidden()) { return; }
 	const FVector Origin = Actor->Follow(Camera);
@@ -200,16 +180,6 @@ void UVoxelEffectsSubsystem::HandleBlocksRemoved(const TArray<FVoxelRemovedBlock
 		UE_LOG(LogVoxelEffects, Verbose, TEXT("Effects: block %u at %s broke"), Block.Number, *Block.Block.ToString());
 		Core->Trigger(EVoxelEffectTrigger::Break, Block.Block, Block.Number);
 	}
-}
-
-void UVoxelEffectsSubsystem::FlickerLights(const FVector& Camera) const
-{
-	const double Seconds = GetWorld()->GetTimeSeconds();
-	GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->ForEachFlickeringLight(Camera, FlickerReach,
-		[Seconds](UPointLightComponent& Light, float Intensity, float Flicker)
-		{
-			Light.SetIntensity(Intensity * FlameBrightness(Light.GetComponentLocation(), Seconds, Flicker));
-		});
 }
 
 FVector2f UVoxelEffectsSubsystem::Wind() const

@@ -12,6 +12,7 @@ mod direction;
 mod flat;
 mod fluid;
 mod greedy;
+mod light;
 mod mesh_data;
 mod part;
 mod section;
@@ -26,6 +27,7 @@ pub use fluid::{FluidSurfaceCell, fluid_corner_heights, fluid_padded_edge};
 use block_shape::{BlockShape, pack};
 pub use atlases::{DETAIL_ALPHA_PER_VOXEL, DETAIL_TILE_TEXELS, DetailsAtlas};
 pub use greedy::merge_faces;
+pub use light::{LightBlock, LightKind};
 pub use mesh_data::MeshData;
 pub use part::{mesh_creature_part, mesh_part};
 pub use section::PADDED_SIDE;
@@ -194,6 +196,12 @@ impl Mesher {
     /// The light a palette entry gives off, or `None` for one that gives none (and for air).
     pub fn light(&self, number: u16) -> Option<&BlockLight> {
         self.shape(number)?.light.as_ref()
+    }
+
+    /// How every palette number takes part in the voxel lighting, indexed by palette number (numbers without a block
+    /// are clear, like air).
+    pub fn light_blocks(&self) -> Vec<LightBlock> {
+        self.shapes.iter().map(|shape| shape.as_ref().map_or_else(LightBlock::default, LightBlock::of)).collect()
     }
 
     /// Whether some of a palette entry's colors glow (a lamp, lava): its tiles hold the glow in their alpha.

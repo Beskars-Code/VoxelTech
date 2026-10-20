@@ -15,7 +15,7 @@ It makes, in /Game/Weather:
 - M_VoxelLightning: lightning's lines and glows: a white-hot core in a soft
   glow of the bolt's color, shown as far as the leader has grown.
 - M_VoxelWetness: a decal around the player that makes wet ground darker and
-  shinier (Lumen reflects in it), from the weather map's green channel.
+  shinier (the voxel lighting's highlight and screen-space reflections show it), from the weather map's green channel.
 
 setup_editor_assets.py imports `add_wind` from here for the plant and leaves materials.
 """

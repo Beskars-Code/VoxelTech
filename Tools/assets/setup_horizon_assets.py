@@ -3,10 +3,11 @@
 UnrealEditor-Cmd.exe VoxelTech.uproject -run=pythonscript
     -script=Tools/assets/setup_horizon_assets.py -unattended -nosplash -nullrhi
 
-Far terrain (Source/VoxelTech/*/Horizon, after Voxy) is lit by Unreal like near terrain, with the same block
+Far terrain (Source/VoxelTech/*/Horizon, after Voxy) is lit by the voxel lighting like near terrain, with the same block
 textures, tint and surfaces (roughness, specular, metallic), so the two look alike where they meet. Both materials say they are used with the
 Virtual Heightfield Mesh: the far terrain's vertex factory (VoxelHorizonQuadVertexFactory) compiles only for
-materials that do, and nothing else in the project sets it.
+materials that do, and nothing else in the project sets it. Far water draws its own color, unlit, from MPC_Light
+(setup_lighting_assets.py, run it first): Fresnel between its deep color and the sky atmosphere's, and the light's glint.
 """
 
 import os
@@ -16,11 +17,13 @@ from pathlib import Path
 import unreal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import light_collection  # noqa: E402
 from tile_atlas import GLOW_STRENGTH, TILE_ATLAS_HLSL, tile_inputs  # noqa: E402
 
 SHADER_FOLDER = Path(__file__).parent / "shaders"
 SURFACE_LIBRARY = (SHADER_FOLDER / "surface.hlsl").read_text(encoding="utf-8").replace("/* VOXEL_TILE_ATLAS */", TILE_ATLAS_HLSL)
 COVERAGE_LIBRARY = (SHADER_FOLDER / "coverage.hlsl").read_text(encoding="utf-8")
+WATER_LIBRARY = (SHADER_FOLDER / "water.hlsl").read_text(encoding="utf-8")
 
 FOLDER = "/Game/Horizon"
 
@@ -56,15 +59,19 @@ if (Sky.y > 0.5)
 return color * light;
 """
 
-# Near water's waves (setup_editor_assets.py, WAVES_HLSL), calmed with distance, where they would only flicker.
-WAVES = """
-float2 p = WorldPos.xy / 100.0;
-float t = Time;
-float2 slope = 0.10 * float2(cos(p.x * 1.1 + t * 0.9), cos(p.y * 0.9 + t * 0.7));
-slope += 0.05 * float2(cos(p.x * 2.7 - p.y * 1.9 + t * 1.6), cos(p.y * 2.3 + p.x * 1.4 - t * 1.3));
-slope += 0.025 * float2(cos(p.x * 6.1 + p.y * 4.7 + t * 2.4), cos(p.y * 5.3 - p.x * 3.9 + t * 2.1));
-slope *= saturate((200000.0 - length(WorldPos.xy - Camera.xy)) / 160000.0);
-return normalize(float3(-slope.x, -slope.y, 1.0));
+# Far water, Unlit: near water's look (setup_editor_assets.py, NEAR_WATER_HLSL) without the scene behind it, which is too
+# far to matter: its deep color, the sky atmosphere mirrored by Fresnel, and the light's glint, with near water's waves.
+FAR_WATER_HLSL = WATER_LIBRARY + """
+VoxelWater water;
+float3 skyAmbient = SkyAmbient.xyz * SkyShare;
+float3 lightColor = LightColor.xyz * SkyShare;
+float3 N = water.Waves(WorldPos, Time, Camera);
+float3 Nr = normalize(lerp(float3(0.0, 0.0, 1.0), N, 0.4));
+float3 R = reflect(-V, Nr);
+R.z = abs(R.z);
+float3 deep = water.Deep(water.Body(skyAmbient, lightColor, TowardLight.xyz));
+float3 sky = MaterialExpressionSkyAtmosphereViewLuminance(Parameters, R) * SkyShare;
+return lerp(deep, sky, water.Fresnel(saturate(dot(Nr, V)))) + water.Glint(N, V, TowardLight.xyz, lightColor, 0.1);
 """
 
 
@@ -118,7 +125,7 @@ def create(name, water, collection):
     material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     material.set_editor_property("opacity_mask_clip_value", 0.5)
-    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT if water else unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
     material.set_editor_property("used_with_virtual_heightfield_mesh", True)
     edit = unreal.MaterialEditingLibrary
 
@@ -139,9 +146,6 @@ def create(name, water, collection):
             expression, output_name = source if isinstance(source, tuple) else (source, "")
             connect(expression, result, key, output_name)
         return result
-
-    def constant(value, x, y):
-        return node(unreal.MaterialExpressionConstant, x, y, r=value)
 
     # Far terrain has no material offsets: the vertex factory bends it with the planet and pulls it toward the camera.
     world = node(unreal.MaterialExpressionWorldPosition, -1400, 0)
@@ -168,14 +172,14 @@ def create(name, water, collection):
     edit.connect_material_property(dither, "Result", unreal.MaterialProperty.MP_OPACITY_MASK)
 
     if water:
-        # Far water is opaque: the deep color near water shows over deep water, with its waves, gloss and specular.
-        color = node(unreal.MaterialExpressionConstant3Vector, -400, -400, constant=unreal.LinearColor(0.02, 0.09, 0.19, 1.0))
-        edit.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        # Far water is opaque, its color all its own.
         time = node(unreal.MaterialExpressionTime, -1400, 700)
-        waves = custom(WAVES, {"WorldPos": world, "Camera": camera, "Time": time}, -400, -200)
-        edit.connect_material_property(waves, "", unreal.MaterialProperty.MP_NORMAL)
-        edit.connect_material_property(constant(0.04, -400, 800), "", unreal.MaterialProperty.MP_ROUGHNESS)
-        edit.connect_material_property(constant(0.9, -400, 900), "", unreal.MaterialProperty.MP_SPECULAR)
+        view = node(unreal.MaterialExpressionCameraVectorWS, -1400, 780)
+        light = light_collection.inputs(node, -1700, 900)
+        # Only in the graph so the sky atmosphere's luminance is available to the HLSL, which calls the sky's function itself.
+        sky = node(unreal.MaterialExpressionSkyAtmosphereViewLuminance, -1400, 860)
+        color = custom(FAR_WATER_HLSL, {"WorldPos": world, "Camera": camera, "Time": time, "V": view, "SkyRef": sky, **light}, -400, -200)
+        edit.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     else:
         default_texture = unreal.load_asset("/Engine/EngineResources/DefaultTexture.DefaultTexture")
         inputs = tile_inputs(node, "Tiles", default_texture)

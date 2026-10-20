@@ -25,34 +25,45 @@ Break a copy, never `definitions/` itself: copy `definitions/` to a temp folder,
 
 ## 3. Server authority (Rule 1)
 
-Each call must be refused with its own message, and the section count must not change:
+Never try these on the real database. Publish the module to a disposable one, run the script, then delete it:
 
 ```powershell
-$seed = 7392935333446433019   # the world's seed: /seed in the game, or SELECT * FROM world
-$air = "[" + ((1..3375 | ForEach-Object { "0" }) -join ",") + "]"
-$level3 = "[[3,$air]]"; $level17 = "[[17,$air]]"   # a column's sections, each [level, blocks]
-spacetime call --server local --anonymous voxeltech submit_sections 1 $seed 0 0 $level3   # only the server owner
-spacetime call --server local voxeltech submit_sections 1 $seed 0 0 $level17              # above the world
-spacetime call --server local voxeltech submit_sections 1 $seed 5000 0 $level3            # outside the border
-spacetime call --server local voxeltech submit_sections 1 1 0 0 $level3                   # another seed: an old map's land
-spacetime sql --server local voxeltech "SELECT COUNT(*) AS n FROM section"                # aggregates need an alias
+spacetime publish --no-config --server local -p spacetimedb voxeltech-bench-<name> --yes
+python -I Tools\diagnostics\worldgen_validate.py --database voxeltech-bench-<name> --output Saved\Diagnostics\worldgen_validate.json
+spacetime delete --no-config --server local voxeltech-bench-<name> --yes
 ```
 
-While a `/newworld` is still removing the old map (`SELECT * FROM new_map` shows `clearing` true), the same call with the world's seed is refused too.
+The script calls `submit_columns` (the only way generated land is written) and checks 10 things, each refused with its own message and leaving the stored land as it was:
 
-Also try a block number above the palette's highest and a section of the wrong length.
+- only the server owner can write;
+- another seed's land (an old map's) is refused;
+- a block number above the palette's highest is refused;
+- a section of the wrong length is refused;
+- damaged packing is refused;
+- one refused section rolls back the whole call, including the columns before it;
+- a column outside the world is refused;
+- more than 64 columns in one call are refused;
+- editing a block in a generated section copies the packed section into `section` (an edited row) and removes the packed one;
+- generation never replaces an edited section.
+
+While a `/newworld` is still removing the old map (`SELECT * FROM new_map` shows `clearing` true), a call with the world's seed is refused too. The script does not test that: check it by hand in the game.
+
+### Converting an old save
+
+Sections saved before packing live unpacked in `section`. `sync_content` starts the one-time `pack_old_sections` timer, which moves them into `generated_section` and logs `every generated section is packed` when done (`spacetime logs --server local voxeltech`). Afterwards `SELECT COUNT(*) AS unpacked FROM section WHERE edited = false` must be 0.
 
 ## 4. Repeatable generation (Rules 4 and 7)
 
-Run `worldgen` twice and compare the sections and the palette after each run:
+Run `worldgen` twice and compare the generated land and the palette after each run. Generated land is the private `generated_section` table (only the server owner can read it, which `spacetime sql` does as the CLI's login; the packed bytes come back as a hex string). Edited sections stay in `section`:
 
 ```powershell
 cargo run -q --release --manifest-path crates/Cargo.toml -p worldgen
-spacetime sql --server local voxeltech --format json "SELECT chunk_x, chunk_z, level, blocks FROM section"
+spacetime sql --server local voxeltech --format json "SELECT chunk_x, chunk_z, level, packed, parts FROM generated_section"
+spacetime sql --server local voxeltech --format json "SELECT chunk_x, chunk_z, level, blocks, parts FROM section WHERE edited = true"
 spacetime sql --server local voxeltech "SELECT * FROM block_palette"
 ```
 
-The rows must be identical (ignore the timing field), the palette numbers unchanged, and section IDs unchanged (sections are updated in place).
+The rows of both runs must be identical (ignore the timing field), the palette numbers unchanged, and the section IDs unchanged (sections are updated in place). A real world has millions of rows: add a `WHERE world_id = 1 AND chunk_x BETWEEN ...` filter, or hash the rows with `Tools/snapshot_sections.ps1` instead.
 
 ## 5. Unreal
 
@@ -63,7 +74,8 @@ Run the playtest check from AGENTS.md (`-VoxelPlaytest`) and wait for it to quit
 - `Terrain ready: ... sections in ... chunk columns` and `Arrived at <location>` (a playtest arrives at spawn; `-VoxelPlaytestResume` arrives where the player left); inspect the standing player, then run a bounded walk to check ground collision
 - the FPS chart average at 1920x1080 (measured after an 8 second settle): the target is 144 or more at Medium quality with Normal far terrain detail. A playtest runs at Epic, which may run lower: add `-Commands "scalability 1"` to measure Medium
 - GPU, RenderThread and GameThread frame times
-- `Ray tracing is enabled`, and never `Ray Tracing is not enabled`
+- compare frame rates only between runs in a matched far-terrain state: each run grows the far terrain's disk cache (`Saved/HorizonCache/`) and slows the next. To compare something else, such as two versions of the lighting, capture both with `-Commands "voxel.Horizon 0"`
+- the voxel lighting runs: ray tracing and Lumen are off by design (`Config/DefaultEngine.ini`), so there is no ray tracing line to look for; instead the log says `Light: spread N slots in the last second` (`LogVoxelLight`) while terrain loads, and shows no shader error for `VoxelLight` (`LogShaderCompilers`). See section 9
 
 Look at `Saved/Screenshots/Captures/playtest/playtest.png` and describe it. Check that no crash reporter was left open and no new folder appeared in `Saved/Crashes`. Never capture the desktop.
 
@@ -93,7 +105,7 @@ Far terrain reads only the generator and the sections players edited (the `secti
 
 For an isolated diagnostic while memory is constrained, add `-AbortOnOtherUnreal -MinCommitHeadroomGiB 12` to `Tools/playtest_capture.ps1`. These opt-in guards check admission immediately before launch and stop only the verified owned game if another Unreal process appears or system commit headroom falls below the threshold. The mutex remains held through cleanup, and the reason is saved in `Saved/Diagnostics/Captures/<Name>/guard.json`. To isolate far terrain, use local `voxel.Horizon.DetailDistance 60` (the supported minimum) without changing the default 384 m radius. This changes the near-terrain workload, so its timings are diagnostic rather than a default-quality comparison.
 
-For the expanded detailed ring, add `stat RayTracingGeometry` to the capture's `-Commands` and inspect both `Requested Memory` (geometry the manager wants resident) and `Resident Memory` (currently allocated geometry) after settling. Compare them with `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` (400 MiB by default), a budget only near terrain uses, since far terrain has no ray tracing geometry. Requested memory above the pool can cause eviction even when resident memory looks bounded. The same values are recorded as `RayTracingGeometry/RequestedSizeMB` and `RayTracingGeometry/TotalResidentSizeMB` in CSV captures. Terrain participates in ray tracing within 128 m of component bounds while raster detail still reaches 384 m; the raised details' volumes never do (`voxel.Terrain.DetailsRayTracing`). Terrain refreshes this participation every 0.5 seconds even while the horizon is disabled or not ready, and immediately after mesh uploads. Check nearby lighting and the range boundary; procedural meshes still build their initial ray-tracing geometry.
+Ray tracing is off, so there is no ray tracing geometry to count (`stat RayTracingGeometry` has nothing to report). The light on the detailed ring comes from the voxel lighting (section 9).
 
 For long loading frames, look for `Connection FrameTick took ... seconds` (logged at 0.05 seconds or longer, including table updates and their callbacks), and `Horizon: generator ready in ... seconds`. The generator is made on a worker; `generator ready` is the total elapsed time since it was asked for, including the wait in the queue, building the native generator, setting up and trimming the disk cache, and the callback to the game thread, so do not treat it as native initialization time alone.
 
@@ -114,7 +126,7 @@ powershell -File Tools\playtest_capture.ps1 -Name ground_flat -Settle 15 -Comman
 
 In `ground_top.png` no texture may visibly repeat every block or every 4 blocks; in `ground_low.png` the far ground must keep its details' shading without lines along block edges. Add `-Commands "t.MaxFPS 30"` while the owner is using the machine.
 
-Details also have to show where the ground ends at an open edge: the top of a block standing alone or of a ledge, seen from a little above (eye height a block or two away from a 1-block step), keeps its tufts and bumps right up to the near edge, the same as flat ground beside it. Before a change to the details volumes (`crates/mesher/src/flat.rs`) or the walk (`DETAILS_HLSL`), run `python -I Tools\diagnostics\details_coverage.py` (and `--yaw 35`), which ports both: "now" must draw 100% of the details in view with 0% drawn on bare face in every scene. `cargo test --manifest-path crates/Cargo.toml -p voxeltech-mesher --test details_volume` checks the volumes' geometry. In the game, `voxel.Terrain.DetailsDebug 1` shows which part drew each detail (shell green, skirt red, a walk out of steps magenta) and `2` hides what skirts draw, as before they existed; `voxel.Terrain.DetailsRayTracing 1` puts the volumes back in ray tracing, to compare lighting in narrow places.
+Details also have to show where the ground ends at an open edge: the top of a block standing alone or of a ledge, seen from a little above (eye height a block or two away from a 1-block step), keeps its tufts and bumps right up to the near edge, the same as flat ground beside it. Before a change to the details volumes (`crates/mesher/src/flat.rs`) or the walk (`DETAILS_HLSL`), run `python -I Tools\diagnostics\details_coverage.py` (and `--yaw 35`), which ports both: "now" must draw 100% of the details in view with 0% drawn on bare face in every scene. `cargo test --manifest-path crates/Cargo.toml -p voxeltech-mesher --test details_volume` checks the volumes' geometry. In the game, `voxel.Terrain.DetailsDebug 1` shows which part drew each detail (shell green, skirt red, a walk out of steps magenta) and `2` hides what skirts draw, as before they existed.
 
 For initial loading frames, add `-VoxelPlaytestLoadingFrames`. It requests screenshots at 0.25, 1, 2, 3 and 5 seconds after spawn staging, named `<base>_load_0250ms.png` through `<base>_load_5000ms.png` beside the requested screenshot. Requests wait for the previous screenshot to finish; the log records each actual request time. The horizon tour takes precedence when both flags are supplied.
 
@@ -176,6 +188,15 @@ crates\target\release\worldview.exe --seed <seed> --out Saved\WorldView_b --at <
 5. Around `worldgen --rebuild` (after publish and `sync_content`), sections players edited stay as they were: `powershell -File Tools\snapshot_sections.ps1 -Action Capture -EditedOnly` before, `-Action Compare -EditedOnly` after, and `python -I Tools\edited_section_seams.py --seed <seed>` shows where the kept sections now meet ground of another height. First run `powershell -NoProfile -File Tools/worldgen/manage.ps1 pause` and wait for success. A timeout means a writer may still be active: do not proceed. Then hold the capture lock (`Tools\hold_capture_lock.ps1`) through publish, sync and rebuild. Release it and run `powershell -NoProfile -File Tools/worldgen/manage.ps1 resume` afterwards. The pause persists across manager restarts and game launches.
 6. In the game, look from high up at a few changed biomes: `powershell -File Tools\biome_views.ps1 -Biomes "Badlands","Forest"` takes one shot per biome in one run (a `/tp`, then it waits until the player has landed and the land streams in; `worldgen --follow` must run). A fixed camera far from the player sees only the horizon there.
 
-## 9. Docs
+## 9. Lighting
+
+For a change to the voxel lighting (`Source/VoxelLightRendering/`, `Source/VoxelTech/*/Lighting/`, `Shaders/Private/VoxelLight*`), to the light numbers `AVoxelSkyActor` hands it, to `crates/mesher/src/light.rs`, or to a block's `light`, `opaque` or model (`docs/lighting.md`):
+
+1. The block table says what you expect: `cargo run -q --release --manifest-path crates/Cargo.toml -p blocktool -- light-blocks` prints each variant's kind, filter, emitted light and shape cells (a torch reads `kind 2 filter 0 emit 14, 10, 6`, a lamp `kind 1 filter 15`, water `kind 0 filter 2`).
+2. The debug views show which part of the light is wrong before any number is touched. One capture each, with `-Commands "voxel.Light.Debug N"`: 1 the traced shadow, 2 the sky light level, 3 the block light levels (in color), 4 ambient light only, 5 direct light only. In view 2 the sky is full in the open and falls off block by block into a cave mouth and under a canopy; in view 1 a tree shades the ground and a cave is not lit by the sun.
+3. The look capture, before and after the change, at the spots and hours in `docs/lighting.md` (golden hour 19:15 to 19:45, dawn 04:40, noon 14:30, night 23:30), with `-Options "-VoxelPlaytestNoScreens"` so the HUD and screens stay out of the pictures. Put each pair side by side with `powershell -File Tools\diagnostics\contact_sheet.ps1 -Images before.png,after.png -Output Saved\Screenshots\sheet.png`, and describe what changed. The capture sends the player to the coast: its last shot sends them back to spawn and restores survival and `/weather auto`, so check `/gamemode` and the weather afterwards.
+4. Frame time: the playtest check at Epic and with `-Commands "scalability 1"` (the target stays 144 fps at Medium), both versions with `-Commands "voxel.Horizon 0"` so the far terrain's growing cache does not decide the comparison (section 5). The lighting's passes read `VoxelLight.Spread` and `VoxelLight` in the GPU profile (`python Tools\diagnostics\read_gpu_profile.py Saved\Logs\<log> 0.25`); their measured cost is in `docs/lighting.md`.
+
+## 10. Docs
 
 The commands in AGENTS.md and HOWTOSTART.md must work as written.

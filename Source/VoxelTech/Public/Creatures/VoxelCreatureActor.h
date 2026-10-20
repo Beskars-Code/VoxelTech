@@ -15,7 +15,7 @@ enum class EVoxelCreatureDetail : uint8
 	Full,
 	/** In view but far: moved 20 times a second. */
 	Far,
-	/** Out of view and not near: not drawn (no shadow either) and not moved; it only checks whether it came back. */
+	/** Out of view and not near: not drawn and not moved (its shadow caster stays where it stood, within 48 blocks of the camera); it only checks whether it came back. */
 	Hidden,
 };
 

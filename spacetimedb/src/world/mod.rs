@@ -13,7 +13,7 @@ mod section;
 pub use body::{body_fits, resting_height};
 pub use edit::{is_solid, put_block, standing_cell};
 pub use new_map::{is_getting_new_map, replace_map};
-pub use section::{locate, section_blocks};
+pub use section::{locate, section_blocks, start_packing};
 
 use content::WorldType;
 use spacetimedb::{ReducerContext, Table};

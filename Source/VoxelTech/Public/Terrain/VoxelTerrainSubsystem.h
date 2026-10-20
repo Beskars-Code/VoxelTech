@@ -11,7 +11,6 @@
 class AVoxelChunkActor;
 struct FVoxelChunkMeshes;
 class UMaterialInstanceDynamic;
-class UPointLightComponent;
 class UStaticMesh;
 class UTexture2D;
 class FVoxelColumnGeneration;
@@ -62,7 +61,7 @@ struct FVoxelBlockState
 	TOptional<bool> bEdited;
 };
 
-/** The light at a cell, from the sections loaded around it (debug readouts; Lumen lights the world). */
+/** The light at a cell, from the sections loaded around it (debug readouts; the voxel lighting, Source/VoxelLightRendering, lights the world). */
 struct FVoxelCellLight
 {
 	/** No opaque block is loaded above it, so the sky lights it (IsOpenSky). */
@@ -79,7 +78,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FVoxelBlocksRemoved, const TArray<FVoxelRemo
 /**
  * Shows the home world's terrain: receives the sections near the player (UVoxelSectionCells) and keeps a copy
  * of each, meshes each one on a worker thread (never the game thread), and draws each chunk
- * column with one actor, splitting its main surfaces into vertical bands for tighter shadow bounds. Finds where new players
+ * column with one actor, splitting its main surfaces into vertical bands for tighter culling bounds. Finds where new players
  * stand at spawn, and tells when the ground around any spot has loaded so the player can arrive there.
  * Only reads the world: every change goes through the server (Rule 1).
  */
@@ -114,10 +113,6 @@ public:
 	/** The height (blocks) of the top of the first solid or liquid block below the block holding a point (blocks:
 	 *  x east, y up, z south); 64 blocks below the point where none is loaded. Plants do not count. */
 	double FloorBelow(const FVector& Point) const;
-
-	/** Every flickering block light (a torch's) within Radius of Center (Unreal centimeters), with its steady
-	 *  intensity (candela) and how much it flickers (0 to 1). */
-	void ForEachFlickeringLight(const FVector& Center, double Radius, TFunctionRef<void(UPointLightComponent&, float, float)> Visit) const;
 
 	/** Where the player stands at spawn, once the first terrain load is shown. */
 	TOptional<FVector> GetSpawnLocation() const { return bFirstLoadDone ? SpawnLocation : TOptional<FVector>(); }
@@ -187,6 +182,12 @@ public:
 	 *  unset when none covers it or its chunk column is not loaded yet. */
 	TOptional<FVoxelColumnSurface> SampleColumn(int32 X, int32 Z) const;
 
+	/** A loaded section's palette numbers (x fastest, then z, then y) by key (chunk x, level, chunk z); null when none is loaded. */
+	const TArray<uint16>* FindSection(const FIntVector& Key) const { return Sections.Find(Key); }
+
+	/** A loaded chunk column's 225 column surfaces (x fastest, then z); null when it is not loaded. */
+	const TArray<FVoxelColumnSurface>* FindColumnSurfaces(const FIntPoint& Chunk) const { return ColumnSurfaces.Find(Chunk); }
+
 	/** The top of the loaded ground or water under a point (Unreal centimeters, height ignored); unset where no ground is loaded. */
 	TOptional<double> GroundHeight(const FVector& Point) const;
 
@@ -236,7 +237,7 @@ private:
 	void StoreSection(const FSectionType& Row);
 	void StoreFacings(const FSectionKey& Key, const FSectionType& Row);
 	void StoreParts(const FSectionKey& Key, const FSectionType& Row);
-	/** A plant kind's material: lit models (a torch) flicker with their light. */
+	/** A plant kind's material: lit models (a torch) flicker by their light's `flicker`. */
 	UMaterialInterface* PlantKindMaterial(uint16 Number, UMaterialInterface* Plant, UMaterialInterface* GlowModel);
 	void RequestMesh(const FSectionKey& Key);
 	void RequestMeshWithNeighbors(const FSectionKey& Key);
@@ -310,7 +311,6 @@ private:
 	/** Tells OnBlocksRemoved the blocks a section update turned to air, when there are only a few. */
 	void TellRemovedBlocks(const FSectionType& OldRow, const FSectionType& NewRow) const;
 	AVoxelChunkActor* FindOrSpawnActor(const FIntPoint& Chunk);
-	void UpdateRayTracing(AVoxelChunkActor& Actor) const;
 	/** Gives the details material the debug view voxel.Terrain.DetailsDebug asks for. */
 	void ShowDetailsDebug() const;
 	void FinishFirstLoad(const FSectionKey& Key);
@@ -325,7 +325,11 @@ private:
 	bool IsBodyBlocked(const FVector& Feet, float Width, float Height) const;
 	/** Not air, a plant or a liquid: what a body cannot stand inside. */
 	bool IsSolid(uint16 Block) const;
-	/** Goes down one section's column (Local x, z) from the top until the first solid block. */
+	/** Keeps a loaded chunk column's surfaces from its stored sections (players' edits included), or drops them when it
+	 *  is not loaded. */
+	void StoreColumnSurfaces(const FIntPoint& Column);
+	/** Goes down one section's column (Local x, z) from the top until the ground (the first solid block that is not
+	 *  see-through), taking the top solid and top liquid blocks on the way. */
 	void ScanSection(FVoxelColumnSurface& Surface, const TArray<uint16>& Section, int32 Level, const FIntPoint& Local) const;
 	/** Records a block, met going down a column at `Height` (y + 1), as the column's top solid or top liquid if it is the first of its kind. */
 	void TakeHighest(FVoxelColumnSurface& Surface, uint16 Block, int32 Height) const;
@@ -445,9 +449,6 @@ private:
 
 	/** Centimeters from the camera within which chunks draw raised details: voxel.Terrain.DetailDistance, read once in LoadMaterials. */
 	float DetailDistance = 0.f;
-
-	/** Candela per light level of block lights: voxel.Terrain.LightBrightness, read once in LoadMaterials. */
-	float LightBrightness = 0.f;
 
 	/** Every block's voxels, which the terrain materials step view rays through up close. */
 	UPROPERTY()

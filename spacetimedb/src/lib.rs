@@ -39,5 +39,6 @@ fn sync_with_definitions(ctx: &ReducerContext) -> Result<(), String> {
     block_palette::sync_block_palette(ctx)?;
     world::create_home_world(ctx);
     creatures::sync_creatures(ctx);
+    world::start_packing(ctx);
     Ok(())
 }

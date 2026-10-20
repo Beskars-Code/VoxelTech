@@ -110,7 +110,6 @@ void UVoxelTerrainSubsystem::RefreshDetailWork()
 	for (const auto& Column : Previous.Difference(WantedMeshColumns)) { RetireDetailColumn(Column); }
 	for (const auto& Column : WantedMeshColumns.Difference(Previous)) { ResumeColumn(Column); }
 	ScheduleRebuild();
-	for (const auto& Pair : ChunkActors) { UpdateRayTracing(*Pair.Value); }
 	ShowDetailsDebug();
 }
 

@@ -1,0 +1,178 @@
+// The voxel lighting's copy of the world around the camera (Source/VoxelLightRendering): the block window (palette
+// numbers of WINDOW_BLOCKS blocks a side, wrapped: a world block lives at its coordinates modulo the window's side),
+// the column tops window (per block column: where the sky stops shining straight down in the low 16 bits, the ground
+// under it in the high 16, HEIGHT_BLOCKS columns a side, wrapped the same way) and the palette table
+// (FVoxelLightBlock). The sizes are defines from VoxelLightLayout (VoxelLightScene.cpp, SetLayoutDefines). Block space:
+// x east, y up, z south, one unit per block; Unreal's X, Y, Z are x, z, y in centimeters.
+
+#pragma once
+
+#define KIND_PASS 0
+#define KIND_FULL 1
+#define KIND_SHAPE 2
+/** Sky light far away (outside the spread levels) between a column's sky top and its ground: under leaves, moderately lit. */
+#define UNDER_LEAVES_LEVEL 11
+
+Texture3D<uint> Blocks;
+Texture2D<uint> ColumnTops;
+StructuredBuffer<uint> BlockTable;
+uint BlockCount;
+int3 WindowMinBlock;
+int2 HeightMinBlock;
+
+int WrapInt(int Value, int Size)
+{
+	const int Mod = Value % Size;
+	return Mod < 0 ? Mod + Size : Mod;
+}
+
+int3 WrapInt3(int3 Value, int Size)
+{
+	return int3(WrapInt(Value.x, Size), WrapInt(Value.y, Size), WrapInt(Value.z, Size));
+}
+
+float3 ToBlockAxes(float3 Unreal)
+{
+	return float3(Unreal.x, Unreal.z, Unreal.y);
+}
+
+bool InBlockWindow(int3 World)
+{
+	const int3 Relative = World - WindowMinBlock;
+	return all(Relative >= 0) && all(Relative < WINDOW_BLOCKS);
+}
+
+bool InHeightWindow(int2 WorldXZ)
+{
+	const int2 Relative = WorldXZ - HeightMinBlock;
+	return all(Relative >= 0) && all(Relative < HEIGHT_BLOCKS);
+}
+
+/** A world column's sky top (x) and ground (y); both 0 (open sky) outside the tops window or where nothing is loaded. */
+uint2 TopsAt(int2 WorldXZ)
+{
+	if (!InHeightWindow(WorldXZ)) { return uint2(0, 0); }
+	const uint Packed = ColumnTops.Load(int3(WrapInt(WorldXZ.x, HEIGHT_BLOCKS), WrapInt(WorldXZ.y, HEIGHT_BLOCKS), 0));
+	return uint2(Packed & 0xFFFF, Packed >> 16);
+}
+
+int SkyTopAt(int2 WorldXZ)
+{
+	return (int)TopsAt(WorldXZ).x;
+}
+
+/** The palette number of a world block inside the block window. */
+uint BlockAt(int3 World)
+{
+	return Blocks.Load(int4(WrapInt3(World, WINDOW_BLOCKS), 0));
+}
+
+/** Word 0: kind, filter, red and green light; word 1: blue light and whether it stops the sky column. Air past the table. */
+uint BlockWord(uint Number, uint Word)
+{
+	return Number < BlockCount ? BlockTable[Number * BLOCK_WORDS + Word] : 0;
+}
+
+uint KindOf(uint Word0) { return Word0 & 0xFF; }
+uint FilterOf(uint Word0) { return (Word0 >> 8) & 0xFF; }
+uint3 EmitOf(uint Word0, uint Word1) { return uint3((Word0 >> 16) & 0xFF, (Word0 >> 24) & 0xFF, Word1 & 0xFF); }
+
+/** Whether a partial block's cell (8 by 8 by 8 over the block) is filled. */
+bool ShapeCell(uint Number, int3 Cell)
+{
+	const uint Bit = (uint)(Cell.x + 8 * (Cell.y + 8 * Cell.z));
+	return ((BlockWord(Number, 2 + (Bit >> 5)) >> (Bit & 31)) & 1) != 0;
+}
+
+/** Light is stored as four 0..15 levels in one word: sky, red, green, blue. */
+uint4 UnpackLight(uint Packed)
+{
+	return uint4(Packed & 0xFF, (Packed >> 8) & 0xFF, (Packed >> 16) & 0xFF, Packed >> 24);
+}
+
+uint PackLight(uint4 Levels)
+{
+	return Levels.x | (Levels.y << 8) | (Levels.z << 16) | (Levels.w << 24);
+}
+
+/** The sky's straight-down light of a cell no light has been spread into: full above its column's sky top. */
+uint OpenSkyLevel(int3 World)
+{
+	return World.y >= SkyTopAt(World.xz) ? 15u : 0u;
+}
+
+/** Sky light where no level was spread (outside the window): full above the sky top, moderate under leaves above the
+ *  ground, dark below the ground. */
+uint FallbackSkyLevel(int3 World)
+{
+	const uint2 Tops = TopsAt(World.xz);
+	const uint UnderLeaves = World.y >= (int)Tops.y ? UNDER_LEAVES_LEVEL : 0u;
+	return World.y >= (int)Tops.x ? 15u : UnderLeaves;
+}
+
+/** A walk along a ray through a grid of unit cells, one cell at a time: the cell, how far along the ray each axis's
+ *  next cell boundary is, how far one cell takes the ray on each axis, and how far the walk has gone. Distances are in
+ *  the ray's own units, so a walk over a coarser grid scales its start and direction by the cell size. */
+struct FGridWalk
+{
+	int3 Cell;
+	int3 Step;
+	float3 Next;
+	float3 Delta;
+	float T;
+};
+
+/** Starts a walk at Start (in cells) going Way (cells per unit of T), having gone T0 already. An axis Way does not
+ *  move along never steps. */
+FGridWalk StartWalk(float3 Start, float3 Way, float T0)
+{
+	FGridWalk Walk;
+	Walk.Cell = (int3)floor(Start);
+	Walk.Step = int3(step(0.0, Way) * 2.0 - 1.0);
+	Walk.Delta = 1.0 / max(abs(Way), 1e-6);
+	const float3 Inside = Start - Walk.Cell;
+	Walk.Next = T0 + lerp(Inside, 1.0 - Inside, float3(Walk.Step > 0)) * Walk.Delta;
+	Walk.T = T0;
+	return Walk;
+}
+
+/** Steps into the next cell, across the nearest boundary. */
+void StepWalk(inout FGridWalk Walk)
+{
+	const bool bX = Walk.Next.x <= Walk.Next.y && Walk.Next.x <= Walk.Next.z;
+	const bool bY = !bX && Walk.Next.y <= Walk.Next.z;
+	const int3 Axis = int3(bX, bY, !bX && !bY);
+	Walk.T = dot(Walk.Next, float3(Axis));
+	Walk.Cell += Walk.Step * Axis;
+	Walk.Next += Walk.Delta * float3(Axis);
+}
+
+/** Steps into the next column, across x or z only (a walk over columns never steps in height). */
+void StepAcross(inout FGridWalk Walk)
+{
+	const int3 Axis = int3(Walk.Next.x < Walk.Next.z, 0, Walk.Next.x >= Walk.Next.z);
+	Walk.T = dot(Walk.Next, float3(Axis));
+	Walk.Cell += Walk.Step * Axis;
+	Walk.Next += Walk.Delta * float3(Axis);
+}
+
+/** Steps into the next column (across x or z), then puts the cell's height where the ray is there: the ray started at
+ *  height StartY (at T 0) going WayY up per unit of T. */
+void StepColumn(inout FGridWalk Walk, float StartY, float WayY)
+{
+	StepAcross(Walk);
+	Walk.Cell.y = (int)floor(StartY + WayY * Walk.T);
+	Walk.Next.y = (Walk.Cell.y + 1 - StartY) * Walk.Delta.y;
+}
+
+/** How far the walk goes to leave its current cell. */
+float CellExit(FGridWalk Walk)
+{
+	return min(Walk.Next.x, min(Walk.Next.y, Walk.Next.z));
+}
+
+/** A direction's components kept away from 0, keeping their sign, so dividing by them stays finite. */
+float3 SafeDivisor(float3 Value)
+{
+	return (step(0.0, Value) * 2.0 - 1.0) * max(abs(Value), 1e-6);
+}

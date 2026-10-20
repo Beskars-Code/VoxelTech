@@ -4,69 +4,61 @@
 #![allow(unused, clippy::all)]
 use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 
-use super::column_section_type::ColumnSection;
+use super::column_sections_type::ColumnSections;
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub(super) struct SubmitSectionsArgs {
+pub(super) struct SubmitColumnsArgs {
     pub world_id: u32,
     pub seed: u64,
-    pub chunk_x: i32,
-    pub chunk_z: i32,
-    pub sections: Vec<ColumnSection>,
+    pub columns: Vec<ColumnSections>,
 }
 
-impl From<SubmitSectionsArgs> for super::Reducer {
-    fn from(args: SubmitSectionsArgs) -> Self {
-        Self::SubmitSections {
+impl From<SubmitColumnsArgs> for super::Reducer {
+    fn from(args: SubmitColumnsArgs) -> Self {
+        Self::SubmitColumns {
             world_id: args.world_id,
             seed: args.seed,
-            chunk_x: args.chunk_x,
-            chunk_z: args.chunk_z,
-            sections: args.sections,
+            columns: args.columns,
         }
     }
 }
 
-impl __sdk::InModule for SubmitSectionsArgs {
+impl __sdk::InModule for SubmitColumnsArgs {
     type Module = super::RemoteModule;
 }
 
 #[allow(non_camel_case_types)]
-/// Extension trait for access to the reducer `submit_sections`.
+/// Extension trait for access to the reducer `submit_columns`.
 ///
 /// Implemented for [`super::RemoteReducers`].
-pub trait submit_sections {
-    /// Request that the remote module invoke the reducer `submit_sections` to run as soon as possible.
+pub trait submit_columns {
+    /// Request that the remote module invoke the reducer `submit_columns` to run as soon as possible.
     ///
     /// This method returns immediately, and errors only if we are unable to send the request.
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
-    /// /// Use [`submit_sections:submit_sections_then`] to run a callback after the reducer completes.
-    fn submit_sections(
+    /// /// Use [`submit_columns:submit_columns_then`] to run a callback after the reducer completes.
+    fn submit_columns(
         &self,
         world_id: u32,
         seed: u64,
-        chunk_x: i32,
-        chunk_z: i32,
-        sections: Vec<ColumnSection>,
+        columns: Vec<ColumnSections>,
     ) -> __sdk::Result<()> {
-        self.submit_sections_then(world_id, seed, chunk_x, chunk_z, sections, |_, _| {})
+        self.submit_columns_then(world_id, seed, columns, |_, _| {})
     }
 
-    /// Request that the remote module invoke the reducer `submit_sections` to run as soon as possible,
+    /// Request that the remote module invoke the reducer `submit_columns` to run as soon as possible,
     /// registering `callback` to run when we are notified that the reducer completed.
     ///
     /// This method returns immediately, and errors only if we are unable to send the request.
     /// The reducer will run asynchronously in the future,
     ///  and its status can be observed with the `callback`.
-    fn submit_sections_then(
+    fn submit_columns_then(
         &self,
         world_id: u32,
         seed: u64,
-        chunk_x: i32,
-        chunk_z: i32,
-        sections: Vec<ColumnSection>,
+        columns: Vec<ColumnSections>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -74,26 +66,22 @@ pub trait submit_sections {
     ) -> __sdk::Result<()>;
 }
 
-impl submit_sections for super::RemoteReducers {
-    fn submit_sections_then(
+impl submit_columns for super::RemoteReducers {
+    fn submit_columns_then(
         &self,
         world_id: u32,
         seed: u64,
-        chunk_x: i32,
-        chunk_z: i32,
-        sections: Vec<ColumnSection>,
+        columns: Vec<ColumnSections>,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp.invoke_reducer_with_callback(
-            SubmitSectionsArgs {
+            SubmitColumnsArgs {
                 world_id,
                 seed,
-                chunk_x,
-                chunk_z,
-                sections,
+                columns,
             },
             callback,
         )

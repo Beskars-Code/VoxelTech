@@ -512,6 +512,10 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
     for (label, id) in &entity_files {
         let entity = &content.entities[id];
         entities::check_entity_defaults(entity, &content).map_err(|message| ContentError::new(label, message))?;
+        // Every creature can be placed from the creative item list.
+        if !entity.player && !content.items.values().any(|item| item.spawns.as_ref().is_some_and(|spawns| spawns.as_str() == id.as_str())) {
+            return Err(ContentError::new(label, format!("no item spawns '{id}': add its spawn egg (docs/entities.md)")));
+        }
     }
     // A creature's life names blocks and block tags, which load before it but are only worked out here.
     for (label, id) in &entity_files {

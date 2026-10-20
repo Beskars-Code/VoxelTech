@@ -9,6 +9,7 @@ mod gameplay;
 mod generation;
 mod horizon;
 mod icons;
+mod light;
 mod recipes;
 mod route;
 mod sky;
@@ -16,12 +17,12 @@ mod tags;
 mod weather;
 mod world;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ffi::{CString, c_char};
 use std::ptr;
 use std::sync::Arc;
 
-use content::{BlockType, Content, Facing};
+use content::{Content, Facing};
 use mesher::{DETAIL_TILE_TEXELS, MeshData, Mesher, PADDED_SIDE, RELIEF_VOXELS, TILE_TEXELS};
 
 /// UTF-8 text that is not null-terminated.
@@ -66,22 +67,6 @@ pub struct VtTerrain {
     home_world_type: String,
     /// Palette numbers of blocks that play ambient effects (a torch, leaves).
     ambient_effects: HashSet<u16>,
-    /// Where the light of each block giving light shines from when it faces each way (`Facing::ALL` order), by
-    /// palette number: a wall torch's at its flame's height.
-    light_spots: HashMap<u16, [[f32; 3]; 6]>,
-}
-
-/// Where a block's light shines from in its model (blocks from its lowest corner): a little above its middle,
-/// where a torch's flame is.
-const LIGHT_POINT: [f32; 3] = [0.5, 0.6, 0.5];
-
-/// Where a block's light shines from when it faces `facing`: moved with its shift (up to a tall torch's flame), but
-/// on a wall only raised, kept in the middle of its cell, so a wall torch's light stays half a block from the wall
-/// it hangs on instead of glaring on it.
-fn light_spot(block: &BlockType, facing: Facing) -> [f32; 3] {
-    let [x, rise, z] = block.shift(facing);
-    let shift = if facing.is_side() { [0.0, rise, 0.0] } else { [x, rise, z] };
-    facing.place(LIGHT_POINT, shift)
 }
 
 /// # Safety
@@ -130,11 +115,6 @@ fn terrain(content: Content, palette: &[VtPaletteEntry]) -> Result<VtTerrain, St
         .filter(|(_, variant)| content.block_of(variant).is_some_and(|block| !block.effects.ambient.is_empty()))
         .map(|&(number, _)| number)
         .collect();
-    let light_spots = entries
-        .iter()
-        .filter_map(|(number, variant)| content.block_of(variant).filter(|block| block.light.is_some()).map(|block| (*number, block)))
-        .map(|(number, block)| (number, Facing::ALL.map(|facing| light_spot(block, facing))))
-        .collect();
     let mesher = Arc::new(Mesher::new(&content, entries.clone())?);
     let home_world_type = content.home_world_type().id.as_str().to_string();
     Ok(VtTerrain {
@@ -142,7 +122,6 @@ fn terrain(content: Content, palette: &[VtPaletteEntry]) -> Result<VtTerrain, St
         generation: generation::Source::new(content, entries),
         home_world_type,
         ambient_effects,
-        light_spots,
     })
 }
 
@@ -332,15 +311,12 @@ pub unsafe extern "C" fn vt_terrain_has_ambient_effects(terrain: *const VtTerrai
 }
 
 /// The light a block gives off: its level (how many blocks it reaches, 0 for
-/// none), its color, how much it flickers (0 steady to 1), and where it shines
-/// from when the block faces each way (`Facing::ALL` order; blocks from its
-/// lowest corner: x, height, z), a wall torch's at its tip.
+/// none), its color and how much it flickers (0 steady to 1).
 #[repr(C)]
 pub struct VtLight {
     level: u8,
     color: [u8; 3],
     flicker: f32,
-    spots: [[f32; 3]; 6],
 }
 
 /// The light a palette number gives off, such as a torch's; level 0 for none.
@@ -349,13 +325,10 @@ pub struct VtLight {
 /// `terrain` must be live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vt_terrain_light(terrain: *const VtTerrain, number: u16) -> VtLight {
-    let terrain = unsafe { &*terrain };
-    let spots = terrain.light_spots.get(&number).copied().unwrap_or_default();
-    terrain.mesher.light(number).map_or(VtLight { level: 0, color: [0; 3], flicker: 0.0, spots }, |light| VtLight {
+    unsafe { &*terrain }.mesher.light(number).map_or(VtLight { level: 0, color: [0; 3], flicker: 0.0 }, |light| VtLight {
         level: light.level,
         color: light.color,
         flicker: light.flicker,
-        spots,
     })
 }
 

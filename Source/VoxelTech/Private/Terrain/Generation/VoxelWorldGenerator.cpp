@@ -16,17 +16,18 @@ namespace
 			if (Out.LiquidHeight == 0) { Out.LiquidHeight = Height; Out.Liquid = Block; }
 			return;
 		}
-		Out.SolidHeight = Height;
-		Out.Solid = Block;
+		if (Out.SolidHeight == 0) { Out.SolidHeight = Height; Out.Solid = Block; }
+		if (!Core.IsSeeThrough(Block)) { Out.GroundHeight = Height; }
 	}
 
 	FVoxelColumnSurface ReadSurface(const FVoxelGeneratedColumn& Column, const FVoxelTerrainCore& Core, int32 Index)
 	{
 		FVoxelColumnSurface Out;
-		for (int32 Section = Column.Sections.Num() - 1; Section >= 0 && Out.SolidHeight == 0; --Section)
+		// Down from the top until the ground: the top solid block (leaves too) is met on the way.
+		for (int32 Section = Column.Sections.Num() - 1; Section >= 0 && Out.GroundHeight == 0; --Section)
 		{
 			const auto& Source = Column.Sections[Section];
-			for (int32 Y = Side - 1; Y >= 0 && Out.SolidHeight == 0; --Y)
+			for (int32 Y = Side - 1; Y >= 0 && Out.GroundHeight == 0; --Y)
 			{
 				TakeBlock(Out, Core, Source.Blocks[Index + Side * Side * Y], Source.Level * Side + Y + 1);
 			}

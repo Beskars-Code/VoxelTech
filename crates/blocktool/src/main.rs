@@ -4,6 +4,7 @@
 //! Run it from the repository root (see `docs/blocks.md` and `docs/entities.md`).
 
 mod atlas_hashes;
+mod light_blocks;
 
 mod previews;
 
@@ -29,6 +30,9 @@ const USAGE: &str = "usage:
                                   of animated ones; every item when no ID is given
   blocktool atlas-hashes          print a hash of each variant's baked face and details tiles:
                                   run it before and after changing a baker, then compare
+  blocktool light-blocks          print how each variant takes part in the voxel lighting (the
+                                  bridge's table): kind, filter, emitted light, whether it stops
+                                  the sky's column, and how many of its 512 shape cells are set
 
 options:
   --definitions <dir>   definitions folder (default: definitions)
@@ -67,6 +71,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
         Some(("atlas-hashes", [])) => {
             atlas_hashes::print_atlas_hashes(&content)
         }
+        Some(("light-blocks", [])) => light_blocks::print_light_blocks(&content),
         Some(("preview", ids)) => preview(&content, ids, options.out_dir.as_deref()),
         Some(("item-icons", ids)) => previews::icon_sheet::write_icon_sheet(&content, ids, options.out_dir.as_deref().unwrap_or(Path::new("Saved/Previews/ItemIcons")), options.compare.as_deref()),
         Some(("animate", ids)) => animate(&content, ids, options.before.as_deref(), options.out_dir.as_deref()),

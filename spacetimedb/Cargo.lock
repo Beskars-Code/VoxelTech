@@ -783,6 +783,7 @@ dependencies = [
  "voxeltech-content",
  "voxeltech-fluids",
  "voxeltech-movement",
+ "voxeltech-sections",
  "voxeltech-sky",
  "voxeltech-weather",
  "worldgen",
@@ -817,6 +818,10 @@ version = "0.1.0"
 dependencies = [
  "voxeltech-content",
 ]
+
+[[package]]
+name = "voxeltech-sections"
+version = "0.1.0"
 
 [[package]]
 name = "voxeltech-sky"
@@ -861,6 +866,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "voxeltech-content",
+ "voxeltech-sections",
 ]
 
 [[package]]

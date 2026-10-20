@@ -2,7 +2,6 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/MeshComponent.h"
-#include "Components/PointLightComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "Terrain/VoxelChunkMeshes.h"
 #include "Terrain/VoxelTerrainCore.h"
@@ -58,10 +57,6 @@ namespace
 
 	/** Plants fade out of view past this distance, in centimeters. */
 	constexpr int32 PlantCullDistance = 15000;
-
-	/** Block lights switch off past this distance, fading over the last LightFadeRange, in centimeters. */
-	constexpr float LightCullDistance = 5000.f;
-	constexpr float LightFadeRange = 1000.f;
 
 	/** Where a plant instance stands in the chunk actor's space: its block's bottom center, turned to its facing when it
 	 *  faces a side (a wall torch), otherwise a quarter turn by a hash of its position so a meadow does not repeat. */
@@ -186,93 +181,6 @@ void AVoxelChunkActor::SetDetailDistance(float Distance)
 	DetailsMesh->SetVisibility(Distance > 0.f);
 	// Unreal culls by the distance to the bounds' edge, so a chunk is drawn while any of it is near enough.
 	DetailsMesh->SetCullDistance(Distance);
-}
-
-void AVoxelChunkActor::SetRayTracingView(const FVector& Center, double Distance, bool bDetails)
-{
-	const double DistanceSquared = FMath::Square(Distance);
-	TInlineComponentArray<UMeshComponent*> Components(this);
-	for (UMeshComponent* Component : Components)
-	{
-		const bool bNear = Component->GetBounds().GetBox().ComputeSquaredDistanceToPoint(Center) <= DistanceSquared;
-		Component->SetVisibleInRayTracing(bNear && (bDetails || Component != DetailsMesh));
-	}
-}
-
-void AVoxelChunkActor::ShowLights(const TArray<FVoxelBlockSpot>& Lights, const TMap<uint16, FVoxelBlockLight>& BlockLights, float CandelaPerLevel)
-{
-	TMap<FIntVector, const FVoxelBlockSpot*> Wanted;
-	for (const FVoxelBlockSpot& Spot : Lights)
-	{
-		if (BlockLights.Contains(Spot.Number))
-		{
-			Wanted.Add(Spot.Block, &Spot);
-		}
-	}
-	RemoveLightsBut(Wanted);
-	// A plant giving light casts no shadow: its parts right under the flame (a tall torch's collar) would throw a
-	// shape blocks wide onto the ground around it.
-	for (const TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>>* Components : {&PlantComponents, &WallComponents})
-	{
-		for (const TPair<uint16, TObjectPtr<UInstancedStaticMeshComponent>>& Kind : *Components)
-		{
-			if (BlockLights.Contains(Kind.Key) && Kind.Value->CastShadow)
-			{
-				Kind.Value->SetCastShadow(false);
-			}
-		}
-	}
-	for (const TPair<FIntVector, const FVoxelBlockSpot*>& Wish : Wanted)
-	{
-		const FVoxelBlockSpot& Spot = *Wish.Value;
-		const FVoxelBlockLight& Light = BlockLights[Spot.Number];
-		FVoxelChunkLight& Shown = LightComponents.FindOrAdd(Spot.Block);
-		if (!Shown.Component)
-		{
-			Shown.Component = NewLightComponent();
-		}
-		// Unreal's X, Y, Z are the world's x, z and height.
-		const FVector Block(Spot.Block.X, Spot.Block.Z, Spot.Block.Y);
-		Shown.Component->SetRelativeLocation((Block + Light.Spots[static_cast<int32>(Spot.Facing)]) * FVoxelTerrainCore::BlockSize);
-		Shown.Intensity = Light.Level * CandelaPerLevel;
-		Shown.Flicker = Light.Flicker;
-		Shown.Component->SetLightFColor(Light.Color);
-		Shown.Component->SetIntensity(Shown.Intensity);
-		// Light level is how many blocks the light reaches, as in Minecraft.
-		Shown.Component->SetAttenuationRadius(Light.Level * FVoxelTerrainCore::BlockSize);
-	}
-}
-
-void AVoxelChunkActor::RemoveLightsBut(const TMap<FIntVector, const FVoxelBlockSpot*>& Wanted)
-{
-	for (auto Existing = LightComponents.CreateIterator(); Existing; ++Existing)
-	{
-		if (!Wanted.Contains(Existing.Key()))
-		{
-			Existing.Value().Component->DestroyComponent();
-			Existing.RemoveCurrent();
-		}
-	}
-}
-
-void AVoxelChunkActor::ForEachFlickeringLight(TFunctionRef<void(UPointLightComponent&, float, float)> Visit) const
-{
-	for (const TPair<FIntVector, FVoxelChunkLight>& Light : LightComponents)
-	{
-		if (Light.Value.Flicker > 0.f) { Visit(*Light.Value.Component, Light.Value.Intensity, Light.Value.Flicker); }
-	}
-}
-
-UPointLightComponent* AVoxelChunkActor::NewLightComponent()
-{
-	UPointLightComponent* Component = NewObject<UPointLightComponent>(this);
-	Component->SetupAttachment(RootComponent);
-	Component->SetIntensityUnits(ELightUnits::Candelas);
-	Component->SetSourceRadius(5.f);
-	Component->MaxDrawDistance = LightCullDistance;
-	Component->MaxDistanceFadeRange = LightFadeRange;
-	Component->RegisterComponent();
-	return Component;
 }
 
 UInstancedStaticMeshComponent* AVoxelChunkActor::PlantComponent(uint16 Number, UStaticMesh* PlantMesh,

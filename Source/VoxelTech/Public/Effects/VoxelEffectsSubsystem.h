@@ -14,7 +14,7 @@ struct FVoxelRemovedBlock;
  * ambient effects on and on (a torch's flame and smoke, leaves falling), a block that disappears plays
  * its break effect once (debris), and Play runs any effect once where asked (later: items, spells,
  * attacks). Every frame it moves the particles through the wind at the camera and draws them
- * (AVoxelEffectsActor), and flickers the lights of blocks whose light flickers (a torch's).
+ * (AVoxelEffectsActor).
  * Only for show: it never changes the world, and each player sees their own random particles.
  */
 UCLASS()
@@ -42,8 +42,6 @@ private:
 	bool SpawnActor();
 	void HandleEffectSpots(const FIntPoint& Chunk, const TArray<FVoxelEffectSpot>& Spots);
 	void HandleBlocksRemoved(const TArray<FVoxelRemovedBlock>& Blocks);
-	/** Flickers the lights near the camera of blocks whose light flickers, as their flames do in M_VoxelGlowModel. */
-	void FlickerLights(const FVector& Camera) const;
 	/** The wind at the camera in blocks per second along x and z; still before the weather starts. */
 	FVector2f Wind() const;
 	/** Logs how many particles live, every few seconds (Verbose). */

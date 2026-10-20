@@ -78,15 +78,17 @@ fn measure(conn: &crate::module_bindings::DbConnection, options: &Options) -> Re
 }
 
 fn require_fresh_database(options: &Options) -> Result<(), String> {
-    let output = Command::new("spacetime").args([
-        "sql", "--no-config", "--server", &options.server, "--format", "json", &options.database,
-        "SELECT id FROM section LIMIT 1",
-    ]).output().map_err(|e| e.to_string())?;
-    if !output.status.success() { return Err("could not verify the disposable database is empty".into()); }
-    let tables: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
-    let rows = tables.get(0).and_then(|table| table.get("rows")).and_then(serde_json::Value::as_array)
-        .ok_or("invalid freshness query response")?;
-    if !rows.is_empty() { return Err("benchmark database is not empty; use a fresh database".into()); }
+    for table in ["section", "generated_section"] {
+        let output = Command::new("spacetime").args([
+            "sql", "--no-config", "--server", &options.server, "--format", "json", &options.database,
+            &format!("SELECT id FROM {table} LIMIT 1"),
+        ]).output().map_err(|e| e.to_string())?;
+        if !output.status.success() { return Err("could not verify the disposable database is empty".into()); }
+        let tables: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
+        let rows = tables.get(0).and_then(|table| table.get("rows")).and_then(serde_json::Value::as_array)
+            .ok_or("invalid freshness query response")?;
+        if !rows.is_empty() { return Err("benchmark database is not empty; use a fresh database".into()); }
+    }
     Ok(())
 }
 

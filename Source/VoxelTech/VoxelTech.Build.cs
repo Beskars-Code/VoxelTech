@@ -18,6 +18,9 @@ public class VoxelTech : ModuleRules
 		// Weather: the weather map upload (render commands), the generated weather sound, and effect settings (JSON).
 		PrivateDependencyModuleNames.AddRange(new string[] { "RenderCore", "RHI", "AudioExtensions", "Json" });
 
+		// Lighting: the voxel lighting it feeds the sections, sky tops and the sky's light to (Lighting/).
+		PrivateDependencyModuleNames.Add("VoxelLightRendering");
+
 		// Dev control: the web server agents send actions to (Dev/Control/, off unless -VoxelDevControl).
 		PrivateDependencyModuleNames.Add("HTTPServer");
 

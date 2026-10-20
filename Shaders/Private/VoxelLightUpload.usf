@@ -1,0 +1,40 @@
+// Writes the sections and column tops the game thread read this frame into the voxel lighting's windows
+// (VoxelLightCommon.ush). Each entry is a slot's first texel and the index of its data, or -1 for nothing (air, open
+// sky). The sizes are defines from VoxelLightLayout.
+
+#include "/Engine/Private/Common.ush"
+
+StructuredBuffer<int4> Entries;
+StructuredBuffer<uint> EntryData;
+RWTexture3D<uint> BlocksOut;
+RWTexture2D<uint> ColumnTopsOut;
+
+/** Two 16-bit palette numbers per word, the first in the low half. */
+uint HalfWord(uint Base, uint Index)
+{
+	const uint Word = EntryData[Base + (Index >> 1)];
+	return (Index & 1) != 0 ? (Word >> 16) : (Word & 0xFFFF);
+}
+
+/** One group per 4 by 4 by 4 brick of a section (64 bricks cover it), one row of groups per entry. */
+[numthreads(4, 4, 4)]
+void WriteSectionsCS(uint3 GroupId : SV_GroupID, uint3 Thread : SV_GroupThreadID)
+{
+	const uint3 Brick = uint3(GroupId.x % 4, (GroupId.x / 4) % 4, GroupId.x / 16);
+	const uint3 Local = Brick * 4 + Thread;
+	if (any(Local >= SECTION_SIDE)) { return; }
+	const int4 Entry = Entries[GroupId.y];
+	// Sections list their blocks x fastest, then z, then y.
+	const uint Number = Entry.w >= 0 ? HalfWord((uint)Entry.w * SECTION_WORDS, Local.x + SECTION_SIDE * (Local.z + SECTION_SIDE * Local.y)) : 0;
+	BlocksOut[uint3(Entry.xyz) + Local] = Number;
+}
+
+/** One group per chunk column: x fastest, then z; one word per block column (sky top low, ground high). */
+[numthreads(16, 16, 1)]
+void WriteTopsCS(uint3 GroupId : SV_GroupID, uint3 Thread : SV_GroupThreadID)
+{
+	if (any(Thread.xy >= SECTION_SIDE)) { return; }
+	const int4 Entry = Entries[GroupId.x];
+	const uint Tops = Entry.w >= 0 ? EntryData[(uint)Entry.w * COLUMN_WORDS + Thread.x + SECTION_SIDE * Thread.y] : 0;
+	ColumnTopsOut[uint2(Entry.xy) + Thread.xy] = Tops;
+}

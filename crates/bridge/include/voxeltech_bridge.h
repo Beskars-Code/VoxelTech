@@ -174,18 +174,47 @@ bool vt_terrain_part_offset(const VtTerrain* terrain, uint16_t number, uint8_t f
 uint16_t vt_terrain_parts(const VtTerrain* terrain, uint16_t number);
 
 /* The light a block gives off, such as a torch's: level is how many blocks it reaches (1 to 15, 0 for none),
- * color its sRGB color, flicker how much it flickers like a flame (0 steady to 1), spots where it shines
- * from when the block faces each way (VT_FACING_* order; blocks from its lowest corner: x, height, z),
- * a wall torch's at its tip. */
+ * color its sRGB color, flicker how much it flickers like a flame (0 steady to 1). */
 typedef struct VtLight
 {
 	uint8_t level;
 	uint8_t color[3];
 	float flicker;
-	float spots[6][3];
 } VtLight;
 
 VtLight vt_terrain_light(const VtTerrain* terrain, uint16_t number);
+
+/* How one palette number takes part in the voxel lighting (index = palette number). */
+typedef struct VtLightBlock
+{
+	/* 0: sun and light pass freely (air, unknown numbers, liquids); 1: a full opaque cube, stops sky light,
+	 * block light and sun rays; 2: a partial shape (plants, leaves, torches): sun rays are traced through
+	 * `shape`, sky and block light pass losing `filter` levels. */
+	uint8_t kind;
+	/* Extra levels sky and block light lose entering this cell: 0 air and plants, 1 leaves (see-through
+	 * terrain blocks), 2 water and other liquids that are not lava-like, 15 opaque blocks and liquids that
+	 * glow (lava). */
+	uint8_t filter;
+	/* Block light this cell gives, 0..15 per channel: round(light.level * channel / 255) of the block's
+	 * light (level and color); 0 when it has none. */
+	uint8_t emit_r;
+	uint8_t emit_g;
+	uint8_t emit_b;
+	/* 1 when sky light falling straight down stops being "direct sky" here: opaque blocks, see-through
+	 * terrain blocks (leaves) and liquids; 0 for air and plants. */
+	uint8_t stops_sky_column;
+	uint8_t reserved[2];
+	/* 8x8x8 cells over the block, bit (x + 8*(y + 8*z)) of the 512 bits (word = bit/32, bit-in-word = bit%32),
+	 * y up in block space (the block's voxel model axes: x, y up, z). Cell i covers voxels
+	 * [floor(i*31/8), floor((i+1)*31/8)) on each axis of the 31-voxel block; set when at least half of that
+	 * cell's voxels are solid for opaque and see-through blocks (leaves), and when an eighth are for plants and
+	 * torches (a thin stem still casts a thin shadow). All 512 set for kind 1, none for kind 0. */
+	uint32_t shape[16];
+} VtLightBlock;
+
+/* Writes the entries for palette numbers 0..min(capacity, palette size)-1 into out and returns the palette
+ * size (the highest palette number + 1). Call with capacity 0 (out may be null) to get the size. */
+size_t vt_terrain_light_blocks(const VtTerrain* terrain, VtLightBlock* out, size_t capacity);
 
 /* The average color seen looking down on a block (sRGB), which maps draw it in; found is false for air. */
 typedef struct VtTopColor

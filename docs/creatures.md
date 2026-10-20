@@ -118,9 +118,9 @@ server timer, 5 times a second  ->  spacetimedb/src/creatures/think.rs  ->  crat
   between an old route and a new one, looks where it goes or at the player it watches, plays a bite's swing when
   `bites` rises, flashes red when `hurts` rises (the `Hurt` parameter of `M_VoxelEntity`) and tips over when `dying`.
   Left click on a creature (nearer than any block) calls `attack_creature`; the look-at panel describes it. A
-  creature out of view and more than 12 blocks from the camera is hidden (no drawing, no shadow, no moving; it checks
+  creature out of view and more than 12 blocks from the camera is hidden (no drawing, no moving; it checks
   4 times a second whether it came back into view); one in view beyond 48 blocks moves 20 times a second instead of
-  every frame (`EVoxelCreatureDetail`). A whole body is one mesh drawn in one draw (plus its shadow), whatever its
+  every frame (`EVoxelCreatureDetail`). A whole body is one mesh drawn in one draw, whatever its
   parts: `UVoxelCreatureMeshComponent` holds every part's voxels with their part's number, and each frame sends the
   parts' placements to the graphics card, where `FVoxelCreatureVertexFactory` (`Source/VoxelCreatureRendering/`,
   shader `Shaders/Private/VoxelCreatureVertexFactory.ush`) moves each vertex by its part, then by the body's own

@@ -1,0 +1,26 @@
+// Lists each shadow caster (a creature's part, VoxelLightShadow.usf) in every cell of the caster grid its box touches,
+// so the shadow pass only tests the boxes in the cells a ray crosses. The grid's sizes are defines from VoxelLightLayout.
+
+#include "/Engine/Private/Common.ush"
+
+StructuredBuffer<float4> Casters;
+RWStructuredBuffer<uint> CasterCountsOut;
+RWStructuredBuffer<uint> CasterListsOut;
+int3 CasterGridMin;
+
+/** One group per caster, one thread per grid cell its box may touch (a box up to 4 cells, 16 blocks, along each axis). */
+[numthreads(4, 4, 4)]
+void BinCastersCS(uint3 GroupId : SV_GroupID, uint3 Thread : SV_GroupThreadID)
+{
+	const uint Caster = GroupId.x;
+	const float3 Low = Casters[Caster * CASTER_VECTORS + 5].xyz;
+	const float3 High = Casters[Caster * CASTER_VECTORS + 6].xyz;
+	const int3 First = clamp((int3)floor((Low - CasterGridMin) / CASTER_CELL_BLOCKS), 0, CASTER_GRID_CELLS - 1);
+	const int3 Last = clamp((int3)floor((High - CasterGridMin) / CASTER_CELL_BLOCKS), 0, CASTER_GRID_CELLS - 1);
+	const int3 Cell = First + int3(Thread);
+	if (any(Cell > Last)) { return; }
+	const uint Index = Cell.x + CASTER_GRID_CELLS * (Cell.y + CASTER_GRID_CELLS * Cell.z);
+	uint Slot;
+	InterlockedAdd(CasterCountsOut[Index], 1u, Slot);
+	if (Slot < CASTER_CELL_CAPACITY) { CasterListsOut[Index * CASTER_CELL_CAPACITY + Slot] = Caster; }
+}

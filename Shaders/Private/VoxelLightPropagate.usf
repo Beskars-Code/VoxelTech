@@ -1,0 +1,70 @@
+// Spreads sky light and colored block light through the block window, as Minecraft does: a cell holds the
+// strongest of its own light (its block's glow, and full sky light where the sky shines straight down on it) and its
+// six neighbors' minus one level, minus its block's filter (leaves 1, water 2); opaque blocks let nothing through.
+// Only the slots listed run: ResetCS starts them from their own light, then SpreadCS runs once per level (15 times),
+// reading its neighbors in place. Outside the window a neighbor reads the far fallback (FallbackSkyLevel).
+
+#include "/Engine/Private/Common.ush"
+#include "VoxelLightCommon.ush"
+
+StructuredBuffer<uint> DirtySlots;
+RWTexture3D<uint> LightOut;
+
+/** The cell a thread works on: one group per 4 by 4 by 4 brick of a slot, one row of groups per listed slot. */
+bool CellOf(uint3 GroupId, uint3 Thread, out int3 Texel, out int3 World)
+{
+	const uint Index = DirtySlots[GroupId.y];
+	const int3 Slot = int3(Index % WINDOW_SECTIONS, (Index / WINDOW_SECTIONS) % WINDOW_SECTIONS, Index / (WINDOW_SECTIONS * WINDOW_SECTIONS));
+	const int3 Local = int3(uint3(GroupId.x % 4, (GroupId.x / 4) % 4, GroupId.x / 16) * 4 + Thread);
+	Texel = Slot * SECTION_SIDE + Local;
+	World = WindowMinBlock + WrapInt3(Texel - WindowMinBlock, WINDOW_BLOCKS);
+	return all(Local < SECTION_SIDE);
+}
+
+/** A cell's own light: its block's glow, and full sky light when the sky shines straight down on it. */
+uint4 OwnLight(int3 World, uint Number, out uint Kind, out uint Filter)
+{
+	const uint Word0 = BlockWord(Number, 0);
+	const uint Word1 = BlockWord(Number, 1);
+	Kind = KindOf(Word0);
+	Filter = FilterOf(Word0);
+	const uint Sky = Kind != KIND_FULL ? OpenSkyLevel(World) : 0u;
+	return uint4(Sky, EmitOf(Word0, Word1));
+}
+
+/** A neighbor's light: stored inside the window, the far fallback outside it. */
+uint4 NeighborLight(int3 World)
+{
+	if (InBlockWindow(World)) { return UnpackLight(LightOut[WrapInt3(World, WINDOW_BLOCKS)]); }
+	return uint4(FallbackSkyLevel(World), 0, 0, 0);
+}
+
+[numthreads(4, 4, 4)]
+void ResetCS(uint3 GroupId : SV_GroupID, uint3 Thread : SV_GroupThreadID)
+{
+	int3 Texel, World;
+	if (!CellOf(GroupId, Thread, Texel, World)) { return; }
+	uint Kind, Filter;
+	LightOut[Texel] = PackLight(OwnLight(World, Blocks.Load(int4(Texel, 0)), Kind, Filter));
+}
+
+[numthreads(4, 4, 4)]
+void SpreadCS(uint3 GroupId : SV_GroupID, uint3 Thread : SV_GroupThreadID)
+{
+	int3 Texel, World;
+	if (!CellOf(GroupId, Thread, Texel, World)) { return; }
+	uint Kind, Filter;
+	uint4 Light = OwnLight(World, Blocks.Load(int4(Texel, 0)), Kind, Filter);
+	if (Kind != KIND_FULL)
+	{
+		const int Loss = 1 + (int)Filter;
+		const int3 Steps[6] = { int3(1, 0, 0), int3(-1, 0, 0), int3(0, 1, 0), int3(0, -1, 0), int3(0, 0, 1), int3(0, 0, -1) };
+		[unroll]
+		for (int Side = 0; Side < 6; ++Side)
+		{
+			const int4 Near = int4(NeighborLight(World + Steps[Side]));
+			Light = max(Light, uint4(max(Near - Loss, 0)));
+		}
+	}
+	LightOut[Texel] = PackLight(Light);
+}

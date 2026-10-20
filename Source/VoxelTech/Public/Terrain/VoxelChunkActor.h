@@ -6,10 +6,8 @@
 
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
-class UPointLightComponent;
 class UProceduralMeshComponent;
 class UStaticMesh;
-struct FVoxelBlockLight;
 struct FVoxelBlockSpot;
 struct FVoxelChunkMeshes;
 struct FVoxelChunkMeshBand;
@@ -23,22 +21,6 @@ struct FVoxelChunkMaterials
 	/** The raised details drawn on the shells above faces. */
 	UMaterialInterface* Details = nullptr;
 	UMaterialInterface* Liquid = nullptr;
-};
-
-/** One block's point light, with what flickering it needs. */
-USTRUCT()
-struct FVoxelChunkLight
-{
-	GENERATED_BODY()
-
-	UPROPERTY()
-	TObjectPtr<UPointLightComponent> Component;
-
-	/** Candela when it is not flickering. */
-	float Intensity = 0.f;
-
-	/** How much it flickers, 0 (steady) to 1. */
-	float Flicker = 0.f;
 };
 
 /** Draws one chunk column with main surfaces in vertical bands and collision near the player. Spawned and fed by UVoxelTerrainSubsystem. */
@@ -63,21 +45,8 @@ public:
 	void ShowPlants(const TArray<FVoxelBlockSpot>& Plants, const TMap<uint16, TObjectPtr<UStaticMesh>>& PlantMeshes,
 		const TMap<uint16, TObjectPtr<UStaticMesh>>& WallMeshes);
 
-	/** Replaces the point lights: one per block giving light, of its color, reaching its level in blocks,
-	 *  CandelaPerLevel bright per level, where its flame is (a wall torch's leans out from the wall). Lights kept
-	 *  from before stay as they are, so they never blink. */
-	void ShowLights(const TArray<FVoxelBlockSpot>& Lights, const TMap<uint16, FVoxelBlockLight>& BlockLights, float CandelaPerLevel);
-
-	/** Calls Visit with every flickering light (a torch's), its steady intensity and how much it flickers. */
-	void ForEachFlickeringLight(TFunctionRef<void(UPointLightComponent&, float, float)> Visit) const;
-
 	/** Draws the details' shells only within Distance (centimeters) of the camera, where they have not faded out; none at 0. */
 	void SetDetailDistance(float Distance);
-
-	/** Includes this column's mesh components in ray tracing while their bounds are within Distance (centimeters), the
-	 *  details' volumes only when bDetails: their material draws along the camera's rays alone, and ray tracing, which
-	 *  ignores its mask, would take each shell for a solid lid a quarter block over its face. */
-	void SetRayTracingView(const FVector& Center, double Distance, bool bDetails);
 
 private:
 	UProceduralMeshComponent& FindOrCreateSurfaceBand(int32 Level);
@@ -89,11 +58,6 @@ private:
 		TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>>& Components);
 	UInstancedStaticMeshComponent* PlantComponent(uint16 Number, UStaticMesh* PlantMesh,
 		TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>>& Components);
-	/** Removes every light whose block is not in Wanted. */
-	void RemoveLightsBut(const TMap<FIntVector, const FVoxelBlockSpot*>& Wanted);
-	/** A new point light, placed, colored and sized by ShowLights. */
-	UPointLightComponent* NewLightComponent();
-
 	/** Shows one section without collision (SetCollision gives it). */
 	void ShowSection(UProceduralMeshComponent& Target, int32 Section, const struct FVoxelSectionMesh& SectionMesh,
 		UMaterialInterface* Material);
@@ -109,8 +73,8 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UProceduralMeshComponent> DetailsMesh;
 
-	/** Faces of solid blocks that give light (lamps): their own component, so they cast no shadows, or they would hold
-	 *  their own light in. Other blocks still shadow it. */
+	/** Faces of solid blocks that give light (lamps): their own component, from when each lamp had an Unreal point light
+	 *  inside it and its own faces would have held that light in. The voxel lighting does not need the split. */
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UProceduralMeshComponent> LitMesh;
 
@@ -121,8 +85,4 @@ private:
 	/** One instanced mesh per plant kind on walls (wall torches) in this chunk column. */
 	UPROPERTY()
 	TMap<uint16, TObjectPtr<UInstancedStaticMeshComponent>> WallComponents;
-
-	/** One point light per block giving light in this chunk column, by block position. */
-	UPROPERTY()
-	TMap<FIntVector, FVoxelChunkLight> LightComponents;
 };

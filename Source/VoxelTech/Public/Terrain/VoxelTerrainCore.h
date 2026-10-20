@@ -7,6 +7,7 @@
 #include "ModuleBindings/Types/FacingType.g.h"
 
 struct VtTerrain;
+struct FVoxelLightBlock;
 class UTexture2D;
 
 /** One mesh in Unreal space (centimeters from the section's corner), ready for a procedural mesh section. */
@@ -51,14 +52,12 @@ struct FVoxelEffectSpot
 };
 
 /** The light a block gives off, such as a torch's: Level (1 to 15) is how many blocks it reaches,
- *  Flicker how much it flickers like a flame (0 steady to 1), Spots where it shines from when the block
- *  faces each way (by EFacingType; blocks from its lowest corner, in Unreal's axes), a wall torch's at its tip. */
+ *  Flicker how much its flame flickers (0 steady to 1; the light itself is steady). */
 struct FVoxelBlockLight
 {
 	int32 Level = 0;
 	FColor Color;
 	float Flicker = 0.f;
-	TStaticArray<FVector, 6> Spots;
 };
 
 /** How a block faces in its cell: a model is drawn facing north (or up), and a block facing a side turns to it. */
@@ -86,9 +85,9 @@ struct FVoxelSectionSpots
 /**
  * A section's meshes: opaque blocks' flat faces (terrain material, with collision), see-through
  * blocks' flat faces (leaves, cut-out material), opaque blocks that give light (lamps: terrain
- * material, with collision, casting no shadows so their own light gets out), the shells above faces with raised details
+ * material, with collision), the shells above faces with raised details
  * (details material), liquid surfaces (liquid material, no collision), plants (instances) and the
- * blocks giving light (each gets a point light).
+ * spots of blocks giving light (only the look panel's light readout reads them now).
  * Face vertex colors carry the block's open sides in alpha, which flush neighbors blend in red, and
  * whether the face's texture turns a random quarter (random_rotation, top and bottom faces) in green.
  */
@@ -226,6 +225,9 @@ public:
 
 	/** The light of every block that gives some, by palette number. */
 	const TMap<uint16, FVoxelBlockLight>& GetLights() const { return Lights; }
+
+	/** How every palette number takes part in the voxel lighting (Source/VoxelLightRendering), indexed by palette number. */
+	TArray<FVoxelLightBlock> LightBlocks() const;
 
 	/** The tile atlas as a texture with its full mip chain. Game thread only. */
 	UTexture2D* CreateAtlasTexture() const;

@@ -10,7 +10,7 @@ How visual effects work and how to add one. An effect is particles that appear, 
 - **Anything can play one once.** `UVoxelEffectsSubsystem::Play(Effect, Location, ColorsOf)` runs an effect's bursts at a place: the entry point for items, spells and attacks.
 - **One batch per shape.** The game draws the particles of each shape as one batch (`AVoxelEffectsActor`, material `M_VoxelEffect`): copies of the shape's voxel mesh, with each voxel's color. Each frame the effects write each particle's place, scale, turn, tint, opacity and glow into a small float texture, and the GPU moves its copy there. A batch starts small and doubles when more of its particles live; a batch with none is hidden. At most 1024 particles of one shape live at once (past that, that shape spawns none until some die), so a forest's leaves never crowd out a torch's flames. Solid particles stay sharp and fade by dropping a share of their pixels each frame, so they never need sorting; see-through ones (`opacity` below 1, smoke) are blended instead (`M_VoxelEffectSeeThrough`), soft and faint enough that their order does not show.
 - **Wind and ground.** Particles with `drag` drift with the weather's wind at the camera, as much as their `wind` says. Particles that `land` stop when the lowest corner of their turned shape reaches the first solid or liquid block below the block they started in (not plants), then settle flat, turned only about the vertical (a leaf lies on the ground), until they die. That ground is found once, where they start: a leaf blown far lands at the height of the ground it started over (a known limit).
-- **Flickering light.** A block's `light` may `flicker` (0 to 1): its point light and the glowing voxels of its model (a torch's flame) dim and brighten together, with the same formula on both sides (`FlameBrightness` in `VoxelEffectsSubsystem.cpp` and `FLICKER_HLSL` in `Tools/assets/setup_editor_assets.py`), so neighbors never flicker in step.
+- **Flickering flames.** A block's `light` may `flicker` (0 to 1): the glowing voxels of its model (a torch's flame) dim and brighten in the material (`FLICKER_HLSL` in `Tools/assets/setup_editor_assets.py`: a few sines at a phase from the block's column, so neighbors never flicker in step). The light the block gives stays steady (`docs/lighting.md`).
 
 ## The loop
 
@@ -85,7 +85,7 @@ Places are in the block's voxels (0 to 30, like model boxes); speeds in blocks p
 | --- | --- |
 | `effects.ambient` | Effects that play on and on while the block is near the camera. Each must play on and on (`per_second`). They turn with the way the block faces, and on a wall move by its `placement.wall.shift`, so a wall torch's flame stays at its tip (see [blocks.md](blocks.md#placement)). |
 | `effects.break` | Optional: the effect that plays once where the block disappears, instead of the default for breaking. It must play once (`burst`). |
-| `light.flicker` | Optional, 0 by default: how much its light and glowing voxels flicker, from 0 (steady) to 1 (dips to dark). See [blocks.md](blocks.md#light). |
+| `light.flicker` | Optional, 0 by default: how much its glowing voxels flicker, from 0 (steady) to 1 (dips to dark). See [blocks.md](blocks.md#light). |
 
 ## Growing it
 

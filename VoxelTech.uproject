@@ -15,6 +15,11 @@
 			"LoadingPhase": "PostConfigInit"
 		},
 		{
+			"Name": "VoxelLightRendering",
+			"Type": "Runtime",
+			"LoadingPhase": "PostConfigInit"
+		},
+		{
 			"Name": "VoxelTech",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"

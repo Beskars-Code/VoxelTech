@@ -22,6 +22,8 @@ voxeltech-behavior = { path = "../crates/behavior" }
 voxeltech-movement = { path = "../crates/movement" }
 # How fluids flow; the server steps them on a timer.
 voxeltech-fluids = { path = "../crates/fluids" }
+# Generated land is stored packed.
+voxeltech-sections = { path = "../crates/sections" }
 
 [build-dependencies]
 voxeltech-content = { path = "../crates/content" }

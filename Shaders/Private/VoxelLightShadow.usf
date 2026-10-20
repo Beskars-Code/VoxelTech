@@ -1,0 +1,228 @@
+// Soft sun and moon shadows traced through the blocks: from each visible point (at half resolution by default), rays
+// toward the light, spread over its disc, walk the block window a block at a time, through the 8 by 8 by 8 cells of
+// partial blocks (leaves, plants), skipping a column once the ray is above everything in it; past the window they
+// walk the column tops (a column shades a ray passing below its sky top). Creatures' parts shade them too: rays cross
+// the caster grid (VoxelLightCasters.usf) and test the boxes listed in the cells they pass. All three walks are one
+// FGridWalk (VoxelLightCommon.ush). The upscaler averages the noise over frames.
+
+#include "/Engine/Private/Common.ush"
+#include "/Engine/Private/DeferredShadingCommon.ush"
+#include "VoxelLightCommon.ush"
+#include "VoxelLightSurface.ush"
+
+RWTexture2D<float2> ShadowOut;
+/** The camera's position in blocks minus the block window's corner. */
+float3 CameraToWindow;
+/** Toward the light, in block axes, and the tangent of its disc's radius. */
+float3 TowardLight;
+float LightTanRadius;
+uint RayCount;
+uint FrameIndex;
+int MaxTop;
+uint2 OutputSize;
+uint Scale;
+uint2 ViewMin;
+StructuredBuffer<float4> Casters;
+StructuredBuffer<uint> CasterCounts;
+StructuredBuffer<uint> CasterLists;
+uint CasterCount;
+int3 CasterGridMin;
+float CasterTop;
+
+#define MAX_BLOCK_STEPS 320
+#define MAX_COLUMN_STEPS 600
+#define MAX_DISTANCE 384.0
+#define SHAPE_CELLS 8
+
+float Hash(uint2 Pixel, uint Seed)
+{
+	uint H = Pixel.x * 1973u + Pixel.y * 9277u + Seed * 26699u + 0x68e31da4u;
+	H = (H ^ (H >> 15)) * 0x2c1b3c6du;
+	H = (H ^ (H >> 12)) * 0x297a2d39u;
+	H ^= H >> 15;
+	return (H & 0xFFFFFF) / 16777216.0;
+}
+
+bool InShape(int3 Cell)
+{
+	return all(Cell >= 0) && all(Cell < SHAPE_CELLS);
+}
+
+/** Whether a ray crossing a partial block (Entry in 0..1 of the block, Length blocks long inside it) meets a filled cell. */
+bool ShapeHit(uint Number, float3 Entry, float3 Dir, float Length)
+{
+	FGridWalk Walk = StartWalk(clamp(Entry, 0.0001, 0.9999) * SHAPE_CELLS, Dir * SHAPE_CELLS, 0);
+	for (int Index = 0; Index < 3 * SHAPE_CELLS && InShape(Walk.Cell) && Walk.T <= Length; ++Index)
+	{
+		if (ShapeCell(Number, Walk.Cell)) { return true; }
+		StepWalk(Walk);
+	}
+	return false;
+}
+
+/** Whether the block in the walk's cell stops the ray: a full cube, or a partial block's filled cell on its way. The
+ *  first cell holds the point itself (a leaf must not shade its own face). */
+bool BlockStops(FGridWalk Walk, float3 Origin, float3 Dir, int Index)
+{
+	if (Index == 0) { return false; }
+	const uint Number = BlockAt(Walk.Cell + WindowMinBlock);
+	const uint Kind = KindOf(BlockWord(Number, 0));
+	if (Kind == KIND_FULL) { return true; }
+	return Kind == KIND_SHAPE && ShapeHit(Number, Origin + Dir * Walk.T - Walk.Cell, Dir, CellExit(Walk) - Walk.T);
+}
+
+/** Whether a ray at Height (world) in a world column is clear of everything there: above the highest sky top of all,
+ *  or past the tops window. */
+bool ClearAbove(int2 Column, float Height)
+{
+	return !InHeightWindow(Column) || Height >= MaxTop;
+}
+
+/** Past the block window: 1 when no column's sky top rises above the ray from distance T on. */
+float TraceSkyTops(float3 Origin, float3 Dir, float T)
+{
+	FGridWalk Walk = StartWalk(Origin + Dir * T, float3(Dir.x, 0, Dir.z), T);
+	// A point's own column holds the point itself (a cliff's side would shade itself).
+	if (T <= 0) { StepAcross(Walk); }
+	for (int Index = 0; Index < MAX_COLUMN_STEPS && Walk.T <= MAX_DISTANCE; ++Index)
+	{
+		const int2 Column = Walk.Cell.xz + WindowMinBlock.xz;
+		// The ray rises, so it is lowest where it enters a column.
+		const float Height = Origin.y + Dir.y * Walk.T + WindowMinBlock.y;
+		if (ClearAbove(Column, Height)) { return 1; }
+		if (Height < SkyTopAt(Column)) { return 0; }
+		StepAcross(Walk);
+	}
+	return 1;
+}
+
+/** What the block walk does in a world cell: 0 test the block, 1 skip the column (the ray is above everything in it),
+ *  2 stop, lit (the ray is above everything anywhere). */
+uint CellAhead(int3 World)
+{
+	if (World.y >= MaxTop) { return 2; }
+	return World.y >= SkyTopAt(World.xz) ? 1 : 0;
+}
+
+bool WalkInWindow(FGridWalk Walk)
+{
+	return all(Walk.Cell >= 0) && all(Walk.Cell < WINDOW_BLOCKS) && Walk.T <= MAX_DISTANCE;
+}
+
+/** 1 when the light reaches Origin (blocks from the block window's corner) along Dir, 0 when a block is in the way. */
+float TraceLight(float3 Origin, float3 Dir)
+{
+	FGridWalk Walk = StartWalk(Origin, Dir, 0);
+	for (int Index = 0; Index < MAX_BLOCK_STEPS && WalkInWindow(Walk); ++Index)
+	{
+		const uint Ahead = CellAhead(Walk.Cell + WindowMinBlock);
+		if (Ahead == 2) { return 1; }
+		if (Ahead == 1) { StepColumn(Walk, Origin.y, Dir.y); continue; }
+		if (BlockStops(Walk, Origin, Dir, Index)) { return 0; }
+		StepWalk(Walk);
+	}
+	return TraceSkyTops(Origin, Dir, Walk.T);
+}
+
+/** Whether a ray from Origin along Dir (blocks from the block window's corner) enters a caster's box ahead of it. A ray
+ *  starting inside a box (on the part the point belongs to) does not count. */
+bool HitsCaster(uint Caster, float3 Origin, float3 Dir)
+{
+	const uint Base = Caster * CASTER_VECTORS;
+	const float4 Start = float4(Origin, 1);
+	const float3 Local = float3(dot(Casters[Base], Start), dot(Casters[Base + 1], Start), dot(Casters[Base + 2], Start));
+	const float3 Way = SafeDivisor(float3(dot(Casters[Base].xyz, Dir), dot(Casters[Base + 1].xyz, Dir), dot(Casters[Base + 2].xyz, Dir)));
+	const float3 A = (Casters[Base + 3].xyz - Local) / Way;
+	const float3 B = (Casters[Base + 4].xyz - Local) / Way;
+	const float3 Near = min(A, B);
+	const float3 Far = max(A, B);
+	const float Enter = max(Near.x, max(Near.y, Near.z));
+	const float Leave = min(Far.x, min(Far.y, Far.z));
+	return Enter <= Leave && Enter > 0.0;
+}
+
+/** Whether any caster listed in a grid cell is in the ray's way. */
+bool CellCasterHit(int3 Cell, float3 Origin, float3 Dir)
+{
+	const uint Slot = Cell.x + CASTER_GRID_CELLS * (Cell.y + CASTER_GRID_CELLS * Cell.z);
+	const uint Count = min(CasterCounts[Slot], (uint)CASTER_CELL_CAPACITY);
+	for (uint Listed = 0; Listed < Count; ++Listed)
+	{
+		if (HitsCaster(CasterLists[Slot * CASTER_CELL_CAPACITY + Listed], Origin, Dir)) { return true; }
+	}
+	return false;
+}
+
+/** Where along a ray (blocks) it is inside the caster grid and below the highest caster; empty (x > y) without casters. */
+float2 CasterSpan(float3 Origin, float3 Dir)
+{
+	if (CasterCount == 0 || Origin.y > CasterTop) { return float2(1, 0); }
+	const float3 Start = (Origin - CasterGridMin) / CASTER_CELL_BLOCKS;
+	const float3 Way = SafeDivisor(Dir / CASTER_CELL_BLOCKS);
+	const float3 A = -Start / Way;
+	const float3 B = (CASTER_GRID_CELLS - Start) / Way;
+	const float Enter = max(max(min(A.x, B.x), max(min(A.y, B.y), min(A.z, B.z))), 0.0);
+	const float Leave = min(min(max(A.x, B.x), min(max(A.y, B.y), max(A.z, B.z))), (CasterTop - Origin.y) / max(Dir.y, 1e-6));
+	return float2(Enter, Leave);
+}
+
+bool InCasterGrid(int3 Cell)
+{
+	return all(Cell >= 0) && all(Cell < CASTER_GRID_CELLS);
+}
+
+/** 1 when no caster's box is in the way of the light, walking the caster grid's cells the ray crosses. */
+float TraceCasters(float3 Origin, float3 Dir)
+{
+	const float2 Span = CasterSpan(Origin, Dir);
+	if (Span.x > Span.y) { return 1; }
+	FGridWalk Walk = StartWalk((Origin + Dir * Span.x - CasterGridMin) / CASTER_CELL_BLOCKS, Dir / CASTER_CELL_BLOCKS, Span.x);
+	Walk.Cell = clamp(Walk.Cell, 0, CASTER_GRID_CELLS - 1);
+	for (int Index = 0; Index < 3 * CASTER_GRID_CELLS && Walk.T <= Span.y && InCasterGrid(Walk.Cell); ++Index)
+	{
+		if (CellCasterHit(Walk.Cell, Origin, Dir)) { return 0; }
+		StepWalk(Walk);
+	}
+	return 1;
+}
+
+/** How much light comes along one ray: the blocks first, then (if they let it through) the casters, which start a
+ *  little farther out so a creature's face never shades itself. */
+float LightAlong(float3 Origin, float3 CasterOrigin, float3 Dir)
+{
+	if (Dir.y <= 0.001) { return 0; }
+	return TraceLight(Origin, Dir) > 0 ? TraceCasters(CasterOrigin, Dir) : 0;
+}
+
+/** A direction toward a random point of the light's disc. */
+float3 SpreadDirection(uint2 Pixel, uint Ray)
+{
+	const float3 Axis = normalize(TowardLight);
+	const float3 Side = normalize(cross(abs(Axis.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0), Axis));
+	const float3 Over = cross(Axis, Side);
+	const uint Seed = FrameIndex * 8 + Ray;
+	const float Radius = sqrt(Hash(Pixel, Seed * 2)) * LightTanRadius;
+	const float Angle = Hash(Pixel, Seed * 2 + 1) * 2.0 * PI;
+	return normalize(Axis + (Side * cos(Angle) + Over * sin(Angle)) * Radius);
+}
+
+[numthreads(8, 8, 1)]
+void ShadowCS(uint2 Id : SV_DispatchThreadID)
+{
+	if (any(Id >= OutputSize)) { return; }
+	const uint2 Pixel = ViewMin + Id * Scale;
+	const float DeviceZ = SceneTexturesStruct.SceneDepthTexture.Load(int3(Pixel, 0)).r;
+	const float SceneDepth = ConvertFromDeviceZ(max(DeviceZ, 1e-8));
+	const FGBufferData Surface = GetGBufferData((Pixel + 0.5) * View.BufferSizeAndInvSize.zw);
+	if (!IsLitSurface(DeviceZ, Surface)) { ShadowOut[Id] = float2(1, SceneDepth); return; }
+	const float3 Translated = SvPositionToTranslatedWorld(float4(Pixel + 0.5, DeviceZ, 1));
+	const float3 Normal = ToBlockAxes(Surface.WorldNormal);
+	// Off the surface along its normal, farther the farther it is (depth precision falls with distance).
+	const float3 Origin = WindowPosition(Translated, CameraToWindow) + Normal * (0.03 + SceneDepth / 100.0 * 0.002);
+	float Lit = 0;
+	for (uint Ray = 0; Ray < RayCount; ++Ray)
+	{
+		Lit += LightAlong(Origin, Origin + Normal * 0.05, SpreadDirection(Pixel, Ray));
+	}
+	ShadowOut[Id] = float2(Lit / max(RayCount, 1u), SceneDepth);
+}

@@ -1,0 +1,251 @@
+{
+  "id": "voxeltech:goat",
+  "name": "Goat",
+  "body": {
+    "width": 0.9,
+    "height": 1.35,
+    "eye_height": 1.2
+  },
+  "movement": {
+    "walk": {
+      "speed": 2.4,
+      "run_speed": 4.6,
+      "jump_speed": 9.5
+    }
+  },
+  "appearance": {
+    "slots": [
+      "skin"
+    ],
+    "default": {
+      "skin": "voxeltech:goat_white"
+    }
+  },
+  "equipment": {
+    "slots": []
+  },
+  "parts": [
+    {
+      "name": "body",
+      "size": [
+        34,
+        17,
+        17
+      ],
+      "at": [
+        -17,
+        17,
+        -8
+      ],
+      "pivot": [
+        0,
+        25,
+        0
+      ]
+    },
+    {
+      "name": "head",
+      "size": [
+        20,
+        26,
+        13
+      ],
+      "at": [
+        13,
+        20,
+        -6
+      ],
+      "pivot": [
+        5,
+        33,
+        0
+      ],
+      "parent": "body"
+    },
+    {
+      "name": "right_ear",
+      "size": [
+        6,
+        3,
+        4
+      ],
+      "at": [
+        17,
+        37,
+        6
+      ],
+      "pivot": [
+        19,
+        38,
+        6
+      ],
+      "parent": "head"
+    },
+    {
+      "name": "left_ear",
+      "size": [
+        6,
+        3,
+        4
+      ],
+      "at": [
+        17,
+        37,
+        -9
+      ],
+      "pivot": [
+        19,
+        38,
+        -6
+      ],
+      "parent": "head"
+    },
+    {
+      "name": "tail",
+      "size": [
+        5,
+        7,
+        5
+      ],
+      "at": [
+        -20,
+        28,
+        -2
+      ],
+      "pivot": [
+        -18,
+        34,
+        0
+      ],
+      "parent": "body",
+      "bend": {
+        "name": "tail_tip",
+        "below": 3
+      }
+    },
+    {
+      "name": "front_right_leg",
+      "size": [
+        6,
+        19,
+        6
+      ],
+      "at": [
+        9,
+        0,
+        2
+      ],
+      "pivot": [
+        11.5,
+        17,
+        4.5
+      ]
+    },
+    {
+      "name": "front_left_leg",
+      "size": [
+        6,
+        19,
+        6
+      ],
+      "at": [
+        9,
+        0,
+        -7
+      ],
+      "pivot": [
+        11.5,
+        17,
+        -4.5
+      ]
+    },
+    {
+      "name": "back_right_leg",
+      "size": [
+        6,
+        19,
+        6
+      ],
+      "at": [
+        -15,
+        0,
+        2
+      ],
+      "pivot": [
+        -12.5,
+        17,
+        4.5
+      ]
+    },
+    {
+      "name": "back_left_leg",
+      "size": [
+        6,
+        19,
+        6
+      ],
+      "at": [
+        -15,
+        0,
+        -7
+      ],
+      "pivot": [
+        -12.5,
+        17,
+        -4.5
+      ]
+    }
+  ],
+  "animation": "voxeltech:quadruped",
+  "stride": 1.15,
+  "life": {
+    "health": 50,
+    "temperament": "passive",
+    "sight": 16,
+    "goals": [
+      {
+        "goal": "wander",
+        "weight": 3,
+        "radius": 16
+      },
+      {
+        "goal": "graze",
+        "weight": 2,
+        "on": [
+          "#voxeltech:grazing"
+        ]
+      },
+      {
+        "goal": "idle",
+        "weight": 2
+      },
+      {
+        "goal": "look_around",
+        "weight": 2
+      }
+    ],
+    "spawns": [
+      {
+        "ground": [
+          "voxeltech:grass_block",
+          "voxeltech:snow",
+          "voxeltech:gravel",
+          "#c:stones"
+        ],
+        "biomes": [
+          "voxeltech:stony_peaks",
+          "voxeltech:snowy_peaks",
+          "voxeltech:stone_spires",
+          "voxeltech:fjordland",
+          "voxeltech:canadian_shield",
+          "voxeltech:glacier"
+        ],
+        "group": [
+          2,
+          4
+        ],
+        "weight": 8
+      }
+    ]
+  }
+}

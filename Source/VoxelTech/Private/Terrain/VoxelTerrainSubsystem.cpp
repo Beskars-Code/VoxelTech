@@ -34,7 +34,6 @@ namespace
 	constexpr int32 Side = FVoxelTerrainCore::SectionBlocks;
 	constexpr int32 Padded = FVoxelTerrainCore::PaddedSide;
 	constexpr int32 MaxMeshJobs = 16;
-	constexpr double RayTracingDistance = 12800.0;
 
 	/** Created by Tools/assets/setup_editor_assets.py. */
 	const TCHAR* TerrainMaterialPath = TEXT("/Game/Terrain/M_VoxelTerrain.M_VoxelTerrain");
@@ -50,24 +49,15 @@ namespace
 		TEXT("Meters from the camera within which raised details (and the real voxels of leaves) are drawn; "
 			 "they fade out toward it. Read when the terrain starts."));
 
-	TAutoConsoleVariable<bool> CVarDetailsRayTracing(
-		TEXT("voxel.Terrain.DetailsRayTracing"), false,
-		TEXT("Puts the raised details' volumes in ray tracing too, as they used to be, to compare: Lumen ignores their "
-			 "mask and takes each shell for a solid lid over its face, darkening narrow places. Applies within half a second."));
-
 	TAutoConsoleVariable<int32> CVarDetailsDebug(
 		TEXT("voxel.Terrain.DetailsDebug"), 0,
 		TEXT("Raised details debug view: 0 off; 1 tints what each part of a face's details volume draws (its shell green, "
 			 "a skirt along an open edge red, a walk that ran out of steps magenta); 2 draws nothing through skirts, as "
 			 "before they existed. Applies within half a second."));
 
-	TAutoConsoleVariable<float> CVarLightBrightness(
-		TEXT("voxel.Terrain.LightBrightness"), 4.f,
-		TEXT("Candela per light level of a block's point light (a torch is level 14). Read when the terrain starts."));
-
 	TAutoConsoleVariable<int32> CVarMeshBandSections(
 		TEXT("voxel.Terrain.MeshBandSections"), 4,
-		TEXT("Vertical sections per main terrain mesh. Smaller bands tighten shadow bounds; "
+		TEXT("Vertical sections per main terrain mesh. Smaller bands tighten culling bounds; "
 			 "256 restores whole-column grouping for comparisons. Read when a column uploads."));
 
 	/** Gives a terrain material the voxel atlas and how far from the camera to step through it. */
@@ -386,7 +376,6 @@ void UVoxelTerrainSubsystem::LoadMaterials()
 			WallMeshes.Add(Plant.Key, MakeVoxelPlantMesh(*Wall, KindMaterial, this));
 		}
 	}
-	LightBrightness = CVarLightBrightness.GetValueOnGameThread();
 }
 
 void UVoxelTerrainSubsystem::BindHorizonCoverage(UTexture2D* Texture)
@@ -406,7 +395,7 @@ UMaterialInterface* UVoxelTerrainSubsystem::PlantKindMaterial(uint16 Number, UMa
 {
 	const FVoxelBlockLight* Light = Core->GetLights().Find(Number);
 	if (!Light) { return Plant; }
-	// A lit model (a torch) flickers with its light (UVoxelEffectsSubsystem).
+	// A lit model (a torch) flickers by its light's `flicker` (M_VoxelGlowModel); the light it gives stays steady.
 	UMaterialInstanceDynamic* Lit = UMaterialInstanceDynamic::Create(GlowModel, this);
 	Lit->SetScalarParameterValue(TEXT("Flicker"), Light->Flicker);
 	return Lit;
@@ -425,7 +414,7 @@ void UVoxelTerrainSubsystem::StoreSection(const FSectionType& Row)
 		StoredLevelsByColumn.FindOrAdd(FIntPoint(Row.ChunkX, Row.ChunkZ)).Add(Row.Level);
 		HighestLevel = FMath::Max<int32>(HighestLevel, Row.Level);
 		const FIntPoint Column(Row.ChunkX, Row.ChunkZ);
-		ColumnSurfaces.Remove(Column);
+		StoreColumnSurfaces(Column);
 		OnColumnsChanged.Broadcast(FIntRect(Column, Column + FIntPoint(1, 1)));
 	}
 }
@@ -714,8 +703,6 @@ void UVoxelTerrainSubsystem::RebuildChunk(const FIntPoint& Chunk)
 	AVoxelChunkActor* Actor = FindOrSpawnActor(Chunk);
 	Actor->ShowMesh(Merged, {Material, CutoutMaterial, DetailsMaterial, LiquidMaterial}, CollisionColumns.Contains(Chunk));
 	Actor->ShowPlants(Merged.Plants, PlantMeshes, WallMeshes);
-	Actor->ShowLights(Merged.Lights, Core->GetLights(), LightBrightness);
-	UpdateRayTracing(*Actor);
 	// The horizon hides detailed chunks it draws itself (SetDetailView); the ground stays solid either way.
 	Actor->SetActorHiddenInGame(!IsDetailVisible(Chunk));
 }
@@ -741,10 +728,6 @@ FVoxelChunkMeshes UVoxelTerrainSubsystem::MergeColumn(const FIntPoint& Chunk) co
 			for (const FVoxelBlockSpot& Plant : Section->Plants)
 			{
 				Merged.Plants.Add({Plant.Number, Plant.Block + Up, Plant.Facing});
-			}
-			for (const FVoxelBlockSpot& Light : Section->Lights)
-			{
-				Merged.Lights.Add({Light.Number, Light.Block + Up, Light.Facing});
 			}
 			for (const FVoxelEffectSpot& Spot : Section->EffectSpots)
 			{
@@ -781,21 +764,6 @@ double UVoxelTerrainSubsystem::FloorBelow(const FVector& Point) const
 	return Point.Y - Deepest;
 }
 
-void UVoxelTerrainSubsystem::ForEachFlickeringLight(const FVector& Center, double Radius, TFunctionRef<void(UPointLightComponent&, float, float)> Visit) const
-{
-	const double SectionSize = Side * FVoxelTerrainCore::BlockSize;
-	const FIntPoint Low(FMath::FloorToInt((Center.X - Radius) / SectionSize), FMath::FloorToInt((Center.Y - Radius) / SectionSize));
-	const FIntPoint High(FMath::FloorToInt((Center.X + Radius) / SectionSize), FMath::FloorToInt((Center.Y + Radius) / SectionSize));
-	for (int32 X = Low.X; X <= High.X; ++X)
-	{
-		for (int32 Z = Low.Y; Z <= High.Y; ++Z)
-		{
-			const TObjectPtr<AVoxelChunkActor>* Actor = ChunkActors.Find(FIntPoint(X, Z));
-			if (Actor && *Actor) { (*Actor)->ForEachFlickeringLight(Visit); }
-		}
-	}
-}
-
 AVoxelChunkActor* UVoxelTerrainSubsystem::FindOrSpawnActor(const FIntPoint& Chunk)
 {
 	if (const TObjectPtr<AVoxelChunkActor>* Existing = ChunkActors.Find(Chunk); Existing && *Existing)
@@ -807,16 +775,6 @@ AVoxelChunkActor* UVoxelTerrainSubsystem::FindOrSpawnActor(const FIntPoint& Chun
 	Actor->SetDetailDistance(DetailDistance);
 	ChunkActors.Add(Chunk, Actor);
 	return Actor;
-}
-
-void UVoxelTerrainSubsystem::UpdateRayTracing(AVoxelChunkActor& Actor) const
-{
-	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
-	if (!Player) { return; }
-	FVector Location;
-	FRotator Rotation;
-	Player->GetPlayerViewPoint(Location, Rotation);
-	Actor.SetRayTracingView(Location, RayTracingDistance, CVarDetailsRayTracing.GetValueOnGameThread());
 }
 
 void UVoxelTerrainSubsystem::ShowDetailsDebug() const
@@ -1219,12 +1177,33 @@ TOptional<FVoxelColumnSurface> UVoxelTerrainSubsystem::SampleColumn(int32 X, int
 		}
 		FVoxelColumnSurface& Found = Surface ? *Surface : Surface.Emplace();
 		ScanSection(Found, *Section, Level, FIntPoint(LocalX, LocalZ));
-		if (Found.SolidHeight > 0)
+		if (Found.GroundHeight > 0)
 		{
 			break;
 		}
 	}
 	return Surface;
+}
+
+void UVoxelTerrainSubsystem::StoreColumnSurfaces(const FIntPoint& Column)
+{
+	if (!IsColumnLoaded(Column))
+	{
+		ColumnSurfaces.Remove(Column);
+		return;
+	}
+	// Each level's section once, then every block column down from the top until its ground.
+	TArray<const TArray<uint16>*> Levels;
+	for (int32 Level = 0; Level <= HighestLevel; ++Level) { Levels.Add(Sections.Find(FSectionKey(Column.X, Level, Column.Y))); }
+	TArray<FVoxelColumnSurface>& Surfaces = ColumnSurfaces.Add(Column);
+	Surfaces.SetNum(Side * Side);
+	for (int32 Index = 0; Index < Side * Side; ++Index)
+	{
+		for (int32 Level = HighestLevel; Level >= 0 && Surfaces[Index].GroundHeight == 0; --Level)
+		{
+			if (Levels[Level]) { ScanSection(Surfaces[Index], *Levels[Level], Level, FIntPoint(Index % Side, Index / Side)); }
+		}
+	}
 }
 
 TOptional<double> UVoxelTerrainSubsystem::GroundHeight(const FVector& Point) const
@@ -1237,7 +1216,7 @@ TOptional<double> UVoxelTerrainSubsystem::GroundHeight(const FVector& Point) con
 
 void UVoxelTerrainSubsystem::ScanSection(FVoxelColumnSurface& Surface, const TArray<uint16>& Section, int32 Level, const FIntPoint& Local) const
 {
-	for (int32 LocalY = Side - 1; LocalY >= 0 && Surface.SolidHeight == 0; --LocalY)
+	for (int32 LocalY = Side - 1; LocalY >= 0 && Surface.GroundHeight == 0; --LocalY)
 	{
 		TakeHighest(Surface, Section[BlockIndex(Local.X, LocalY, Local.Y, Side)], Level * Side + LocalY + 1);
 	}
@@ -1257,6 +1236,7 @@ void UVoxelTerrainSubsystem::TakeHighest(FVoxelColumnSurface& Surface, uint16 Bl
 		Top = Height;
 		(bLiquid ? Surface.Liquid : Surface.Solid) = Block;
 	}
+	if (!bLiquid && !Core->IsSeeThrough(Block)) { Surface.GroundHeight = Height; }
 }
 
 #undef LOCTEXT_NAMESPACE

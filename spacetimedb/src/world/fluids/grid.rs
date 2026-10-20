@@ -11,7 +11,7 @@ use spacetimedb::{ReducerContext, Table};
 
 use crate::block_palette::block_palette;
 use crate::definitions::content;
-use crate::world::section::{BLOCKS_PER_SECTION, Section, locate, section};
+use crate::world::section::{Section, air_section, column_stored, edited_copy, locate, save_edited};
 
 type SectionKey = (i32, i32, u8);
 
@@ -97,18 +97,7 @@ impl<'a> Grid<'a> {
         let (key, index) = locate(at);
         let mut sections = self.sections.borrow_mut();
         let loaded = sections.entry(key).or_insert_with(|| self.read(key));
-        let (chunk_x, chunk_z, level) = key;
-        let row = loaded.row.get_or_insert_with(|| Section {
-            id: 0,
-            world_id: self.world_id,
-            chunk_x,
-            chunk_z,
-            level,
-            blocks: vec![0; BLOCKS_PER_SECTION],
-            edited: true,
-            facings: Vec::new(),
-            parts: Vec::new(),
-        });
+        let row = loaded.row.get_or_insert_with(|| air_section(self.world_id, key));
         row.blocks[index] = number;
         row.facings.retain(|entry| usize::from(entry.cell) != index);
         row.parts.retain(|entry| usize::from(entry.cell) != index);
@@ -120,17 +109,12 @@ impl<'a> Grid<'a> {
     pub(super) fn save(self) {
         for loaded in self.sections.into_inner().into_values().filter(|loaded| loaded.changed) {
             let Some(row) = loaded.row else { continue };
-            if row.id == 0 {
-                self.ctx.db.section().insert(row);
-            } else {
-                self.ctx.db.section().id().update(Section { edited: true, ..row });
-            }
+            save_edited(self.ctx, row);
         }
     }
 
-    fn read(&self, (chunk_x, chunk_z, level): SectionKey) -> Loaded {
-        let row = self.ctx.db.section().by_position().filter((self.world_id, chunk_x, chunk_z, level)).next();
-        Loaded { row, changed: false }
+    fn read(&self, key: SectionKey) -> Loaded {
+        Loaded { row: edited_copy(self.ctx, self.world_id, key), changed: false }
     }
 
     /// Inside the world and on generated land.
@@ -142,9 +126,7 @@ impl<'a> Grid<'a> {
 
     fn is_generated(&self, at: [i64; 3]) -> bool {
         let ((chunk_x, chunk_z, _), _) = locate(at);
-        *self.generated.borrow_mut().entry((chunk_x, chunk_z)).or_insert_with(|| {
-            self.ctx.db.section().by_position().filter((self.world_id, chunk_x, chunk_z, 0u8)).next().is_some()
-        })
+        *self.generated.borrow_mut().entry((chunk_x, chunk_z)).or_insert_with(|| column_stored(self.ctx, self.world_id, chunk_x, chunk_z))
     }
 
     /// Whether the cell holds a plant flowing fluid washes away (grass, a flower).

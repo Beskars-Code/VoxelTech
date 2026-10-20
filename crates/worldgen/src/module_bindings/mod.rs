@@ -22,7 +22,7 @@ pub mod chat_message_type;
 pub mod chat_reply_type;
 pub mod clear_sections_reducer;
 pub mod clearing_timer_type;
-pub mod column_section_type;
+pub mod column_sections_type;
 pub mod container_kind_type;
 pub mod container_table;
 pub mod container_type;
@@ -51,6 +51,7 @@ pub mod forced_weather_type;
 pub mod game_mode_type;
 pub mod generated_column_table;
 pub mod generated_column_type;
+pub mod generated_section_type;
 pub mod item_stack_table;
 pub mod item_stack_type;
 pub mod last_report_type;
@@ -64,6 +65,8 @@ pub mod new_map_table;
 pub mod new_map_type;
 pub mod operator_table;
 pub mod operator_type;
+pub mod packed_section_type;
+pub mod packing_timer_type;
 pub mod place_block_reducer;
 pub mod player_abilities_table;
 pub mod player_abilities_type;
@@ -89,7 +92,7 @@ pub mod set_world_seed_reducer;
 pub mod spawn_creature_reducer;
 pub mod spawn_timer_type;
 pub mod split_stack_reducer;
-pub mod submit_sections_reducer;
+pub mod submit_columns_reducer;
 pub mod sync_content_reducer;
 pub mod think_timer_type;
 pub mod use_bucket_reducer;
@@ -120,7 +123,7 @@ pub use chat_message_type::ChatMessage;
 pub use chat_reply_type::ChatReply;
 pub use clear_sections_reducer::clear_sections;
 pub use clearing_timer_type::ClearingTimer;
-pub use column_section_type::ColumnSection;
+pub use column_sections_type::ColumnSections;
 pub use container_kind_type::ContainerKind;
 pub use container_table::*;
 pub use container_type::Container;
@@ -149,6 +152,7 @@ pub use forced_weather_type::ForcedWeather;
 pub use game_mode_type::GameMode;
 pub use generated_column_table::*;
 pub use generated_column_type::GeneratedColumn;
+pub use generated_section_type::GeneratedSection;
 pub use item_stack_table::*;
 pub use item_stack_type::ItemStack;
 pub use last_report_type::LastReport;
@@ -162,6 +166,8 @@ pub use new_map_table::*;
 pub use new_map_type::NewMap;
 pub use operator_table::*;
 pub use operator_type::Operator;
+pub use packed_section_type::PackedSection;
+pub use packing_timer_type::PackingTimer;
 pub use place_block_reducer::place_block;
 pub use player_abilities_table::*;
 pub use player_abilities_type::PlayerAbilities;
@@ -187,7 +193,7 @@ pub use set_world_seed_reducer::set_world_seed;
 pub use spawn_creature_reducer::spawn_creature;
 pub use spawn_timer_type::SpawnTimer;
 pub use split_stack_reducer::split_stack;
-pub use submit_sections_reducer::submit_sections;
+pub use submit_columns_reducer::submit_columns;
 pub use sync_content_reducer::sync_content;
 pub use think_timer_type::ThinkTimer;
 pub use use_bucket_reducer::use_bucket;
@@ -308,12 +314,10 @@ pub enum Reducer {
         container: u64,
         slot: u32,
     },
-    SubmitSections {
+    SubmitColumns {
         world_id: u32,
         seed: u64,
-        chunk_x: i32,
-        chunk_z: i32,
-        sections: Vec<ColumnSection>,
+        columns: Vec<ColumnSections>,
     },
     SyncContent,
     UseBucket {
@@ -353,7 +357,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::SetWorldSeed { .. } => "set_world_seed",
             Reducer::SpawnCreature { .. } => "spawn_creature",
             Reducer::SplitStack { .. } => "split_stack",
-            Reducer::SubmitSections { .. } => "submit_sections",
+            Reducer::SubmitColumns { .. } => "submit_columns",
             Reducer::SyncContent => "sync_content",
             Reducer::UseBucket { .. } => "use_bucket",
             _ => unreachable!(),
@@ -522,18 +526,14 @@ impl __sdk::Reducer for Reducer {
                     slot: slot.clone(),
                 })
             }
-            Reducer::SubmitSections {
+            Reducer::SubmitColumns {
                 world_id,
                 seed,
-                chunk_x,
-                chunk_z,
-                sections,
-            } => __sats::bsatn::to_vec(&submit_sections_reducer::SubmitSectionsArgs {
+                columns,
+            } => __sats::bsatn::to_vec(&submit_columns_reducer::SubmitColumnsArgs {
                 world_id: world_id.clone(),
                 seed: seed.clone(),
-                chunk_x: chunk_x.clone(),
-                chunk_z: chunk_z.clone(),
-                sections: sections.clone(),
+                columns: columns.clone(),
             }),
             Reducer::SyncContent => {
                 __sats::bsatn::to_vec(&sync_content_reducer::SyncContentArgs {})

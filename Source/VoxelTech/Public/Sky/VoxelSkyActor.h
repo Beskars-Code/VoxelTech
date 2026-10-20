@@ -4,12 +4,13 @@
 #include "GameFramework/Actor.h"
 #include "VoxelSkyActor.generated.h"
 
+struct FVoxelLightParams;
 struct FVoxelSkyNow;
 class FVoxelSkyCore;
 class UDirectionalLightComponent;
+class UMaterialParameterCollection;
 class UPostProcessComponent;
 class USkyAtmosphereComponent;
-class USkyLightComponent;
 class UStaticMeshComponent;
 class UVoxelMoonComponent;
 class UVoxelStarsComponent;
@@ -26,9 +27,9 @@ struct FVoxelSkyWeather
 /**
  * The sky the player sees, following the camera. Turns the level's sun, adds the moon as the
  * atmosphere's second light, the moons (UVoxelMoonComponent), the stars (UVoxelStarsComponent)
- * and CelestialVault's Milky Way dome, keeps the sky light capturing the sky as it changes,
- * and owns the light levels and exposure: day and night from the time, darkness and flashes
- * from the weather. Spawned and driven by UVoxelSkySubsystem.
+ * and CelestialVault's Milky Way dome, and owns the light levels and exposure: day and night from
+ * the time, darkness and flashes from the weather. Unreal's lights only light the sky; the light on
+ * the land goes to the voxel lighting (HandLight). Spawned and driven by UVoxelSkySubsystem.
  */
 UCLASS()
 class VOXELTECH_API AVoxelSkyActor : public AActor
@@ -38,10 +39,10 @@ class VOXELTECH_API AVoxelSkyActor : public AActor
 public:
 	AVoxelSkyActor();
 
-	/** Finds the level's sun and sky light and remembers how bright they were made. */
+	/** Finds the level's sun, sky light and atmosphere and remembers how bright and placed they were made. */
 	void FindLevelSky(UWorld& World);
 
-	/** For a world with a day and night: the sky light starts capturing the changing sky, and the moons, the stars and the Milky Way appear. */
+	/** For a world with a day and night: the moons, the stars and the Milky Way appear. */
 	void BeginDayAndNight(const FVoxelSkyCore& Core);
 
 	/** Shows one moment at the camera. Without Now (a world without a sky) the level's sun stays where it is. */
@@ -63,7 +64,19 @@ private:
 	void Turn(const FVoxelSkyNow& Now, const FVector& Camera);
 	void MeasureDaylight(const FVoxelSkyNow* Now);
 	void LightUp(const FVoxelSkyNow* Now, const FVoxelSkyWeather& Weather);
-	/** Only one of the sun and the moon lights the land at a time: it casts the shadows and is the main light for translucency, water and fog. */
+	/** Tints the atmosphere's sky pink and lavender at golden hour (voxel.Sky.GoldenSky), the level's own color otherwise. */
+	void TintSky(const FVoxelSkyNow* Now, const FVoxelSkyWeather& Weather);
+	/** Hands the voxel lighting (UVoxelLightingSubsystem) this frame's light: the sun's or the night's direction and
+	 *  light, the open sky's light and color, and block light's brightness; and the materials that draw their own color
+	 *  (the water) the same. */
+	void HandLight(const FVoxelSkyNow* Now, const FVoxelSkyWeather& Weather);
+	/** Where the light that casts shadows comes from, its color (dimmed by the weather) and how wide it is. */
+	void AimLight(const FVoxelSkyNow* Now, float Dimmed, FVoxelLightParams& Params) const;
+	/** The open sky's light: its color by the sun's height times its brightness by day, night and weather. */
+	FLinearColor OpenSkyAmbient(const FVoxelSkyNow* Now, const FVoxelSkyWeather& Weather) const;
+	/** Writes that light to MPC_Light, with how much of it the camera's place gets (SkyShare: none under rock). */
+	void ShareLight(const FVoxelLightParams& Params);
+	/** Only one of the sun and the moon lights the land at a time: it is the main light for translucency and fog. */
 	void PickLeadingLight(const FVoxelSkyNow& Now);
 	/** Puts back the level's own atmosphere after a planet. */
 	void RestoreLevelAtmosphere(USkyAtmosphereComponent& Air);
@@ -71,22 +84,26 @@ private:
 	void CurvePlanet(USkyAtmosphereComponent& Air, float Radius, double SeaLevel);
 
 	TWeakObjectPtr<UDirectionalLightComponent> Sun;
-	TWeakObjectPtr<USkyLightComponent> SkyLight;
 	TWeakObjectPtr<USkyAtmosphereComponent> Atmosphere;
 	/** The level's own atmosphere, put back when far terrain stops curving: its radius (km), placement and ground. */
 	float LevelRadius = 0.f;
 	uint8 LevelTransformMode = 0;
 	FColor LevelGround = FColor::Black;
+	FLinearColor LevelSkyLuminance = FLinearColor::White;
 	/** While set, the planet's top stays at this height under the camera. */
 	TOptional<double> PlanetTop;
 	float SunIntensity = 0.f;
-	float SkyIntensity = 0.f;
 	FVector Pole = FVector::UpVector;
 	float Daylight = 1.f;
 	FLinearColor DaylightColor = FLinearColor::White;
+	bool bLightValuesLoaded = false;
 
 	UPROPERTY()
 	TObjectPtr<UDirectionalLightComponent> MoonLight;
+
+	/** The sky's light for materials (/Game/Lighting/MPC_Light), loaded on first use. */
+	UPROPERTY()
+	TObjectPtr<UMaterialParameterCollection> LightValues;
 
 	/** Exposure and color: darker in storms and at night, a jump at each lightning flash. */
 	UPROPERTY()

@@ -5,6 +5,7 @@
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
 #include "Horizon/VoxelHorizonSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Sky/VoxelSkySubsystem.h"
@@ -18,20 +19,29 @@ namespace
 	const FName Density(TEXT("Cloud_GlobalDensity"));
 	const FName Storm(TEXT("StormClouds"));
 	/** Coverage from scattered clouds to a closed deck, and the material's own density. */
-	constexpr float ClearCoverage = -0.35f;
+	TAutoConsoleVariable<float> ClearCoverage(TEXT("voxel.Weather.ClearCoverage"), -0.45f,
+		TEXT("Cloud coverage at no weather clouds (the engine cloud material's Cloud_GlobalCoverage): lower shows more sky between clouds."));
 	constexpr float OvercastCoverage = 0.7f;
 	constexpr float BaseDensity = 0.008f;
+	/** The haze's glow toward the sun, as shader packs draw it: warm around a low sun, so far trees and hills fade into
+	 *  its light. A share of the haze's own color, and how tight the glow is around the sun (higher is tighter). */
+	TAutoConsoleVariable<float> SunHaze(TEXT("voxel.Weather.SunHaze"), 2.f,
+		TEXT("How brightly the haze glows toward the sun, in the sun's color through the air (0 turns it off)."));
+	TAutoConsoleVariable<float> SunHazeTightness(TEXT("voxel.Weather.SunHazeTightness"), 8.f,
+		TEXT("How tightly the haze's glow gathers around the sun (the fog's directional inscattering exponent)."));
 	/** How much thicker fog gets at full weather fog. */
 	constexpr float ThickestFog = 40.f;
 	/** How much of the far terrain's light reaches the camera from the end of its range when the fog starts at the
-	 *  camera (about 45% in clear air, where FogStart pushes the start out): a light haze, since far terrain fades out
+	 *  camera (about 30% in clear air, where FogStart pushes the start out): a light haze, since far terrain fades out
 	 *  by itself over its last stretch (M_VoxelHorizon) and the planet's curve hides the rest.
 	 *  The renderer divides density by 1000 and integrates with ln(2) before exp2. */
 	constexpr double DistanceFogTransmission = 0.25;
 	const double DistanceFogDensityScale = -10.0 * FMath::Loge(DistanceFogTransmission) / FMath::Square(FMath::Loge(2.0));
-	/** In clear air the height fog starts this share of the far terrain's reach away, so the nearer land stays crisp
-	 *  (as Distant Horizons keeps its first 40% clear); weather fog of ClearFogLimit or more starts it at the camera. */
-	constexpr double ClearShare = 0.4;
+	/** In clear air the height fog starts this share of the far terrain's reach away, so the nearest land stays crisp
+	 *  while trees and hills farther off fade into the haze, as shader packs draw them; weather fog of ClearFogLimit or
+	 *  more starts it at the camera. */
+	TAutoConsoleVariable<float> ClearShare(TEXT("voxel.Weather.ClearFogShare"), 0.12f,
+		TEXT("Where the haze starts in clear air, as a share of the far terrain's reach (0 starts it at the camera)."));
 	constexpr float ClearFogLimit = 0.4f;
 	/** Under rock: where the fog starts (centimeters) and how thick it is, even at every height, so far walls fade to
 	 *  black from about 120 m and are gone by about 350 m. */
@@ -79,7 +89,7 @@ void UVoxelFogAndCloudsComponent::Apply(const FVoxelWeatherSample& Weather)
 	ApplyFog(Weather);
 	if (CloudMaterial)
 	{
-		CloudMaterial->SetScalarParameterValue(Coverage, FMath::Lerp(ClearCoverage, OvercastCoverage, Weather.Clouds));
+		CloudMaterial->SetScalarParameterValue(Coverage, FMath::Lerp(ClearCoverage.GetValueOnGameThread(), OvercastCoverage, Weather.Clouds));
 		CloudMaterial->SetScalarParameterValue(Density, BaseDensity * (1.f + 2.f * Gloom));
 		CloudMaterial->SetScalarParameterValue(Storm, FMath::Clamp(Gloom * 1.2f - 0.2f, 0.f, 1.f));
 	}
@@ -104,7 +114,12 @@ void UVoxelFogAndCloudsComponent::ApplyFog(const FVoxelWeatherSample& Weather)
 	// storms and the night dim it, and the sky atmosphere adds its own blue.
 	Fog->SetFogInscatteringColor(Weather.FogColor * Sky->GetDaylightColor() * (FMath::Lerp(1.f, 0.35f, Gloom) * Open));
 	Fog->SetSkyAtmosphereAmbientContributionColorScale(FLinearColor::White * Open);
-	Fog->SetVolumetricFog(Weather.Fog > 0.12f && !Sky->IsUnderRock());
+	// Toward the sun the haze glows in the sun's color (needs the sun as the atmosphere's sun light, as it is).
+	Fog->SetDirectionalInscatteringColor(Sky->GetDaylightColor() * (SunHaze.GetValueOnGameThread() * FMath::Lerp(1.f, 0.2f, Gloom) * Open));
+	Fog->SetDirectionalInscatteringExponent(SunHazeTightness.GetValueOnGameThread());
+	Fog->SetDirectionalInscatteringStartDistance(0.f);
+	// No volumetric fog: it scatters light by Unreal's shadow maps, which the voxel lighting does without, so it would glow in caves.
+	Fog->SetVolumetricFog(false);
 	ApplyDistanceFog(UnderRock);
 }
 
@@ -112,7 +127,7 @@ float UVoxelFogAndCloudsComponent::FogStart(float WeatherFog, float UnderRock) c
 {
 	const double Reach = GetWorld()->GetSubsystem<UVoxelHorizonSubsystem>()->GetFogRange();
 	const float Clearness = FMath::Square(FMath::Clamp(1.f - WeatherFog / ClearFogLimit, 0.f, 1.f));
-	const float Clear = static_cast<float>(Reach * 100.0 * ClearShare) * Clearness;
+	const float Clear = static_cast<float>(Reach * 100.0 * ClearShare.GetValueOnGameThread()) * Clearness;
 	return FMath::Lerp(Clear, CaveFogStart, UnderRock);
 }
 

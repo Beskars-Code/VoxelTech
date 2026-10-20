@@ -2,7 +2,7 @@
 
 #include "Terrain/VoxelTerrainCore.h"
 
-/** Main surfaces of a vertical section group, kept together for collision and shadow bounds. */
+/** Main surfaces of a vertical section group, kept together for collision and culling bounds. */
 struct FVoxelChunkMeshBand
 {
 	FVoxelSectionMesh Solid;

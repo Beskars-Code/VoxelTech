@@ -2235,6 +2235,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "voxeltech-sections"
+version = "0.1.0"
+
+[[package]]
 name = "voxeltech-sky"
 version = "0.1.0"
 dependencies = [
@@ -2391,6 +2395,7 @@ dependencies = [
  "serde_json",
  "spacetimedb-sdk",
  "voxeltech-content",
+ "voxeltech-sections",
 ]
 
 [[package]]

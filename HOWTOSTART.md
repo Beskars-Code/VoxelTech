@@ -136,7 +136,7 @@ This creates `Content/Weather/` and exits. Then the materials and the level:
 & "Z:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\VoxelTech.uproject" -ExecutePythonScript="$PWD\Tools\assets\setup_editor_assets.py"
 ```
 
-This opens the editor, creates the assets, and closes it again. The first time, Unreal compiles shaders for ray tracing, which takes a while.
+This opens the editor, creates the assets, and closes it again. The first time, Unreal compiles shaders, which takes a while.
 
 Create the distant-terrain materials as well, with the editor still closed:
 

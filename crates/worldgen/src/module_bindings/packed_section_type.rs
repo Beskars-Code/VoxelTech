@@ -8,12 +8,12 @@ use super::cell_part_type::CellPart;
 
 #[derive(__lib::ser::Serialize, __lib::de::Deserialize, Clone, PartialEq, Debug)]
 #[sats(crate = __lib)]
-pub struct ColumnSection {
+pub struct PackedSection {
     pub level: u8,
-    pub blocks: Vec<u16>,
+    pub packed: Vec<u8>,
     pub parts: Vec<CellPart>,
 }
 
-impl __sdk::InModule for ColumnSection {
+impl __sdk::InModule for PackedSection {
     type Module = super::RemoteModule;
 }

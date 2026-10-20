@@ -3,7 +3,7 @@
 param([ValidateRange(1, 600)][int]$TimeoutSeconds = 120)
 
 $ErrorActionPreference = 'Stop'
-$expected = 'Z:\Dev\VoxelTech\.spacetime-data\replicas\2000000\snapshots\00000000000000192653.snapshot_dir'
+$expected = 'Z:\Dev\VoxelTech\.spacetime-data\replicas\6000000\snapshots\00000000000000364506.snapshot_dir'
 $snapshot = Get-Item -LiteralPath $expected -ErrorAction Stop
 if ($snapshot.FullName -ine [IO.Path]::GetFullPath($expected)) { throw 'Snapshot path did not match the exact allowlist.' }
 for ($ancestor = $snapshot; $ancestor; $ancestor = $ancestor.Parent) {

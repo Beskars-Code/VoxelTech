@@ -20,7 +20,7 @@ GregTech New Horizons as a standalone game: start on Terra with nothing and clim
 1. **GTNH depth.** Same depth and strictness as GTNH. Every tier is earned. No busywork is removed just to make it shorter.
 2. **Built to be modded.** Blocks, items, materials, mobs and worlds are added through frameworks. Adding one is a new definition, never a copy of old code. There is no modding kit yet, but every system is designed as if one is coming.
 3. **Fast.** The game uses every CPU core and never freezes while the world generates. Performance is a feature, not a cleanup task.
-4. **Looks real.** Voxel shapes, rendered with Unreal's lighting, clouds, sky and shaders.
+4. **Looks real.** Voxel shapes, rendered with our own voxel lighting (light levels and shadows through the blocks), Unreal's clouds, sky and shaders.
 5. **Solo and multiplayer are the same game.** Solo is a server with one player on it. Every feature is designed for both.
 
 ## Progression
