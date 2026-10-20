@@ -64,6 +64,7 @@ public:
 	 *  the block of palette number ColorsOf (0 for none). False when there is no effect with that ID, or it only
 	 *  plays on and on (those play from blocks near the camera). */
 	bool Play(const FString& Effect, const FVector& Block, uint16 ColorsOf);
+	bool FluidContact(uint16 Number, const FVector& Surface, float Influence);
 
 	/** The shapes particles take, in the order Step groups them. */
 	TArray<FVoxelEffectShape> Shapes() const;

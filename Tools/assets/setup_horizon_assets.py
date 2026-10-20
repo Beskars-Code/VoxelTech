@@ -45,9 +45,9 @@ VoxelBlend blend;
 float2 localUV = frac(RepeatUV);
 float2 plane = float2(dot(WorldPos, Tangent), dot(WorldPos, Bitangent)) / 100.0 - localUV;
 float layer = round(dot(WorldPos, cross(Tangent, Bitangent)) / 100.0);
-float3 color = blend.SampleBase(Tiles, TilesSampler, Surfaces, SurfacesSampler, localUV, ddx(RepeatUV), ddy(RepeatUV),
+float3 color = blend.SampleBase(Tiles, TilesSampler, Surfaces, SurfacesSampler, FluidAppearance, FluidAppearanceSampler, localUV, ddx(RepeatUV), ddy(RepeatUV),
                                TileAndGlow.x, float4(BesideU, BesideV), (int)round(Blends * 255.0), Turns,
-                               plane, layer, TilesPerRow, TileRows, TileFill, GlowStrength, Glow, Surface, NormalTS);
+                               plane, layer, TilesPerRow, TileRows, TileFill, GlowStrength, Time, Glow, Surface, NormalTS);
 float light = lerp(0.1, 1.0, pow(saturate(Sky.x), 1.5));
 Glow *= TileAndGlow.y > 0.5 ? 1.0 : 0.0;
 if (Sky.y > 0.5)
@@ -69,7 +69,9 @@ float3 N = water.Waves(WorldPos, Time, Camera);
 float3 Nr = normalize(lerp(float3(0.0, 0.0, 1.0), N, 0.4));
 float3 R = reflect(-V, Nr);
 R.z = abs(R.z);
-float3 deep = water.Deep(water.Body(skyAmbient, lightColor, TowardLight.xyz));
+float3 body = water.Body(skyAmbient, lightColor, TowardLight.xyz);
+float aeration = water.Aeration(WorldPos, normalize(Normal), Time);
+float3 deep = lerp(water.Deep(body), body * float3(0.9, 0.95, 1.0), aeration * 0.85);
 float3 sky = MaterialExpressionSkyAtmosphereViewLuminance(Parameters, R) * SkyShare;
 return lerp(deep, sky, water.Fresnel(saturate(dot(Nr, V)))) + water.Glint(N, V, TowardLight.xyz, lightColor, 0.1);
 """
@@ -178,7 +180,8 @@ def create(name, water, collection):
         light = light_collection.inputs(node, -1700, 900)
         # Only in the graph so the sky atmosphere's luminance is available to the HLSL, which calls the sky's function itself.
         sky = node(unreal.MaterialExpressionSkyAtmosphereViewLuminance, -1400, 860)
-        color = custom(FAR_WATER_HLSL, {"WorldPos": world, "Camera": camera, "Time": time, "V": view, "SkyRef": sky, **light}, -400, -200)
+        color = custom(FAR_WATER_HLSL, {"WorldPos": world, "Camera": camera, "Time": time, "V": view, "SkyRef": sky,
+                                     "Normal": node(unreal.MaterialExpressionVertexNormalWS, -1400, 820), **light}, -400, -200)
         edit.connect_material_property(color, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     else:
         default_texture = unreal.load_asset("/Engine/EngineResources/DefaultTexture.DefaultTexture")
@@ -205,6 +208,9 @@ def create(name, water, collection):
         # The game binds the same surface atlas as near terrain's (UVoxelTerrainSubsystem::BindTileAtlas).
         inputs["Surfaces"] = node(unreal.MaterialExpressionTextureObjectParameter, -1400, -1000, parameter_name="Surfaces",
                                   texture=default_texture)
+        inputs["FluidAppearance"] = node(unreal.MaterialExpressionTextureObjectParameter, -1400, -1100, parameter_name="FluidAppearance",
+                                         texture=default_texture)
+        inputs["Time"] = node(unreal.MaterialExpressionTime, -1400, -1180)
         surface = custom(SURFACE, inputs, -400, -500, outputs=[output("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
                                                               output("Surface", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
                                                               output("NormalTS", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])

@@ -316,6 +316,7 @@ private:
 	void FinishFirstLoad(const FSectionKey& Key);
 	void CompleteFirstLoad();
 	TArray<uint16> PaddedBlocks(const FSectionKey& Key) const;
+	TArray<EFacingType> PaddedFacings(const FSectionKey& Key) const;
 	/** Finds where a new player stands at spawn, once both the first load and the ground there are in. */
 	void TryPlacePlayer();
 	bool CanPlacePlayer() const;
@@ -330,9 +331,9 @@ private:
 	void StoreColumnSurfaces(const FIntPoint& Column);
 	/** Goes down one section's column (Local x, z) from the top until the ground (the first solid block that is not
 	 *  see-through), taking the top solid and top liquid blocks on the way. */
-	void ScanSection(FVoxelColumnSurface& Surface, const TArray<uint16>& Section, int32 Level, const FIntPoint& Local) const;
-	/** Records a block, met going down a column at `Height` (y + 1), as the column's top solid or top liquid if it is the first of its kind. */
-	void TakeHighest(FVoxelColumnSurface& Surface, uint16 Block, int32 Height) const;
+	void ScanSection(FVoxelColumnSurface& Surface, const TArray<uint16>& Section, const TArray<EFacingType>* Facings, int32 Level, const FIntPoint& Local) const;
+	void ScanColumn(FVoxelColumnSurface& Surface, const TArray<const TArray<uint16>*>& Levels,
+		const TArray<const TArray<EFacingType>*>& Facings, const FIntPoint& Local) const;
 	/** The strongest light of a section's blocks giving light reaching a cell (world blocks), 0 when none does. */
 	int32 BlockLightFrom(const FSectionKey& Key, const FIntVector& Cell) const;
 	void UseSpawn(const FWorldSpawnType& Row);
@@ -468,6 +469,8 @@ private:
 	/** How each texel of Atlas takes light (roughness, specular, metallic), laid out like it: the blocks' surfaces. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> SurfaceAtlas;
+	UPROPERTY()
+	TObjectPtr<UTexture2D> AppearanceAtlas;
 
 	FDelegateHandle TablesReadyHandle;
 };

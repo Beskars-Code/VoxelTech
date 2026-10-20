@@ -13,7 +13,6 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SOverlay.h"
-#include "Widgets/SWindow.h"
 #include "Widgets/Text/STextBlock.h"
 
 namespace
@@ -26,13 +25,6 @@ namespace
 		return &Brush;
 	}
 
-	/** A slot's size on screen per Slate unit of a window's own drawing, such as the drag ghost's. */
-	float ScreenScale(const SWidget& Widget, const FGeometry& Geometry)
-	{
-		const TSharedPtr<SWindow> Window = FSlateApplication::Get().FindWidgetWindow(Widget.AsShared());
-		const float Dpi = Window && Window->GetNativeWindow() ? Window->GetNativeWindow()->GetDPIScaleFactor() : 1.f;
-		return Geometry.Scale / (FSlateApplication::Get().GetApplicationScale() * Dpi);
-	}
 }
 
 void SVoxelItemSlot::Construct(const FArguments& InArgs)
@@ -166,8 +158,8 @@ FReply SVoxelItemSlot::OnDragDetected(const FGeometry& MyGeometry, const FPointe
 		return FReply::Unhandled();
 	}
 	UTexture2D* StackIcon = Items.IsValid() ? Items->ItemIcon(Stack->Item) : nullptr;
-	return FReply::Handled().BeginDragDrop(FVoxelItemDragOperation::New(*Id, Slot, Stack->Item, StackIcon, Stack->Count,
-		FVector2D(MouseEvent.GetScreenSpacePosition()), FVector2D(MyGeometry.GetAbsolutePosition()), ScreenScale(*this, MyGeometry)));
+	return FReply::Handled().BeginDragDrop(FVoxelItemDragOperation::New(*this, FVoxelItemDragSource{*Id, Slot}, Stack->Item, StackIcon, Stack->Count,
+		MyGeometry, MouseEvent));
 }
 
 void SVoxelItemSlot::OnDragEnter(const FGeometry& MyGeometry, const FDragDropEvent& DragDropEvent)
@@ -190,10 +182,10 @@ FReply SVoxelItemSlot::OnDrop(const FGeometry& MyGeometry, const FDragDropEvent&
 		return FReply::Unhandled();
 	}
 	UVoxelItemsSubsystem* ItemsSubsystem = Items.Get();
-	if (ItemsSubsystem && !Drag->IsFrom(Id, Slot) && Drag->IsStillThere(*ItemsSubsystem))
+	if (ItemsSubsystem && !Drag->IsFrom(Id, Slot))
 	{
 		// The server moves, merges or swaps the stacks, or refuses; the slots follow its rows.
-		ItemsSubsystem->MoveStack(Drag->Container, Drag->Slot, *Id, Slot);
+		Drag->DropInto(*ItemsSubsystem, *Id, Slot);
 	}
 	OnHovered.ExecuteIfBound();
 	return FReply::Handled();

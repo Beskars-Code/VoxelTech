@@ -49,9 +49,10 @@ namespace
 		return Value >= 0 ? Value / Divisor : -((-Value + Divisor - 1) / Divisor);
 	}
 
-	FColor ColorOf(const TArray<FColor>& Colors, uint16 Number)
+	FColor ColorOf(const TArray<FColor>& Colors, uint16 Number, EFacingType Facing = EFacingType::Up)
 	{
-		return Colors.IsValidIndex(Number) ? Colors[Number] : FColor::Transparent;
+		const int32 Index = Number * 6 + static_cast<uint8>(Facing);
+		return Colors.IsValidIndex(Index) ? Colors[Index] : FColor::Transparent;
 	}
 
 	FColumnLook LookAt(const UVoxelTerrainSubsystem& Terrain, const TArray<FColor>& Colors, const FIntPoint& Column)
@@ -65,7 +66,7 @@ namespace
 		{
 			return {ColorOf(Colors, Surface->Liquid), Surface->LiquidHeight, Surface->LiquidHeight - Surface->SolidHeight};
 		}
-		return {ColorOf(Colors, Surface->Solid), Surface->SolidHeight, 0};
+		return {ColorOf(Colors, Surface->Solid, Surface->SolidFacing), Surface->SolidHeight, 0};
 	}
 
 	/** How many blocks a column stands above a neighbor, as far as relief counts; 0 beside a column with no land loaded. */
@@ -199,11 +200,15 @@ void UVoxelMapSubsystem::ReadBlockColors(const FVoxelTerrainCore& Core, UDbConne
 {
 	for (const FBlockPaletteType& Entry : Db.Db->BlockPalette->Iter())
 	{
-		if (BlockColors.Num() <= Entry.Number)
+		const int32 End = (Entry.Number + 1) * 6;
+		if (BlockColors.Num() < End)
 		{
-			BlockColors.SetNumZeroed(Entry.Number + 1);
+			BlockColors.SetNumZeroed(End);
 		}
-		BlockColors[Entry.Number] = Core.TopColor(Entry.Number).Get(FColor::Transparent);
+		for (uint8 Facing = 0; Facing < 6; ++Facing)
+		{
+			BlockColors[Entry.Number * 6 + Facing] = Core.TopColor(Entry.Number, static_cast<EFacingType>(Facing)).Get(FColor::Transparent);
+		}
 	}
 }
 

@@ -88,15 +88,16 @@ pub fn place_block(ctx: &ReducerContext, x: i64, y: i64, z: i64, face: Facing, h
 /// the blocks there break when the new one is not solid.
 pub fn put_block(ctx: &ReducerContext, world_id: u32, at: [i64; 3], variant: Option<&str>, facing: content::Facing) -> Result<(), String> {
     let placed = variant.map(|variant| placed_block(ctx, variant, facing)).transpose()?;
+    let facing = placed.map_or(facing, |(_, _, facing)| facing);
     let cells: Vec<[i64; 3]> = match placed {
-        Some((_, block)) => cells_of(block, at, facing).into_iter().map(|(_, cell)| cell).collect(),
+        Some((_, block, _)) => cells_of(block, at, facing).into_iter().map(|(_, cell)| cell).collect(),
         None => vec![at],
     };
     let world_type = world_type_of(ctx, world_id)?;
-    let solid = placed.is_some_and(|(_, block)| !block.passable);
+    let solid = placed.is_some_and(|(_, block, _)| !block.passable);
     cells.iter().try_for_each(|&cell| check_cell(ctx, world_type, world_id, cell, solid))?;
     let mut gone = remove_overlapped(ctx, world_id, &cells);
-    if let Some((number, block)) = placed {
+    if let Some((number, block, _)) = placed {
         put_whole(ctx, world_id, at, number, block, facing);
     }
     gone.extend(cells);
@@ -112,13 +113,14 @@ fn remove_overlapped(ctx: &ReducerContext, world_id: u32, cells: &[[i64; 3]]) ->
 }
 
 /// The palette number and block type of a variant an operator sets facing `facing`, once it may face that way.
-fn placed_block(ctx: &ReducerContext, variant: &str, facing: content::Facing) -> Result<(u16, &'static BlockType), String> {
+fn placed_block(ctx: &ReducerContext, variant: &str, facing: content::Facing) -> Result<(u16, &'static BlockType, content::Facing), String> {
     let number = number_of(ctx, variant).ok_or_else(|| format!("there is no block {variant}"))?;
     let (_, block) = block_of(ctx, number).ok_or_else(|| format!("there is no block {variant}"))?;
-    if block.facing_against(facing) != Some(facing) {
+    let stored = block.facing_against(facing);
+    if stored.is_none() || (block.rotation == content::BlockRotation::Fixed && stored != Some(facing)) {
         return Err(format!("{} does not face {}", block.name, facing.name()));
     }
-    Ok((number, block))
+    Ok((number, block, stored.expect("the block accepts this facing")))
 }
 
 /// The block type and palette number of the block item in one of the caller's hotbar slots.

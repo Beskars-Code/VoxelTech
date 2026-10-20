@@ -115,7 +115,8 @@ namespace
 	}
 
 	/** Copies the layer of Source that touches the section into the padded border on the Step side. */
-	void CopyTouchingLayer(const TArray<uint16>& Source, const FIntVector& Step, TArray<uint16>& Blocks)
+	template<typename Cell>
+	void CopyTouchingLayer(const TArray<Cell>& Source, const FIntVector& Step, TArray<Cell>& Blocks)
 	{
 		for (int32 A = 0; A < Side; ++A)
 		{
@@ -132,6 +133,25 @@ namespace
 				Blocks[BlockIndex(To.X, To.Y, To.Z, Padded)] = Source[BlockIndex(From.X, From.Y, From.Z, Side)];
 			}
 		}
+	}
+
+	template<typename Cell>
+	TArray<Cell> PadCells(const FIntVector& Key, const TMap<FIntVector, TArray<Cell>>& Sections)
+	{
+		TArray<Cell> Cells;
+		Cells.SetNumZeroed(Padded * Padded * Padded);
+		if (const TArray<Cell>* Center = Sections.Find(Key))
+		{
+			for (int32 Index = 0; Index < Center->Num(); ++Index)
+			{
+				Cells[BlockIndex(Index % Side + 1, Index / (Side * Side) + 1, Index / Side % Side + 1, Padded)] = (*Center)[Index];
+			}
+		}
+		for (const FIntVector& Step : NeighborSteps)
+		{
+			if (const TArray<Cell>* Neighbor = Sections.Find(Key + Step)) { CopyTouchingLayer(*Neighbor, Step, Cells); }
+		}
+		return Cells;
 	}
 
 	/** Up to Limit blocks a section update turned to air, in world blocks. */
@@ -335,6 +355,7 @@ void UVoxelTerrainSubsystem::BindTileAtlas(UMaterialInstanceDynamic& Target) con
 	const FVoxelAtlasLayout Layout = Core->AtlasLayout();
 	Target.SetTextureParameterValue(TEXT("Tiles"), Atlas);
 	Target.SetTextureParameterValue(TEXT("Surfaces"), SurfaceAtlas);
+	Target.SetTextureParameterValue(TEXT("FluidAppearance"), AppearanceAtlas);
 	Target.SetScalarParameterValue(TEXT("TilesPerRow"), Layout.TilesPerRow);
 	Target.SetScalarParameterValue(TEXT("TileRows"), Layout.TileRows);
 	Target.SetScalarParameterValue(TEXT("TileFill"), Layout.TileFill);
@@ -344,6 +365,7 @@ void UVoxelTerrainSubsystem::LoadMaterials()
 {
 	Atlas = Core->CreateAtlasTexture();
 	SurfaceAtlas = Core->CreateSurfaceTexture();
+	AppearanceAtlas = Core->CreateAppearanceTexture();
 	Material = UMaterialInstanceDynamic::Create(LoadMaterialOrDefault(TerrainMaterialPath), this);
 	BindTileAtlas(*Material);
 	CutoutMaterial = UMaterialInstanceDynamic::Create(LoadMaterialOrDefault(CutoutMaterialPath), this);
@@ -548,7 +570,7 @@ bool UVoxelTerrainSubsystem::DispatchMesh(const FSectionKey& Key)
 	const uint32 Version = MeshVersions.FindRef(Key);
 	const uint64 Epoch = TerrainEpoch;
 	TWeakObjectPtr<UVoxelTerrainSubsystem> WeakThis(this);
-	UE::Tasks::Launch(UE_SOURCE_LOCATION, [WeakThis, CoreRef = Core, Key, Version, Epoch, Blocks = PaddedBlocks(Key), Facings = SectionFacings.FindRef(Key),
+	UE::Tasks::Launch(UE_SOURCE_LOCATION, [WeakThis, CoreRef = Core, Key, Version, Epoch, Blocks = PaddedBlocks(Key), Facings = PaddedFacings(Key),
 		Parts = SectionParts.FindRef(Key)]()
 	{
 		FVoxelCachedSectionMeshes Mesh = CoreRef->MeshSection(Blocks, Facings, Parts);
@@ -731,7 +753,9 @@ FVoxelChunkMeshes UVoxelTerrainSubsystem::MergeColumn(const FIntPoint& Chunk) co
 			}
 			for (const FVoxelEffectSpot& Spot : Section->EffectSpots)
 			{
-				Merged.EffectSpots.Add({Spot.Number, Spot.Block + Up, Spot.bAirBelow, Spot.Facing});
+				FVoxelEffectSpot Translated = Spot;
+				Translated.Block += Up;
+				Merged.EffectSpots.Add(Translated);
 			}
 		}
 	}
@@ -745,7 +769,9 @@ void UVoxelTerrainSubsystem::TellEffectSpots(const FIntPoint& Chunk, const TArra
 	Spots.Reserve(ColumnSpots.Num());
 	for (const FVoxelEffectSpot& Spot : ColumnSpots)
 	{
-		Spots.Add({Spot.Number, Corner + Spot.Block, Spot.bAirBelow, Spot.Facing});
+		FVoxelEffectSpot Translated = Spot;
+		Translated.Block += Corner;
+		Spots.Add(Translated);
 	}
 	OnEffectSpotsChanged.Broadcast(Chunk, Spots);
 }
@@ -919,27 +945,12 @@ void UVoxelTerrainSubsystem::StoreParts(const FSectionKey& Key, const FSectionTy
 
 TArray<uint16> UVoxelTerrainSubsystem::PaddedBlocks(const FSectionKey& Key) const
 {
-	TArray<uint16> Blocks;
-	Blocks.SetNumZeroed(Padded * Padded * Padded);
-	const TArray<uint16>& Center = Sections.FindChecked(Key);
-	for (int32 Y = 0; Y < Side; ++Y)
-	{
-		for (int32 Z = 0; Z < Side; ++Z)
-		{
-			for (int32 X = 0; X < Side; ++X)
-			{
-				Blocks[BlockIndex(X + 1, Y + 1, Z + 1, Padded)] = Center[BlockIndex(X, Y, Z, Side)];
-			}
-		}
-	}
-	for (const FIntVector& Step : NeighborSteps)
-	{
-		if (const TArray<uint16>* Neighbor = Sections.Find(Key + Step))
-		{
-			CopyTouchingLayer(*Neighbor, Step, Blocks);
-		}
-	}
-	return Blocks;
+	return PadCells(Key, Sections);
+}
+
+TArray<EFacingType> UVoxelTerrainSubsystem::PaddedFacings(const FSectionKey& Key) const
+{
+	return PadCells(Key, SectionFacings);
 }
 
 void UVoxelTerrainSubsystem::HandleSpawnInsert(const FEventContext& Context, const FWorldSpawnType& NewRow)
@@ -1176,7 +1187,7 @@ TOptional<FVoxelColumnSurface> UVoxelTerrainSubsystem::SampleColumn(int32 X, int
 			continue;
 		}
 		FVoxelColumnSurface& Found = Surface ? *Surface : Surface.Emplace();
-		ScanSection(Found, *Section, Level, FIntPoint(LocalX, LocalZ));
+		ScanSection(Found, *Section, SectionFacings.Find(FSectionKey(ChunkX, Level, ChunkZ)), Level, FIntPoint(LocalX, LocalZ));
 		if (Found.GroundHeight > 0)
 		{
 			break;
@@ -1194,15 +1205,27 @@ void UVoxelTerrainSubsystem::StoreColumnSurfaces(const FIntPoint& Column)
 	}
 	// Each level's section once, then every block column down from the top until its ground.
 	TArray<const TArray<uint16>*> Levels;
-	for (int32 Level = 0; Level <= HighestLevel; ++Level) { Levels.Add(Sections.Find(FSectionKey(Column.X, Level, Column.Y))); }
+	TArray<const TArray<EFacingType>*> Facings;
+	for (int32 Level = 0; Level <= HighestLevel; ++Level)
+	{
+		const FSectionKey Key(Column.X, Level, Column.Y);
+		Levels.Add(Sections.Find(Key));
+		Facings.Add(SectionFacings.Find(Key));
+	}
 	TArray<FVoxelColumnSurface>& Surfaces = ColumnSurfaces.Add(Column);
 	Surfaces.SetNum(Side * Side);
 	for (int32 Index = 0; Index < Side * Side; ++Index)
 	{
-		for (int32 Level = HighestLevel; Level >= 0 && Surfaces[Index].GroundHeight == 0; --Level)
-		{
-			if (Levels[Level]) { ScanSection(Surfaces[Index], *Levels[Level], Level, FIntPoint(Index % Side, Index / Side)); }
-		}
+		ScanColumn(Surfaces[Index], Levels, Facings, FIntPoint(Index % Side, Index / Side));
+	}
+}
+
+void UVoxelTerrainSubsystem::ScanColumn(FVoxelColumnSurface& Surface, const TArray<const TArray<uint16>*>& Levels,
+	const TArray<const TArray<EFacingType>*>& Facings, const FIntPoint& Local) const
+{
+	for (int32 Level = HighestLevel; Level >= 0 && Surface.GroundHeight == 0; --Level)
+	{
+		if (Levels[Level]) { ScanSection(Surface, *Levels[Level], Facings[Level], Level, Local); }
 	}
 }
 
@@ -1214,29 +1237,15 @@ TOptional<double> UVoxelTerrainSubsystem::GroundHeight(const FVector& Point) con
 	return FMath::Max(Column->SolidHeight, Column->LiquidHeight) * FVoxelTerrainCore::BlockSize;
 }
 
-void UVoxelTerrainSubsystem::ScanSection(FVoxelColumnSurface& Surface, const TArray<uint16>& Section, int32 Level, const FIntPoint& Local) const
+void UVoxelTerrainSubsystem::ScanSection(FVoxelColumnSurface& Surface, const TArray<uint16>& Section, const TArray<EFacingType>* Facings, int32 Level, const FIntPoint& Local) const
 {
 	for (int32 LocalY = Side - 1; LocalY >= 0 && Surface.GroundHeight == 0; --LocalY)
 	{
-		TakeHighest(Surface, Section[BlockIndex(Local.X, LocalY, Local.Y, Side)], Level * Side + LocalY + 1);
+		const int32 Index = BlockIndex(Local.X, LocalY, Local.Y, Side);
+		const uint16 Block = Section[Index];
+		if (Block == 0 || Core->IsPlant(Block)) { continue; }
+		Surface.Record(Block, Level * Side + LocalY + 1, Core->IsLiquid(Block), Core->IsSeeThrough(Block), Facings ? (*Facings)[Index] : EFacingType::Up);
 	}
-}
-
-void UVoxelTerrainSubsystem::TakeHighest(FVoxelColumnSurface& Surface, uint16 Block, int32 Height) const
-{
-	// Plants (grass, flowers) stand on the ground; they are not its surface.
-	if (Block == 0 || Core->IsPlant(Block))
-	{
-		return;
-	}
-	const bool bLiquid = Core->IsLiquid(Block);
-	int32& Top = bLiquid ? Surface.LiquidHeight : Surface.SolidHeight;
-	if (Top == 0)
-	{
-		Top = Height;
-		(bLiquid ? Surface.Liquid : Surface.Solid) = Block;
-	}
-	if (!bLiquid && !Core->IsSeeThrough(Block)) { Surface.GroundHeight = Height; }
 }
 
 #undef LOCTEXT_NAMESPACE

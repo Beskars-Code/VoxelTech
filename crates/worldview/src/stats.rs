@@ -29,7 +29,7 @@ pub fn view_stats(plan: &WorldPlan, sample: &Sample) -> Value {
         .iter()
         .map(|&height| json!({ "height": height, "percent": share(land.len() - land.partition_point(|&h| h <= height), land.len()) }))
         .collect();
-    let dry: Vec<_> = sample.columns.iter().filter(|column| column.top > sea_level && column.water.is_none()).collect();
+    let dry: Vec<_> = sample.columns.iter().filter(|column| column.top > sea_level && column.fluid.is_none()).collect();
     let steep = dry.iter().filter(|column| column.slope >= STEEP).count();
     let cliffs = dry.iter().filter(|column| column.cliff).count();
     let mut biome_counts = vec![0usize; plan.biomes().len()];
@@ -42,12 +42,15 @@ pub fn view_stats(plan: &WorldPlan, sample: &Sample) -> Value {
         .zip(biome_counts)
         .map(|(kind, count)| json!({ "name": kind.name, "percent": share(count, total) }))
         .collect();
-    let sea = sample.columns.iter().filter(|column| column.water.is_some() && column.top < sea_level).count();
-    let inland_water = sample.columns.iter().filter(|column| column.water.is_some() && column.top >= sea_level).count();
+    let has_water = |column: &&worldgen::generate::Column| column.fluid.is_some_and(|fluid| plan.is_water(&fluid));
+    let sea = sample.columns.iter().filter(|column| has_water(column) && column.top < sea_level).count();
+    let inland_water = sample.columns.iter().filter(|column| has_water(column) && column.top >= sea_level).count();
+    let other_fluid = sample.columns.iter().filter(|column| column.fluid.is_some_and(|fluid| !plan.is_water(&fluid))).count();
     json!({
         "landPercent": share(land.len(), total),
         "seaPercent": share(sea, total),
         "inlandWaterPercent": share(inland_water, total),
+        "otherFluidPercent": share(other_fluid, total),
         "landHeights": heights,
         "highLand": high,
         "steepPercent": share(steep, dry.len()),
@@ -78,10 +81,11 @@ pub fn summary(stats: &Value) -> String {
         .map(|entry| format!("{} {}%", entry["name"].as_str().unwrap_or("?"), entry["percent"]))
         .collect();
     format!(
-        "land {}%, sea {}%, rivers and lakes {}%, land height above sea {} (land {}); dry land steep {}%, cliffs {}%; {}",
+        "land {}%, sea {}%, rivers and lakes {}%, other fluids {}%, land height above sea {} (land {}); dry land steep {}%, cliffs {}%; {}",
         stats["landPercent"],
         stats["seaPercent"],
         stats["inlandWaterPercent"],
+        stats["otherFluidPercent"],
         heights.join(" "),
         high.join(", "),
         stats["steepPercent"],

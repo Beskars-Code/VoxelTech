@@ -41,6 +41,8 @@ public:
 	void MoveStack(uint64 FromContainer, uint32 FromSlot, uint64 ToContainer, uint32 ToSlot);
 	/** Creative only: asks the server for a full stack of any item in a hotbar slot. */
 	void CreativeTake(const FString& Item, uint32 HotbarSlot);
+	void CreativePlace(const FString& Item, uint64 Container, uint32 Slot);
+	int32 StackSize(const FString& Item) const;
 	/** Asks the server to move half a stack to a free slot. */
 	void SplitStack(uint64 Container, uint32 Slot);
 	/**
@@ -98,6 +100,9 @@ private:
 
 	UFUNCTION()
 	void HandleCreativeTake(const FReducerEventContext& Context, const FString& Item, uint32 HotbarSlot);
+
+	UFUNCTION()
+	void HandleCreativePlace(const FReducerEventContext& Context, const FString& Item, uint64 Container, uint32 Slot);
 
 	UFUNCTION()
 	void HandleDropItem(const FReducerEventContext& Context, uint64 Container, uint32 Slot, bool WholeStack, float Yaw);

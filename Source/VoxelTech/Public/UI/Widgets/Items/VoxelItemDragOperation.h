@@ -8,6 +8,12 @@ class SWidget;
 class UTexture2D;
 class UVoxelItemsSubsystem;
 
+struct FVoxelItemDragSource
+{
+	uint64 Container;
+	uint32 Slot;
+};
+
 /**
  * A stack being dragged from one slot to another. It moves nothing itself: the
  * slot it is dropped on asks the server to move the stack, and both slots change
@@ -20,26 +26,23 @@ public:
 	DRAG_DROP_OPERATOR_TYPE(FVoxelItemDragOperation, FGameDragDropOperation)
 
 	/**
-	 * Starts dragging the stack of Item in Slot of Container. Pointer is where it was grabbed and Corner the slot's
-	 * top-left corner, both in screen space; Scale is the slot's size on screen per unit of the ghost's.
+	 * Starts dragging a carried stack, or a creative item when Source is empty, with the ghost held where it was grabbed.
 	 */
-	static TSharedRef<FVoxelItemDragOperation> New(uint64 InContainer, uint32 InSlot, const FString& InItem, UTexture2D* Icon, uint32 Count,
-		const FVector2D& Pointer, const FVector2D& Corner, float Scale);
+	static TSharedRef<FVoxelItemDragOperation> New(const SWidget& Widget, const TOptional<FVoxelItemDragSource>& InSource, const FString& InItem, UTexture2D* Icon, uint32 Count,
+		const FGeometry& Geometry, const FPointerEvent& MouseEvent);
 
 	/** Whether this stack was taken from that slot. */
 	bool IsFrom(const TOptional<uint64>& InContainer, uint32 InSlot) const;
 
-	/** Whether the slot it was taken from still holds that item, so the server has not moved it meanwhile. */
-	bool IsStillThere(const UVoxelItemsSubsystem& Items) const;
+	void DropInto(UVoxelItemsSubsystem& Items, uint64 Container, uint32 Slot) const;
 
 	virtual TSharedPtr<SWidget> GetDefaultDecorator() const override { return Decorator; }
 	virtual void OnDragged(const FDragDropEvent& DragDropEvent) override;
 
-	uint64 Container = 0;
-	uint32 Slot = 0;
-	FString Item;
-
 private:
+	/** No source slot means an item taken from the creative list. */
+	TOptional<FVoxelItemDragSource> Source;
+	FString Item;
 	TSharedPtr<SWidget> Decorator;
 	FSlateBrush IconBrush;
 	/** From the pointer to the ghost's corner, so the ghost stays where it was grabbed. */

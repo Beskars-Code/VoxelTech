@@ -85,7 +85,12 @@ fn carried_containers(ctx: &ReducerContext, player: Identity) -> Result<[Contain
 /// Gives a player items, filling their hotbar first, then their backpack.
 /// Gives all of them or none: refused when they do not fit.
 pub fn give_items(ctx: &ReducerContext, player: Identity, item: &str, count: u32) -> Result<(), String> {
-    put_all(ctx, &given_containers(ctx, player)?, item, count)
+    put_all(ctx, &given_containers(ctx, player)?, item, count, None)
+}
+
+/// Gives items to the selected hotbar slot first, then the rest of the hotbar and backpack, without replacing items.
+pub(super) fn give_items_starting_at(ctx: &ReducerContext, player: Identity, item: &str, count: u32, slot: u32) -> Result<(), String> {
+    put_all(ctx, &given_containers(ctx, player)?, item, count, Some(slot))
 }
 
 /// Gives a player as many items as fit, filling their hotbar first, then their backpack; returns how many did not fit.
@@ -115,7 +120,7 @@ pub fn take_from_slot(ctx: &ReducerContext, container: u64, slot: u32, whole_sta
 /// Puts items away in a player's backpack first, then their hotbar, such as
 /// what was left in the crafting grid. All of them or none: refused when they do not fit.
 pub(super) fn store_items(ctx: &ReducerContext, player: Identity, item: &str, count: u32) -> Result<(), String> {
-    put_all(ctx, &carried_containers(ctx, player)?, item, count)
+    put_all(ctx, &carried_containers(ctx, player)?, item, count, None)
 }
 
 /// Puts as many items as fit away in a player's backpack first, then their
@@ -130,17 +135,33 @@ pub(super) fn store_what_fits(ctx: &ReducerContext, player: Identity, item: &str
 }
 
 /// Puts all the items in the containers, in order, or none when they do not fit.
-fn put_all(ctx: &ReducerContext, containers: &[Container], item: &str, count: u32) -> Result<(), String> {
+fn put_all(ctx: &ReducerContext, containers: &[Container], item: &str, count: u32, first_slot: Option<u32>) -> Result<(), String> {
     let largest = largest_stack(item)?;
     let room: u32 = containers.iter().map(|container| room_for(ctx, container, item, largest)).sum();
     if room < count {
         return Err("your hotbar and backpack are full".to_string());
     }
-    let mut left = count;
+    let mut left = first_slot.map_or(count, |slot| fill_slot(ctx, &containers[0], slot, item, largest, count));
     for container in containers {
         left = fill(ctx, container, item, largest, left);
     }
     Ok(())
+}
+
+fn fill_slot(ctx: &ReducerContext, container: &Container, slot: u32, item: &str, largest: u32, count: u32) -> u32 {
+    match stack_at(ctx, container.id, slot) {
+        Some(stack) if stack.item == item => {
+            let added = count.min(largest.saturating_sub(stack.count));
+            ctx.db.item_stack().id().update(ItemStack { count: stack.count + added, ..stack });
+            count - added
+        }
+        Some(_) => count,
+        None => {
+            let added = count.min(largest);
+            ctx.db.item_stack().insert(ItemStack { id: 0, container: container.id, slot, item: item.to_string(), count: added });
+            count - added
+        }
+    }
 }
 
 /// How many of an item one slot holds.

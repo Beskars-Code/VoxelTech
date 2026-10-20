@@ -3,7 +3,7 @@
 
 use std::f64::consts::TAU;
 
-use content::{Crown, TreeShape};
+use content::{BlockRotation, Content, Crown, Facing, TreeShape};
 
 use super::{Drawing, FeatureKind, Part, Put, size};
 use crate::generate::palette::Palette;
@@ -19,6 +19,7 @@ const STRAND_LENGTH: f64 = 0.9;
 
 pub struct TreeKind {
     log: u16,
+    rotation: BlockRotation,
     leaves: u16,
     trunk_height: [u32; 2],
     width: i32,
@@ -29,6 +30,7 @@ pub struct TreeKind {
 /// One tree with its size rolled. Heights are world y; `top` is the trunk's highest block.
 struct Tree {
     log: u16,
+    rotation: BlockRotation,
     leaves: u16,
     base: i32,
     top: i32,
@@ -38,9 +40,10 @@ struct Tree {
 }
 
 impl TreeKind {
-    pub fn new(shape: &TreeShape, palette: &Palette) -> Result<Self, String> {
+    pub fn new(shape: &TreeShape, palette: &Palette, content: &Content) -> Result<Self, String> {
         Ok(Self {
             log: palette.number(&shape.log)?,
+            rotation: content.block_of(&shape.log).expect("feature block references are checked").rotation,
             leaves: palette.number(&shape.leaves)?,
             trunk_height: shape.trunk_height,
             width: shape.trunk_width as i32,
@@ -55,6 +58,7 @@ impl FeatureKind for TreeKind {
         let trunk = size(roll_at(0), self.trunk_height);
         Some(work.boxed(Tree {
             log: self.log,
+            rotation: self.rotation,
             leaves: self.leaves,
             base,
             top: base + trunk - 1,
@@ -100,7 +104,7 @@ impl Tree {
             work.step()?;
             for (dx, dz) in self.trunk_offsets() {
                 work.step()?;
-                put(x + dx, y, z + dz, self.log, Part::Solid)?;
+                put(x + dx, y, z + dz, self.log, Part::Solid, Facing::Up)?;
             }
         }
         if self.width >= 2 {
@@ -118,7 +122,7 @@ impl Tree {
                 work.step()?;
                 for y in self.base - 1..self.base + 2 - out {
                     work.step()?;
-                    put(x + sx * (edge + i64::from(out)), y, z + sz * (edge + i64::from(out)), self.log, Part::Solid)?;
+                    put(x + sx * (edge + i64::from(out)), y, z + sz * (edge + i64::from(out)), self.log, Part::Solid, Facing::Up)?;
                 }
             }
         }
@@ -215,7 +219,7 @@ impl Tree {
             work.step()?;
             let t = f64::from(step) / f64::from(steps);
             let (sx, sz) = ((lx as f64 * t).round() as i64, (lz as f64 * t).round() as i64);
-            put(x + sx, lean_from + step, z + sz, self.log, Part::Solid)?;
+            put(x + sx, lean_from + step, z + sz, self.log, Part::Solid, Facing::Up)?;
         }
         Some((lx, lz))
     }
@@ -244,7 +248,7 @@ impl Tree {
         let length = 2 + (length_roll * f64::from(self.radius) * STRAND_LENGTH) as i32;
         for y in from - length..=from {
             work.step()?;
-            put(x, y, z, self.leaves, Part::Soft)?;
+            put(x, y, z, self.leaves, Part::Soft, Facing::Up)?;
         }
         Some(())
     }
@@ -255,7 +259,7 @@ impl Tree {
         let (x, z) = (x + lx, z + lz);
         for (dx, dy, dz) in [(0, 1, 0), (1, 1, 0), (-1, 1, 0), (0, 1, 1), (0, 1, -1), (0, 2, 0)] {
             work.step()?;
-            put(x + dx, self.top + dy, z + dz, self.leaves, Part::Soft)?;
+            put(x + dx, self.top + dy, z + dz, self.leaves, Part::Soft, Facing::Up)?;
         }
         let r = f64::from(self.radius);
         let fronds = 6 + (roll(seed, CROWN, x, z, 1) * 3.0) as i64;
@@ -271,12 +275,12 @@ impl Tree {
                 // Up a little near the trunk, then down toward the tip.
                 let y = f64::from(self.top) + 1.0 + r * (0.4 * t - 1.1 * t * t);
                 let (fx, fz) = (x as f64 + along_x * r * t, z as f64 + along_z * r * t);
-                put(fx.round() as i64, y.round() as i32, fz.round() as i64, self.leaves, Part::Soft)?;
+                put(fx.round() as i64, y.round() as i32, fz.round() as i64, self.leaves, Part::Soft, Facing::Up)?;
                 if (0.2..0.85).contains(&t) {
                     for side in [-1.0, 1.0] {
                         work.step()?;
                         let (sx, sz) = (fx - along_z * side, fz + along_x * side);
-                        put(sx.round() as i64, y.round() as i32, sz.round() as i64, self.leaves, Part::Soft)?;
+                        put(sx.round() as i64, y.round() as i32, sz.round() as i64, self.leaves, Part::Soft, Facing::Up)?;
                     }
                 }
             }
@@ -290,8 +294,8 @@ impl Tree {
         let side = if roll(seed, CROWN, x, z, 0) < 0.5 { 1 } else { -1 };
         for out in 1..=length {
             work.step()?;
-            put(x + side * out, self.top - 2, z, self.log, Part::Solid)?;
-            put(x, self.top - 4, z - side * out, self.log, Part::Solid)?;
+            put(x + side * out, self.top - 2, z, self.log, Part::Solid, self.rotation.facing_against(Facing::East))?;
+            put(x, self.top - 4, z - side * out, self.log, Part::Solid, self.rotation.facing_against(Facing::South))?;
         }
         Some(())
     }
@@ -300,11 +304,14 @@ impl Tree {
     fn branch(&self, x: i64, z: i64, (cx, cy, cz): (f64, f64, f64), work: &QueryWork<'_>, put: &mut Put) -> Option<()> {
         let start = (x as f64, cy - 2.0, z as f64);
         let steps = ((cx - start.0).abs().max((cz - start.2).abs()).max(2.0)).ceil() as i32;
+        let delta = [cx - start.0, cy - start.1, cz - start.2];
+        let axis = (0..3).max_by(|&a, &b| delta[a].abs().total_cmp(&delta[b].abs())).expect("three axes");
+        let facing = self.rotation.facing_against([Facing::East, Facing::Up, Facing::South][axis]);
         for step in 0..=steps {
             work.step()?;
             let t = f64::from(step) / f64::from(steps);
             let at = |a: f64, b: f64| (a + (b - a) * t).round();
-            put(at(start.0, cx) as i64, at(start.1, cy) as i32, at(start.2, cz) as i64, self.log, Part::Solid)?;
+            put(at(start.0, cx) as i64, at(start.1, cy) as i32, at(start.2, cz) as i64, self.log, Part::Solid, facing)?;
         }
         Some(())
     }
@@ -323,7 +330,7 @@ impl Tree {
                     let (fx, fy, fz) = (bx as f64 - cx, f64::from(by) - cy, bz as f64 - cz);
                     let edge = r * r * (0.85 + 0.3 * roll(seed, SHAPE, bx, i64::from(by), bz));
                     if fx * fx + fz * fz + (fy * 1.15).powi(2) <= edge {
-                        put(bx, by, bz, self.leaves, Part::Soft)?;
+                        put(bx, by, bz, self.leaves, Part::Soft, Facing::Up)?;
                     }
                 }
             }
@@ -338,7 +345,7 @@ impl Tree {
             for dx in -reach..=reach {
                 work.step()?;
                 if (dx * dx + dz * dz) as f64 <= r * r + 0.5 {
-                    put(x + dx, y, z + dz, self.leaves, Part::Soft)?;
+                    put(x + dx, y, z + dz, self.leaves, Part::Soft, Facing::Up)?;
                 }
             }
         }
@@ -353,7 +360,7 @@ impl Tree {
                 work.step()?;
                 let edge = r * r * (0.8 + 0.3 * roll(seed, SHAPE, x + dx, i64::from(y), z + dz));
                 if (dx * dx + dz * dz) as f64 <= edge {
-                    put(x + dx, y, z + dz, self.leaves, Part::Soft)?;
+                    put(x + dx, y, z + dz, self.leaves, Part::Soft, Facing::Up)?;
                 }
             }
         }

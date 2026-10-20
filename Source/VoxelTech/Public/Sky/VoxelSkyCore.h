@@ -29,6 +29,8 @@ struct FVoxelSkyNow
 	double Time = 0.5;
 	/** Radians the sky has turned about its pole since noon; the stars turn with it. */
 	double Turn = 0.0;
+	/** Seconds on the world's clock (UTC plus the server's offset): what drifts with time, the same for every player. */
+	double Seconds = 0.0;
 	/** Unit direction toward the sun, in Unreal axes. */
 	FVector Sun = FVector::UpVector;
 	TArray<FVoxelMoonNow> Moons;

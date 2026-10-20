@@ -4,6 +4,7 @@
 use content::{BlockId, BlockLight, BlockType, Details, Facing, FluidState, Footprint, Glow, Surface, Surfaces, VOXELS_PER_SIDE, Variant, VoxelModel};
 
 use crate::direction::{DIRECTIONS, Direction};
+use crate::rotation::AxisRotation;
 
 const SIDE: usize = VOXELS_PER_SIDE;
 const LAST: usize = SIDE - 1;
@@ -28,6 +29,8 @@ pub struct BlockShape {
     pub details: Option<ShapeDetails>,
     /// Whether the top and bottom faces' texture turns a random quarter turn per block.
     pub random_rotation: bool,
+    /// The relief edge band extended into touching variants of this block; zero opts out.
+    pub connection_depth: u8,
     /// Light the block gives off, such as a torch's.
     pub light: Option<BlockLight>,
     /// Colors that glow by themselves, without giving light.
@@ -48,6 +51,7 @@ pub struct BlockShape {
 pub struct ShapeFluid {
     pub state: FluidState,
     pub see_through: bool,
+    pub appearance: content::FluidAppearance,
 }
 
 /// One of a plant's baked models, with the box its voxels fill (lowest and highest voxels; `None` when it has
@@ -67,35 +71,38 @@ impl PlantForm {
 /// A block's baked details pattern and where its tiles start in the details atlas.
 pub struct ShapeDetails {
     pub pattern: Details,
+    rotation: AxisRotation,
     /// The details atlas tile of the first face. Each direction's tile follows in direction order.
     pub tile_base: u32,
 }
 
 impl BlockShape {
     /// `detail_tile_base` is where the block's details tiles start, used only when it has details.
-    pub fn new(variant: &Variant, block: &BlockType, tile_base: u32, detail_tile_base: u32) -> Self {
+    pub fn new(variant: &Variant, block: &BlockType, tile_base: u32, detail_tile_base: u32, rotation: AxisRotation) -> Self {
         let model = variant.model.bake();
         let mut voxels = vec![0; SIDE * SIDE * SIDE];
         for z in 0..SIDE {
             for y in 0..SIDE {
                 for x in 0..SIDE {
-                    if let Some(color) = model.color_at(x, y, z) {
+                    let [source_x, source_y, source_z] = rotation.unrotate([x as i32, y as i32, z as i32], LAST as i32).map(|value| value as usize);
+                    if let Some(color) = model.color_at(source_x, source_y, source_z) {
                         voxels[index([x, y, z])] = pack(color);
                     }
                 }
             }
         }
-        let details = variant.details.as_ref().map(|details| ShapeDetails { pattern: details.bake(&model), tile_base: detail_tile_base });
+        let details = variant.details.as_ref().map(|details| ShapeDetails { pattern: details.bake(&model), rotation, tile_base: detail_tile_base });
         let plant = block.plant.then(|| PlantForm::new(model));
         let mut shape = Self {
             opaque: block.opaque,
             liquid: block.liquid(),
-            fluid: block.fluid.as_ref().zip(variant.fluid).map(|(fluid, state)| ShapeFluid { state, see_through: fluid.see_through }),
+            fluid: block.fluid.as_ref().zip(variant.fluid).map(|(fluid, state)| ShapeFluid { state, see_through: fluid.see_through, appearance: fluid.appearance }),
             plant,
             wall: variant.wall.as_ref().map(|wall| PlantForm::new(wall.bake())),
             footprint: block.footprint,
             details,
             random_rotation: block.random_rotation,
+            connection_depth: block.connects.then(|| variant.model.relief_depth()).unwrap_or(0),
             light: block.light.clone(),
             glow: variant.glow.clone(),
             surfaces: variant.surfaces.clone(),
@@ -194,6 +201,16 @@ impl BlockShape {
             return 0;
         }
         pack(sum.map(|total| (total / count) as u8))
+    }
+}
+
+impl ShapeDetails {
+    pub fn at(&self, direction: Direction, voxel: [usize; 3]) -> (u8, content::Rgb) {
+        let normal = self.rotation.unrotate(direction.step(), 0);
+        let axis = normal.iter().position(|&value| value != 0).expect("a rotated face has one normal axis");
+        let period = (SIDE * content::DETAIL_PATTERN_BLOCKS) as i32;
+        let local = self.rotation.unrotate(voxel.map(|value| value as i32), LAST as i32);
+        self.pattern.at(axis, normal[axis] > 0, local.map(|value| value.rem_euclid(period) as usize))
     }
 }
 

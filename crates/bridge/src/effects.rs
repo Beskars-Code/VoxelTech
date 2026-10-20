@@ -21,6 +21,8 @@ const CENTIMETERS_PER_BLOCK: f64 = 100.0;
 struct BlockEffects {
     variant: String,
     ambient: Vec<EffectRef>,
+    contact: Option<EffectRef>,
+    waterfall: Vec<EffectRef>,
     triggered: HashMap<Trigger, EffectRef>,
     /// How far its effects move when it faces each way (`Facing::ALL` order), in blocks before turning.
     shifts: [[f32; 3]; 6],
@@ -45,6 +47,9 @@ pub struct VtEffectSpot {
     number: u16,
     air_below: u8,
     facing: u8,
+    height: f32,
+    waterfall: u8,
+    influence: f32,
 }
 
 /// This frame: the camera (blocks: x, height, z), the wind at it (blocks per
@@ -91,7 +96,10 @@ fn block_effects(content: &Content, effects: &Effects, variant: String) -> Optio
     let ambient = block.effects.ambient.iter().filter_map(find).collect();
     let triggered = block.effects.triggered.iter().filter_map(|(&trigger, id)| find(id).map(|effect| (trigger, effect))).collect();
     let shifts = Facing::ALL.map(|facing| block.shift(facing));
-    Some(BlockEffects { variant, ambient, triggered, shifts })
+    let interactions = block.fluid.as_ref().map(|fluid| &fluid.interactions);
+    let contact = interactions.and_then(|profile| profile.contact.as_ref()).and_then(find);
+    let waterfall = interactions.and_then(|profile| profile.waterfall.as_ref()).and_then(find).into_iter().collect();
+    Some(BlockEffects { variant, ambient, contact, waterfall, triggered, shifts })
 }
 
 /// # Safety
@@ -114,9 +122,11 @@ pub unsafe extern "C" fn vt_effects_set_column(effects: *mut VtEffects, chunk_x:
     for spot in unsafe { slice(spots, count) } {
         let Some(block) = effects.blocks.get(&spot.number) else { continue };
         let facing = Facing::from_number(spot.facing).unwrap_or(Facing::Up);
-        let pose = Pose { facing, shift: block.shifts[usize::from(facing.number())] };
-        let ambient = block.ambient.clone();
-        let source = Source { block: [spot.x, spot.y, spot.z], pose, colors: effects.colors_of(spot.number), air_below: spot.air_below != 0 };
+        let mut shift = block.shifts[usize::from(facing.number())];
+        shift[1] += spot.height;
+        let pose = Pose { facing, shift };
+        let ambient = if spot.waterfall != 0 { block.waterfall.clone() } else { block.ambient.clone() };
+        let source = Source { block: [spot.x, spot.y, spot.z], pose, colors: effects.colors_of(spot.number), air_below: spot.air_below != 0, influence: spot.influence };
         sources.extend(ambient.into_iter().map(|effect| (effect, source.clone())));
     }
     effects.effects.set_column([chunk_x, chunk_z], &sources);
@@ -149,6 +159,18 @@ pub unsafe extern "C" fn vt_effects_play(effects: *mut VtEffects, id: VtText, x:
     let Some(effect) = effects.effects.effect(&unsafe { text(&id) }) else { return false };
     let colors = effects.colors_of(number);
     effects.effects.play(effect, [x, y, z], &colors)
+}
+
+/// Plays the fluid's contact effect centered on its actual surface (blocks, y up).
+/// # Safety
+/// `effects` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_effects_fluid_contact(effects: *mut VtEffects, number: u16, x: f64, y: f64, z: f64, influence: f32) -> bool {
+    let effects = unsafe { &mut *effects };
+    let Some(effect) = effects.blocks.get(&number).and_then(|block| block.contact) else { return false };
+    let colors = effects.colors_of(number);
+    let center = 15.0 / VOXELS_PER_SIDE as f64;
+    effects.effects.play_with_influence(effect, [x - center, y, z - center], &colors, influence)
 }
 
 /// How many shapes particles take.

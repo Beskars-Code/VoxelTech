@@ -240,6 +240,7 @@ namespace
 			OptionChoiceRow(LOCTEXT("InvertMouse", "Invert mouse"), &FVoxelGameOptions::bInvertMouse, {false, true}, OffOn()),
 			OptionSliderRow(LOCTEXT("Volume", "Volume"), &FVoxelGameOptions::Volume, {0.f, 1.f, 0.01f},
 				[](float Share) { return Percent(Share * 100.f); }),
+			OptionChoiceRow(LOCTEXT("ShowHud", "Show HUD"), &FVoxelGameOptions::bShowHud, {false, true}, OffOn()),
 			OptionChoiceRow(LOCTEXT("BlockInfo", "Block info"), &FVoxelGameOptions::LookInfo, {FString(TEXT("debug")), FString(TEXT("friendly")), FString(TEXT("off"))},
 				{LOCTEXT("Debug", "Debug"), LOCTEXT("Name", "Name"), LOCTEXT("Hidden", "Off")}),
 		});

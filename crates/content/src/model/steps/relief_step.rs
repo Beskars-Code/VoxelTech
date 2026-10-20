@@ -22,6 +22,10 @@ fn all_faces() -> Vec<Face> {
 }
 
 impl ReliefStep {
+    pub(crate) fn depth(&self) -> u8 {
+        self.depth
+    }
+
     pub(crate) fn check(&self) -> Result<(), String> {
         if self.depth == 0 || self.depth > DEEPEST {
             return Err(format!("'depth' must be from 1 to {DEEPEST}, found {}", self.depth));

@@ -15,6 +15,7 @@ use super::edit::block_of;
 use super::facing::{CellFacing, Facing};
 use super::footprint::CellPart;
 use super::new_map::check_generated_for;
+use super::orientation::GeneratedOrientation;
 use super::{world, world_spawn};
 use crate::block_palette::highest_number;
 use crate::definitions::content;
@@ -61,7 +62,7 @@ pub struct Section {
 }
 
 /// One section as the world generator made it, packed (`sections::pack`), with the later parts of the plants taking
-/// several cells it grew. Generated blocks all face up. Only the server reads it: about 200 bytes instead of 6.75 KB,
+/// several cells it grew. Packed cells also carry non-upright facings. Only the server reads it: about 200 bytes instead of 6.75 KB,
 /// so the land fits in the table's pages instead of one file each in every snapshot.
 #[spacetimedb::table(
     accessor = generated_section,
@@ -114,10 +115,11 @@ pub fn submit_columns(ctx: &ReducerContext, world_id: u32, seed: u64, columns: V
     let highest = highest_number(ctx);
     for ColumnSections { chunk_x, chunk_z, sections } in columns {
         for PackedSection { level, packed, parts } in sections {
-            let blocks = sections::unpack(&packed, BLOCKS_PER_SECTION)
+            let cells = sections::unpack_with_facings(&packed, BLOCKS_PER_SECTION)
                 .map_err(|err| format!("section ({chunk_x}, {chunk_z}) level {level}: {err}"))?;
-            check_blocks(highest, &blocks)?;
-            store_generated(ctx, world_type, world_id, (chunk_x, chunk_z, level), &blocks, parts)?;
+            check_blocks(highest, &cells.blocks)?;
+            check_facings(ctx, &cells)?;
+            store_generated(ctx, world_type, world_id, (chunk_x, chunk_z, level), &cells, parts)?;
         }
         super::columns::reconcile(ctx, world_id, chunk_x, chunk_z);
     }
@@ -129,10 +131,11 @@ fn store_generated(
     world_type: &WorldType,
     world_id: u32,
     (chunk_x, chunk_z, level): (i32, i32, u8),
-    blocks: &[u16],
+    cells: &sections::Unpacked,
     parts: Vec<CellPart>,
 ) -> Result<(), String> {
     check_position(world_type, chunk_x, chunk_z, level)?;
+    let blocks = &cells.blocks;
     check_parts(ctx, blocks, &parts)?;
     let key = (world_id, chunk_x, chunk_z, level);
     if let Some(row) = ctx.db.section().by_position().filter(key).next() {
@@ -143,16 +146,17 @@ fn store_generated(
     }
     // Update in place, keeping the row's ID.
     let existing = ctx.db.generated_section().by_position().filter(key).next();
+    let packed = sections::pack_with_facings(blocks, &cells.facings);
     let has_blocks = blocks.iter().any(|&block| block != 0);
     match (existing, has_blocks) {
         (Some(row), true) => {
-            ctx.db.generated_section().id().update(GeneratedSection { packed: sections::pack(blocks), parts, ..row });
+            ctx.db.generated_section().id().update(GeneratedSection { packed, parts, ..row });
         }
         (Some(row), false) => {
             ctx.db.generated_section().id().delete(row.id);
         }
         (None, true) => {
-            let row = GeneratedSection { id: 0, world_id, chunk_x, chunk_z, level, packed: sections::pack(blocks), parts };
+            let row = GeneratedSection { id: 0, world_id, chunk_x, chunk_z, level, packed, parts };
             ctx.db.generated_section().insert(row);
         }
         (None, false) => {}
@@ -260,7 +264,8 @@ fn move_to_packed(ctx: &ReducerContext, old: &[Section]) {
         let has_blocks = row.blocks.iter().any(|&block| block != 0);
         if has_blocks && ctx.db.generated_section().by_position().filter(key).next().is_none() {
             let (world_id, chunk_x, chunk_z, level) = key;
-            let packed = sections::pack(&row.blocks);
+            let facings: Vec<_> = row.facings.iter().map(|entry| (entry.cell, content::Facing::from(entry.facing).number())).collect();
+            let packed = sections::pack_with_facings(&row.blocks, &facings);
             ctx.db.generated_section().insert(GeneratedSection { id: 0, world_id, chunk_x, chunk_z, level, packed, parts: row.parts.clone() });
         }
         ctx.db.section().id().delete(row.id);
@@ -293,8 +298,10 @@ impl Stored {
     }
 
     fn facing(&self, index: usize) -> content::Facing {
-        let Stored::Unpacked(row) = self else { return content::Facing::Up };
-        row.facings.iter().find(|entry| usize::from(entry.cell) == index).map_or(content::Facing::Up, |entry| entry.facing.into())
+        match self {
+            Stored::Unpacked(row) => row.facings.iter().find(|entry| usize::from(entry.cell) == index).map_or(content::Facing::Up, |entry| entry.facing.into()),
+            Stored::Packed(row) => content::Facing::from_number(sections::facing(&row.packed, index).expect("stored section packing is valid")).expect("stored facing is valid"),
+        }
     }
 
     fn part(&self, index: usize) -> u16 {
@@ -436,7 +443,13 @@ pub(super) fn set_block(ctx: &ReducerContext, world_id: u32, [x, y, z]: [i64; 3]
 pub(super) fn edited_copy(ctx: &ReducerContext, world_id: u32, key: (i32, i32, u8)) -> Option<Section> {
     match stored(ctx, world_id, key)? {
         Stored::Unpacked(row) => Some(row),
-        Stored::Packed(row) => Some(Section { blocks: unpack_stored(&row.packed), parts: row.parts, ..air_section(world_id, key) }),
+        Stored::Packed(row) => {
+            let cells = sections::unpack_with_facings(&row.packed, BLOCKS_PER_SECTION).expect("stored section packing is valid");
+            let facings = cells.facings.into_iter().map(|(cell, facing)| CellFacing {
+                cell, facing: content::Facing::from_number(facing).expect("stored facing is valid").into(),
+            }).collect();
+            Some(Section { blocks: cells.blocks, facings, parts: row.parts, ..air_section(world_id, key) })
+        }
     }
 }
 
@@ -502,4 +515,70 @@ fn check_blocks(highest: u16, blocks: &[u16]) -> Result<(), String> {
         Some(block) => Err(format!("block number {block} is not in the palette (highest is {highest})")),
         None => Ok(()),
     }
+}
+
+fn check_facings(ctx: &ReducerContext, cells: &sections::Unpacked) -> Result<(), String> {
+    for &(cell, number) in &cells.facings {
+        let facing = content::Facing::from_number(number).expect("the packing checks facing numbers");
+        let block = block_of(ctx, cells.blocks[usize::from(cell)]).map(|(_, block)| block);
+        if !block.is_some_and(|block| block.facing_against(facing) == Some(facing)) {
+            return Err(format!("cell {cell} cannot face {}", facing.name()));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub(super) struct OrientationChanges {
+    pub changed: usize,
+    pub matched: usize,
+    pub different: usize,
+    pub absent: usize,
+}
+
+impl OrientationChanges {
+    pub fn add(&mut self, other: Self) {
+        self.changed += other.changed;
+        self.matched += other.matched;
+        self.different += other.different;
+        self.absent += other.absent;
+    }
+}
+
+pub(super) fn orient_generated(ctx: &ReducerContext, world_id: u32, patch: GeneratedOrientation, check_only: bool) -> Result<OrientationChanges, String> {
+    let key = (world_id, patch.chunk_x, patch.chunk_z, patch.level);
+    let Some(row) = ctx.db.generated_section().by_position().filter(key).next() else {
+        return Ok(OrientationChanges { absent: patch.cells.len(), ..Default::default() });
+    };
+    let cells = sections::unpack_with_facings(&row.packed, BLOCKS_PER_SECTION).expect("stored section packing is valid");
+    let (facings, totals) = oriented_facings(ctx, &cells, &patch)?;
+    if check_only && totals.changed > 0 { return Err(format!("{} generated log axes are not stored", totals.changed)); }
+    if totals.changed > 0 {
+        let packed = sections::pack_with_facings(&cells.blocks, &facings);
+        ctx.db.generated_section().id().update(GeneratedSection { packed, ..row });
+    }
+    Ok(totals)
+}
+
+fn oriented_facings(ctx: &ReducerContext, stored: &sections::Unpacked, patch: &GeneratedOrientation) -> Result<(Vec<(u16, u8)>, OrientationChanges), String> {
+    let mut facings: std::collections::BTreeMap<_, _> = stored.facings.iter().copied().collect();
+    let mut totals = OrientationChanges::default();
+    for entry in &patch.cells {
+        check_orientation(ctx, entry)?;
+        let actual = stored.blocks.get(usize::from(entry.cell)).ok_or("orientation cell is past the section")?;
+        if *actual != entry.number { totals.different += 1; continue; }
+        totals.matched += 1;
+        let facing = content::Facing::from(entry.facing).number();
+        if facings.insert(entry.cell, facing) != Some(facing) { totals.changed += 1; }
+    }
+    Ok((facings.into_iter().collect(), totals))
+}
+
+fn check_orientation(ctx: &ReducerContext, entry: &super::orientation::OrientedCell) -> Result<(), String> {
+    let (_, block) = block_of(ctx, entry.number).ok_or("orientation block is not in the palette")?;
+    let facing = content::Facing::from(entry.facing);
+    if block.rotation != content::BlockRotation::Axis || !matches!(facing, content::Facing::East | content::Facing::South) {
+        return Err("generated orientation patches name only horizontal axes of rotatable blocks".into());
+    }
+    Ok(())
 }

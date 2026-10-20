@@ -1,0 +1,152 @@
+// The blocky clouds: rounded blocks on a grid of cells at one height, as shader packs draw Minecraft's clouds. A ray
+// walks the cells it crosses inside the layer (block space: x east, y up, z south) and, in each cell holding a cloud,
+// samples a rounded box whose sides are open only where the next cell holds none, so neighbors merge into one cloud.
+// Lit by the sky from above and by the sun through the cloud toward it. Include after VoxelSkyCommon.ush and
+// VoxelSkyCloudField.ush.
+
+#pragma once
+
+float CloudBottom;
+float CloudThickness;
+float CloudCellSize;
+float CloudCoverage;
+float CloudDarkness;
+/** The camera's cell in the wind-carried pattern, and where in it the camera is (0 to 1 along x and z). */
+int2 CloudCameraCell;
+float2 CloudCameraInCell;
+float CameraHeight;
+uint CloudSeed;
+float3 CloudSkyLight;
+float3 CloudSunLight;
+/** Toward the sun (or moon), in Unreal's axes. */
+float3 CloudTowardSun;
+float CloudFadeStart;
+float CloudFadeEnd;
+
+/** Cells a ray walks at most. */
+#define CLOUD_MAX_CELLS 192
+/** How round a cloud's edges are, and how far inside its surface it turns solid (blocks). */
+#define CLOUD_ROUNDING 6.0
+#define CLOUD_SOFTNESS 3.5
+/** How fast light dies inside a cloud, per block: about 5 blocks of cloud hide what is behind. */
+#define CLOUD_EXTINCTION 0.6
+/** The same toward the sun: thinner, so tops and sun-facing sides glow while undersides stay gray. */
+#define CLOUD_SUN_EXTINCTION 0.15
+
+struct FCloudSeen
+{
+	/** Light the clouds send toward the camera. */
+	float3 Light;
+	/** How much of what is behind them still shows. */
+	float Transmittance;
+};
+
+bool CloudAt(int2 RelativeCell)
+{
+	return CloudHolds(CloudCameraCell + RelativeCell, CloudSeed, CloudCoverage);
+}
+
+/** Whether the cells toward -x, +x, -z and +z hold no cloud: the sides where a cell's cloud has a surface. */
+bool4 OpenSides(int2 Cell)
+{
+	return bool4(!CloudAt(Cell - int2(1, 0)), !CloudAt(Cell + int2(1, 0)), !CloudAt(Cell - int2(0, 1)), !CloudAt(Cell + int2(0, 1)));
+}
+
+/** How deep inside the cloud of a cell a point is, 0 at its surface to 1 solid. Local: blocks from the cell's corner
+ *  (x, z) and above the layer's bottom (y); Open: OpenSides of the cell. */
+float CloudDensity(float3 Local, bool4 Open)
+{
+	const float Far = 1e4;
+	const float AlongX = min(Open.x ? Local.x : Far, Open.y ? CloudCellSize - Local.x : Far);
+	const float AlongZ = min(Open.z ? Local.z : Far, Open.w ? CloudCellSize - Local.z : Far);
+	const float AlongY = min(Local.y, CloudThickness - Local.y);
+	const float Rounding = min(CLOUD_ROUNDING, CloudThickness * 0.5);
+	const float3 Corner = max(Rounding - float3(AlongX, AlongY, AlongZ), 0.0);
+	return saturate((Rounding - length(Corner)) / CLOUD_SOFTNESS);
+}
+
+/** Whether a point (blocks from the camera cell's corner, height in blocks) is inside a cloud cell, ignoring the
+ *  rounding: for looking toward the sun. */
+bool InCloudCell(float3 Point)
+{
+	return Point.y >= CloudBottom && Point.y <= CloudBottom + CloudThickness
+		&& CloudAt(int2(floor(Point.xz / CloudCellSize)));
+}
+
+/** Henyey-Greenstein: how much light scatters by an angle (Cosine) for a forwardness G, times 4 pi (1 everywhere at G 0). */
+float CloudPhase(float Cosine, float G)
+{
+	const float G2 = G * G;
+	return (1.0 - G2) / pow(max(1.0 + G2 - 2.0 * G * Cosine, 1e-4), 1.5);
+}
+
+/** The light a bit of cloud sends toward the camera: the sky's from above (brighter at the top) and the sun's through
+ *  the cloud toward it (three looks along its way), scattered most straight ahead (silver edges around the sun). */
+float3 CloudLight(float3 Point, float Height, float3 Way, float3 TowardSun)
+{
+	const float Depth = float(InCloudCell(Point + TowardSun * 3.0)) * 3.0 + float(InCloudCell(Point + TowardSun * 7.5)) * 4.5
+		+ float(InCloudCell(Point + TowardSun * 13.5)) * 6.0;
+	const float SunSeen = exp(-CLOUD_SUN_EXTINCTION * Depth);
+	const float Phase = lerp(1.0, CloudPhase(dot(Way, TowardSun), 0.6), 0.4);
+	const float3 Sky = CloudSkyLight * lerp(0.4, 1.0, Height / CloudThickness);
+	return (Sky + CloudSunLight * SunSeen * Phase) * lerp(1.0, 0.22, CloudDarkness);
+}
+
+/** Where a ray from the camera (Way: block axes, unit) is inside the cloud layer: from Enter to Leave blocks along it,
+ *  cut at the scene (SceneDistance) and where far clouds are gone. A level ray stays at the camera's height: in the
+ *  layer all the way or never. False when it never is, or there are no clouds. */
+bool CloudSpan(float3 Way, float SceneDistance, out float Enter, out float Leave)
+{
+	const float Rise = abs(Way.y) > 1e-5 ? Way.y : 1e-5;
+	const float ToBottom = (CloudBottom - CameraHeight) / Rise;
+	const float ToTop = (CloudBottom + CloudThickness - CameraHeight) / Rise;
+	Enter = max(min(ToBottom, ToTop), 0.0);
+	Leave = min(max(ToBottom, ToTop), min(SceneDistance, CloudFadeEnd));
+	return CloudCoverage > 0 && Enter < Leave;
+}
+
+/** Adds what the cloud of one cell does to the ray between From and To blocks along it (Origin: the camera, blocks
+ *  from its cell's corner, height in blocks). Jitter (0 to 1) moves the samples a little each pixel and frame. */
+void TakeCloudCell(int2 Cell, float From, float To, float3 Origin, float3 Way, float3 TowardSun, float Jitter, inout FCloudSeen Seen)
+{
+	const bool4 Open = OpenSides(Cell);
+	const int Samples = clamp(int(ceil((To - From) / 1.2)), 2, 8);
+	const float Length = (To - From) / Samples;
+	[loop]
+	for (int Index = 0; Index < Samples; ++Index)
+	{
+		const float Along = From + (Index + Jitter) * Length;
+		const float3 Point = Origin + Way * Along;
+		const float3 Local = float3(Point.x - Cell.x * CloudCellSize, Point.y - CloudBottom, Point.z - Cell.y * CloudCellSize);
+		const float Fade = 1.0 - smoothstep(CloudFadeStart, CloudFadeEnd, Along);
+		const float Taken = (1.0 - exp(-CLOUD_EXTINCTION * CloudDensity(Local, Open) * Length)) * Fade;
+		if (Taken > 0) { Seen.Light += Seen.Transmittance * Taken * CloudLight(Point, Local.y, Way, TowardSun); }
+		Seen.Transmittance *= 1.0 - Taken;
+	}
+}
+
+/** What the clouds do to a ray from the camera (Way: block axes, unit) that meets the scene at SceneDistance blocks. */
+FCloudSeen MarchClouds(float3 Way, float SceneDistance, float Jitter)
+{
+	FCloudSeen Seen;
+	Seen.Light = 0;
+	Seen.Transmittance = 1;
+	float Enter;
+	float Leave;
+	if (!CloudSpan(Way, SceneDistance, Enter, Leave)) { return Seen; }
+	const float3 TowardSun = SkyBlockAxes(CloudTowardSun);
+	const float3 Origin = float3(CloudCameraInCell.x * CloudCellSize, CameraHeight, CloudCameraInCell.y * CloudCellSize);
+	// Walk the cells along x and z (in cells), one at a time.
+	const float2 Start = (Origin.xz + Way.xz * Enter) / CloudCellSize;
+	FSkyWalk Walk = StartSkyWalk(float3(Start.x, 0.5, Start.y), float3(Way.x, 0, Way.z) / CloudCellSize, Enter);
+	float From = Enter;
+	[loop]
+	for (int Walked = 0; Walked < CLOUD_MAX_CELLS && From < Leave && Seen.Transmittance > 0.01; ++Walked)
+	{
+		const float To = min(SkyWalkExit(Walk), Leave);
+		if (CloudAt(Walk.Cell.xz)) { TakeCloudCell(Walk.Cell.xz, From, To, Origin, Way, TowardSun, Jitter, Seen); }
+		StepSkyWalk(Walk);
+		From = To;
+	}
+	return Seen;
+}

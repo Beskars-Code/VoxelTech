@@ -26,7 +26,7 @@
     }
   },
   "climate": {
-    "scale": 6000,
+    "scale": 3000,
     "cooling_per_block": 0.0009
   },
   "biomes": [
@@ -188,7 +188,7 @@
     "daylight": 0.67,
     "noon_height": 62,
     "moons": [
-      { "name": "Moon", "cycle_days": 8, "size": 1.4 }
+      { "name": "Moon", "cycle_days": 8, "size": 6 }
     ],
     "clock_icon": "voxeltech:clock"
   }

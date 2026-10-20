@@ -88,16 +88,25 @@ fn shade_from(context: &Context, height: impl Fn(isize, isize) -> f64) -> f64 {
     0.45 + 0.65 * facing.clamp(0.0, 1.2)
 }
 
-/// Water over a column (sea, lake or river), deeper is darker; `None` on dry land.
-fn water_color(column: &Column) -> Option<[u8; 3]> {
-    column.water.map(|level| mix(WATER_SHALLOW, WATER_DEEP, f64::from(level - column.top) / WATER_DARKEST_DEPTH))
+/// Water is blue by depth; other fluids use their actual surface material.
+fn fluid_color(context: &Context, column: &Column) -> Option<[u8; 3]> {
+    let fluid = column.fluid?;
+    if context.plan.is_water(&fluid) {
+        return Some(mix(WATER_SHALLOW, WATER_DEEP, f64::from(fluid.top - column.top) / WATER_DARKEST_DEPTH));
+    }
+    context.colors.top(fluid.surface)
+}
+
+fn covered_color(context: &Context, column: &Column, ground: [u8; 3]) -> [u8; 3] {
+    let Some(color) = fluid_color(context, column) else { return ground };
+    if column.fluid.is_some_and(|fluid| context.plan.is_water(&fluid)) { mix(ground, color, 0.7) } else { color }
 }
 
 fn terrain(context: &Context) -> Image {
     let peak = f64::from(context.plan.height() - context.plan.sea_level() - 40);
     draw(context, |px, py, column| {
         let land = ramp(&LAND, f64::from(column.top - context.plan.sea_level()) / peak);
-        let color = water_color(column).unwrap_or(land);
+        let color = fluid_color(context, column).unwrap_or(land);
         opaque(shade(color, hillshade(context, px, py)))
     })
 }
@@ -107,7 +116,7 @@ fn surface(context: &Context) -> Image {
         let (x, z) = context.sample.view.block_at(px, py);
         let top = context.plan.block_at(column, x, column.top, z);
         let ground = context.colors.top(top).unwrap_or([0, 0, 0]);
-        let color = water_color(column).map_or(ground, |water| mix(ground, water, 0.7));
+        let color = covered_color(context, column, ground);
         opaque(shade(color, hillshade(context, px, py)))
     })
 }
@@ -126,8 +135,8 @@ fn landscape(context: &Context) -> Image {
         // A cave mouth or ravine opens the top; show the first solid block below it.
         let floor = (0..=column.top).rev().find(|&y| context.plan.block_at(column, x, y, z) != AIR).unwrap_or(0);
         let ground = context.colors.top(context.plan.block_at(column, x, floor, z)).unwrap_or([0, 0, 0]);
-        let ground = water_color(column).map_or(ground, |water| mix(ground, water, 0.7));
-        let height = f64::from(column.water.unwrap_or(floor).max(floor));
+        let ground = covered_color(context, column, ground);
+        let height = f64::from(column.fluid.map_or(floor, |fluid| fluid.top).max(floor));
         // Ground cover (grass, flowers, bamboo) shows as its top block.
         let plant = context.plan.ground_cover(column, x, z).and_then(|(base, stack)| {
             let top = *stack.blocks.last()?;
@@ -139,7 +148,7 @@ fn landscape(context: &Context) -> Image {
     }
     let (x0, z0) = view.block_at(0, 0);
     for feature in context.plan.features_near(x0, z0, view.span) {
-        feature.blocks(|x, y, z, block, _| {
+        feature.blocks(|x, y, z, block, _, _| {
             let (px, py) = (((x - x0) as f64 / view.blocks_per_pixel()) as isize, ((z - z0) as f64 / view.blocks_per_pixel()) as isize);
             // A pool's cleared air is no block to see.
             if block == AIR || !(0..size as isize).contains(&px) || !(0..size as isize).contains(&py) {
@@ -204,7 +213,7 @@ fn caves_high(context: &Context) -> Image {
 fn drainage(context: &Context) -> Image {
     let stops = [[20, 24, 32], [40, 70, 110], [70, 140, 210], [190, 230, 255]];
     draw(context, |px, py, column| {
-        if column.water.is_some() && column.top < context.plan.sea_level() {
+        if column.fluid.is_some_and(|fluid| context.plan.is_water(&fluid)) && column.top < context.plan.sea_level() {
             return opaque([10, 20, 45]);
         }
         let (x, z) = context.sample.view.block_at(px, py);

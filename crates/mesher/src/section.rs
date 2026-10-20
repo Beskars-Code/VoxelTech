@@ -1,6 +1,6 @@
 use crate::Mesher;
 use crate::block_shape::BlockShape;
-use crate::direction::Direction;
+use crate::direction::{DIRECTIONS, Direction};
 
 pub const SECTION_BLOCKS: usize = content::SECTION_BLOCKS as usize;
 
@@ -12,6 +12,7 @@ pub const PADDED_SIDE: usize = SECTION_BLOCKS + 2;
 pub(crate) struct Section<'a> {
     pub mesher: &'a Mesher,
     pub blocks: &'a [u16],
+    pub facings: &'a [u8],
 }
 
 pub(crate) type BlockPosition = [i32; 3];
@@ -36,7 +37,9 @@ impl Section<'_> {
     }
 
     pub fn shape(&self, block: BlockPosition) -> Option<&BlockShape> {
-        self.mesher.shape(self.number(block))
+        let [x, y, z] = block;
+        let facing = self.facings.get((x + PADDED * (z + PADDED * y)) as usize).copied().unwrap_or(0);
+        self.mesher.oriented_shape(self.number(block), content::Facing::from_number(facing).unwrap_or(content::Facing::Up))
     }
 
     pub fn neighbor(&self, block: BlockPosition, direction: Direction) -> u16 {
@@ -46,6 +49,18 @@ impl Section<'_> {
     pub fn neighbor_position(&self, block: BlockPosition, direction: Direction) -> BlockPosition {
         let step = direction.step();
         [block[0] + step[0], block[1] + step[1], block[2] + step[2]]
+    }
+
+    /// Touching variants of this connectable block, including the section's padded neighbors.
+    pub fn connections(&self, block: BlockPosition, shape: &BlockShape) -> u8 {
+        if shape.connection_depth == 0 {
+            return 0;
+        }
+        DIRECTIONS.iter().enumerate().fold(0, |bits, (index, &direction)| {
+            let connected = self.shape(self.neighbor_position(block, direction))
+                .is_some_and(|other| other.connection_depth > 0 && shape.same_block(other));
+            bits | (u8::from(connected) << index)
+        })
     }
 
 

@@ -11,9 +11,14 @@
 //! the same every time; every chunk reads it and none waits for another (Rule 4).
 
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap};
 
 use rayon::prelude::*;
+
+mod falls;
+
+use falls::{Fall, RiverSurface};
+use super::fluids::{FluidMaterial, FluidSurface};
 
 use super::noise::{fractal_2d, smoothstep};
 use super::random::roll;
@@ -62,6 +67,7 @@ pub struct DrainageMap {
     /// River water surface at each cell: the lake's surface in a lake, otherwise
     /// never above the ground nor above any cell upstream.
     level: Vec<f32>,
+    falls: HashMap<usize, Fall>,
 }
 
 /// The nearest lake to a column.
@@ -81,8 +87,19 @@ pub struct RiverSample {
     /// From the river's center line, in blocks.
     pub distance: f64,
     pub half_width: f64,
-    /// Water surface, in blocks above sea level.
-    pub level: f64,
+    surface: RiverSurface,
+    pool_depth: f64,
+}
+
+impl RiverSample {
+    pub fn level(&self) -> f64 {
+        self.surface.top()
+    }
+
+    pub fn water(&self, material: FluidMaterial) -> FluidSurface {
+        let number = match self.surface { RiverSurface::Stream(_) => material.source, RiverSurface::Falling { .. } => material.falling };
+        FluidSurface { level: self.level(), number }
+    }
 }
 
 impl DrainageMap {
@@ -108,12 +125,20 @@ impl DrainageMap {
             flow: Vec::new(),
             lake: Vec::new(),
             level: Vec::new(),
+            falls: HashMap::new(),
         };
         let order = map.flood();
         map.flow = map.accumulate(&order);
         map.lake = map.find_lakes();
         map.level = map.river_levels(&order, &elevation);
+        map.falls = (0..map.side * map.side).into_par_iter().filter_map(|cell| map.fall_at(cell, &elevation).map(|fall| (cell, fall))).collect();
         map
+    }
+
+    fn fall_at(&self, cell: usize, elevation: &impl Fn(f64, f64) -> f64) -> Option<Fall> {
+        if !self.carries_river(cell) { return None; }
+        let down = self.downstream[cell] as usize;
+        Fall::choose(self.seed, (cell, down), (f64::from(self.level[cell]), f64::from(self.level[down])), &self.course(cell, down), elevation)
     }
 
     /// The nearest river within reach of a column, if any.
@@ -267,9 +292,12 @@ impl DrainageMap {
             .min_by(|a, b| a.2.total_cmp(&b.2))
             .expect("a course has pieces");
         let share = (piece as f64 + along) / PIECES as f64;
-        let level = f64::from(self.level[cell]) + f64::from(self.level[down] - self.level[cell]) * share;
+        let (upper, lower) = (f64::from(self.level[cell]), f64::from(self.level[down]));
+        let fall = self.falls.get(&cell).copied();
+        let surface = fall.map_or(RiverSurface::Stream(upper + (lower - upper) * share), |fall| fall.surface(upper, lower, share));
+        let pool = fall.map_or(0.0, |fall| fall.pool(share));
         let half_width = (1.5 + (f64::from(self.flow[cell] / RIVER_FLOW)).sqrt()).min(24.0);
-        Some(RiverSample { distance, half_width, level })
+        Some(RiverSample { distance, half_width: half_width * (1.0 + pool * 0.45), surface, pool_depth: pool * 3.0 })
     }
 
     /// A river's course from a cell's center to the center of the cell it
@@ -319,11 +347,11 @@ impl DrainageMap {
 /// under the water, and banks that ease down toward it, so rivers sit in their
 /// own valleys. Returns the new ground and, inside the channel, the water level.
 pub fn carve_river(ground: f64, river: &RiverSample) -> (f64, Option<f64>) {
-    let RiverSample { distance, half_width, level } = *river;
+    let (distance, half_width, level) = (river.distance, river.half_width, river.surface.bed());
     if distance <= half_width {
-        let depth = (1.5 + half_width * 0.3).min(6.0);
+        let depth = (1.5 + half_width * 0.3).min(6.0) + river.pool_depth;
         let bed = level - depth * (1.0 - (distance / half_width).powi(2));
-        return (ground.min(bed), Some(level));
+        return (ground.min(bed), Some(river.level()));
     }
     let bank = river_bank(half_width);
     if distance >= half_width + bank {

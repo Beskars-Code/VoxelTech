@@ -6,7 +6,7 @@
 
 use content::{ATOLL_REEF, AtollShape};
 
-use super::{LandformKind, Region, Site, standing_sites};
+use super::{LandformKind, Overlay, Region, Site, standing_sites};
 use crate::generate::noise::{fractal_2d, smoothstep};
 
 /// The ring's islands, in blocks above sea level (low enough to be shore).
@@ -55,13 +55,13 @@ impl LandformKind for Atolls {
     /// Raises the sea floor to the reef, down its outer slope to where it meets
     /// the deepest floor, and never digs. The ring and lagoon are held for the
     /// atoll's biomes, the outer slope not.
-    fn on_top(&self, seed: u64, stream: u64, at: (f64, f64), ground: f64, region: &Region) -> (f64, f64) {
+    fn on_top(&self, seed: u64, stream: u64, at: (f64, f64), ground: f64, region: &Region) -> Overlay {
         let (edge, reach) = (self.half_ring + BIOME_REACH, self.half_ring + f64::from(ATOLL_REEF));
         let (mut reef, mut claim) = (f64::NEG_INFINITY, 0.0_f64);
         for site in standing_sites(seed, stream, at, self.spacing, self.radius, reach, region) {
             reef = reef.max(self.reef(seed, stream, &site));
             claim = claim.max(smoothstep(site.radius + edge, site.radius + self.half_ring, site.distance));
         }
-        (ground.max(reef), claim)
+        Overlay { ground: ground.max(reef), claim, fluid: None }
     }
 }

@@ -8,6 +8,7 @@ mod fluids;
 mod footprint;
 mod hanging;
 mod new_map;
+mod orientation;
 mod section;
 
 pub use body::{body_fits, resting_height};

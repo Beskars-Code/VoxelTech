@@ -7,6 +7,7 @@
 #include "Gameplay/VoxelGameplayCore.h"
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "History/VoxelHistorySubsystem.h"
+#include "Player/VoxelAbilitiesSubsystem.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/Controls/SVoxelTab.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -132,6 +133,10 @@ TSharedRef<SWidget> SVoxelItemList::MakeEntry(const FEntry& Entry) const
 		.Items(Items)
 		.Item(Entry.Item)
 		.Count(Entry.Count)
+		.CanDrag_Lambda([WeakWorld = World, bRecipe = !Recipe.IsEmpty()]()
+		{
+			return !bRecipe && WeakWorld.IsValid() && WeakWorld->GetSubsystem<UVoxelAbilitiesSubsystem>()->IsCreative();
+		})
 		.Starred(!Recipe.IsEmpty())
 		.OnClicked(Clicked)
 		.OnHovered(OnHovered)

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Effects/VoxelEffectsCore.h"
+#include "Liquids/VoxelLiquidSources.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "VoxelEffectsSubsystem.generated.h"
 
@@ -28,9 +29,11 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 
-	/** Plays an effect's bursts once in the block at Location (Unreal centimeters), in the colors of the
+	/** Plays an effect's bursts once at Location (Unreal centimeters), in the colors of the
 	 *  block of palette number ColorsOf (0 for none). False when the effects have not started or there is no such effect. */
 	bool Play(const FString& Effect, const FVector& Location, uint16 ColorsOf = 0);
+	/** Plays a fluid's contact burst at its actual surface, in world blocks (x, height, z). */
+	bool FluidContact(uint16 Number, const FVector& Surface);
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
@@ -41,6 +44,7 @@ private:
 	 *  content has no shape to draw (or more than the actor can). */
 	bool SpawnActor();
 	void HandleEffectSpots(const FIntPoint& Chunk, const TArray<FVoxelEffectSpot>& Spots);
+	void HandleColumnsChanged(const FIntRect& Changed);
 	void HandleBlocksRemoved(const TArray<FVoxelRemovedBlock>& Blocks);
 	/** The wind at the camera in blocks per second along x and z; still before the weather starts. */
 	FVector2f Wind() const;
@@ -48,6 +52,7 @@ private:
 	void ReportCount() const;
 
 	TUniquePtr<FVoxelEffectsCore> Core;
+	FVoxelLiquidSources LiquidSources;
 	/** Live particles of each shape this frame. */
 	TArray<uint32> Counts;
 	mutable double LastReport = 0.0;

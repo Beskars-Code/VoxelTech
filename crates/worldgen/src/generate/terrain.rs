@@ -5,11 +5,12 @@
 
 use content::{Content, Realistic, Terrain, WorldType};
 
-use super::landforms::{Detail, LandformAt, LandformPlan};
+use super::landforms::{Detail, LandformAt, LandformPlan, TerrainAt};
 use super::noise::{eroded_ridges, fractal_2d, gullies, smoothstep};
 use super::palette::Palette;
 use super::relief::ReliefPlan;
 use super::random::{FLOOR, between, roll};
+use super::fluids::{FluidMaterial, FluidSurface};
 
 /// Separate noise streams for each layer of the shape.
 const CONTINENTS: u64 = 100;
@@ -56,7 +57,7 @@ pub struct TerrainPlan {
     relief: ReliefPlan,
     half_size: f64,
     pub stone: u16,
-    pub water: u16,
+    pub water: FluidMaterial,
     floor: u16,
 }
 
@@ -71,6 +72,7 @@ pub struct Shape {
     pub landform: Option<LandformAt>,
     /// How much of `elevation` the biomes' relief (hills, cliffs, crags) adds (after the peaks' cap), in blocks, so rivers and lakes can flatten them.
     pub hills: f64,
+    pub(super) fluid: Option<FluidSurface>,
 }
 
 impl TerrainPlan {
@@ -79,10 +81,10 @@ impl TerrainPlan {
         let Terrain::Realistic(shape) = &world_type.terrain;
         let world_size = world_type.size;
         Ok(Self {
-            landforms: LandformPlan::new(&world_type.landforms, &world_type.climate, f64::from(shape.hill_height), content)?,
+            landforms: LandformPlan::new(&world_type.landforms, &world_type.climate, f64::from(shape.hill_height), content, palette)?,
             relief: ReliefPlan::new(&world_type.biomes, &world_type.climate, shape, content)?,
             stone: palette.number(&shape.stone)?,
-            water: palette.number(&shape.water)?,
+            water: FluidMaterial::new(&shape.water, content, palette)?,
             floor: palette.number(&shape.floor)?,
             half_size: f64::from(world_size) / 2.0,
             shape: shape.clone(),
@@ -109,25 +111,38 @@ impl TerrainPlan {
     }
 
     fn shape_with(&self, seed: u64, x: f64, z: f64, detail: Detail) -> Shape {
-        let continentalness = self.continentalness(seed, x, z);
-        let lowland = shelf_height(continentalness, f64::from(self.shape.ocean_depth));
-        let elevation = lowland + smoothstep(0.0, 0.15, continentalness) * self.land_relief(seed, x, z);
-        let continentalness_at = |x: f64, z: f64| self.continentalness(seed, x, z);
-        let (shaped, landform) = self.landforms.apply(seed, (x, z), elevation, (continentalness, &continentalness_at), detail);
+        let terrain_at = |x, z| self.base_at(seed, x, z);
+        let continentalness_at = |x, z| self.continentalness(seed, x, z);
+        let (elevation, continentalness) = terrain_at(x, z);
+        let sampler = TerrainAt { base: &terrain_at, continentalness: &continentalness_at };
+        let column = self.landforms.apply(seed, (x, z), (elevation, continentalness), sampler, detail);
+        let (shaped, landform) = (column.ground, column.landform);
         // The river map's coarse cells see no hills (the biomes' relief), so rivers keep their courses; landforms keep their own shapes.
         let room = 1.0 - landform.map_or(0.0, |landform| landform.strength);
         let hills = match detail {
             Detail::Full if room > 0.0 => self.relief.at(seed, x, z, elevation) * room,
             _ => 0.0,
         };
+        let elevation = self.cap(shaped + hills);
+        let hills = if hills > 0.0 { elevation - self.cap(shaped) } else { 0.0 };
+        let fluid = column.fluid.map(|fluid| FluidSurface { level: self.cap(fluid.level), ..fluid });
+        Shape { elevation, continentalness, landform, hills, fluid }
+    }
+
+    fn base_at(&self, seed: u64, x: f64, z: f64) -> (f64, f64) {
+        let continentalness = self.continentalness(seed, x, z);
+        let lowland = shelf_height(continentalness, f64::from(self.shape.ocean_depth));
+        let elevation = lowland + smoothstep(0.0, 0.15, continentalness) * self.land_relief(seed, x, z);
+        (elevation, continentalness)
+    }
+
+    fn cap(&self, elevation: f64) -> f64 {
         let peak = f64::from(self.shape.mountain_height);
-        // Ease the highest peaks toward the cap instead of flattening them: heights
-        // stay as they are up to `KNEE` of it, then bend over into the rest.
         let knee = KNEE * peak;
-        let cap = |elevation: f64| if elevation > knee { knee + (peak - knee) * ((elevation - knee) / (peak - knee)).tanh() } else { elevation };
-        let elevation = cap(shaped + hills);
-        let hills = if hills > 0.0 { elevation - cap(shaped) } else { 0.0 };
-        Shape { elevation, continentalness, landform, hills }
+        if elevation <= knee {
+            return elevation;
+        }
+        knee + (peak - knee) * ((elevation - knee) / (peak - knee)).tanh()
     }
 
     /// Layers of bedrock-like floor at the bottom of a column.

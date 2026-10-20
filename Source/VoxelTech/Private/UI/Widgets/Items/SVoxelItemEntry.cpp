@@ -1,9 +1,11 @@
 #include "UI/Widgets/Items/SVoxelItemEntry.h"
 
+#include "Items/VoxelItemsSubsystem.h"
 #include "Styling/CoreStyle.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/SVoxelBevel.h"
 #include "UI/Widgets/SVoxelTooltip.h"
+#include "UI/Widgets/Items/VoxelItemDragOperation.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SOverlay.h"
@@ -13,6 +15,7 @@ void SVoxelItemEntry::Construct(const FArguments& InArgs)
 {
 	Items = InArgs._Items;
 	Item = InArgs._Item;
+	CanDrag = InArgs._CanDrag;
 	OnClicked = InArgs._OnClicked;
 	OnHovered = InArgs._OnHovered;
 	OnUnhovered = InArgs._OnUnhovered;
@@ -79,6 +82,11 @@ FReply SVoxelItemEntry::OnMouseButtonDown(const FGeometry& MyGeometry, const FPo
 	{
 		return FReply::Unhandled();
 	}
+	if (CanDrag.Get())
+	{
+		bPressed = true;
+		return FReply::Handled().CaptureMouse(SharedThis(this)).DetectDrag(SharedThis(this), EKeys::LeftMouseButton);
+	}
 	OnClicked.ExecuteIfBound(Shown);
 	return FReply::Handled();
 }
@@ -86,6 +94,39 @@ FReply SVoxelItemEntry::OnMouseButtonDown(const FGeometry& MyGeometry, const FPo
 FReply SVoxelItemEntry::OnMouseButtonDoubleClick(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
 	return OnMouseButtonDown(MyGeometry, MouseEvent);
+}
+
+FReply SVoxelItemEntry::OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
+{
+	if (MouseEvent.GetEffectingButton() != EKeys::LeftMouseButton || !bPressed)
+	{
+		return FReply::Unhandled();
+	}
+	bPressed = false;
+	if (MyGeometry.IsUnderLocation(MouseEvent.GetScreenSpacePosition()))
+	{
+		OnClicked.ExecuteIfBound(Item.Get());
+	}
+	return FReply::Handled().ReleaseMouseCapture();
+}
+
+FReply SVoxelItemEntry::OnDragDetected(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
+{
+	bPressed = false;
+	UVoxelItemsSubsystem* ItemsSubsystem = Items.Get();
+	const FString Shown = Item.Get();
+	if (!CanDrag.Get() || !ItemsSubsystem || Shown.IsEmpty())
+	{
+		return FReply::Unhandled();
+	}
+	return FReply::Handled().BeginDragDrop(FVoxelItemDragOperation::New(*this, {}, Shown, ItemsSubsystem->ItemIcon(Shown), ItemsSubsystem->StackSize(Shown),
+		MyGeometry, MouseEvent));
+}
+
+void SVoxelItemEntry::OnMouseCaptureLost(const FCaptureLostEvent& CaptureLostEvent)
+{
+	bPressed = false;
+	SCompoundWidget::OnMouseCaptureLost(CaptureLostEvent);
 }
 
 void SVoxelItemEntry::OnMouseEnter(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)

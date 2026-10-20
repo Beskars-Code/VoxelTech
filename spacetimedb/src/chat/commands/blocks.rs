@@ -9,7 +9,7 @@ use crate::world::put_block;
 
 pub const SETBLOCK: Command = Command {
     name: "setblock",
-    usage: "<x y z> <block|air> [north|east|south|west]",
+    usage: "<x y z> <block|air> [up|down|north|east|south|west]",
     about: "sets the block at x y z (in blocks; ~ counts from where you stand) to a block such as voxeltech:torch (torch for short), \
             or to air, facing up or the side given (a torch on a wall faces away from it)",
     for_operators: true,
@@ -37,7 +37,7 @@ fn split<'a>(arguments: &[&'a str]) -> Result<([&'a str; 3], &'a str, Facing), S
     match *arguments {
         [x, y, z, block] => Ok(([x, y, z], block, Facing::Up)),
         [x, y, z, block, side] => {
-            let facing = Facing::SIDES.into_iter().find(|facing| facing.name() == side).ok_or_else(|| format!("{side} is not north, east, south or west"))?;
+            let facing = Facing::ALL.into_iter().find(|facing| facing.name() == side).ok_or_else(|| format!("{side} is not up, down, north, east, south or west"))?;
             Ok(([x, y, z], block, facing))
         }
         _ => Err(usage(SETBLOCK.name, SETBLOCK.usage)),

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Liquids/VoxelFluid.h"
 #include "ProceduralMeshComponent.h"
 #include "ModuleBindings/Types/BlockPaletteType.g.h"
 #include "ModuleBindings/Types/DefinitionFileType.g.h"
@@ -49,6 +50,9 @@ struct FVoxelEffectSpot
 	FIntVector Block;
 	bool bAirBelow = false;
 	EFacingType Facing = EFacingType::Up;
+	float Height = 0.f;
+	bool bWaterfall = false;
+	float Influence = 0.f;
 };
 
 /** The light a block gives off, such as a torch's: Level (1 to 15) is how many blocks it reaches,
@@ -185,18 +189,21 @@ public:
 	FString HomeWorldType() const;
 
 	/** Meshes one section from PaddedSide cubed palette numbers (x fastest, then z, then y). Facings holds the way each
-	 *  of its own SectionBlocks cubed blocks faces, in the same order, or nothing when every block faces up; CellParts which
+	 *  padded block faces, in the same order; CellParts which
 	 *  part of its block each holds, or nothing when every one is a block's first (only those draw, light and play). */
 	FVoxelCachedSectionMeshes MeshSection(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings, const TArray<uint16>& CellParts) const;
 
 	/** Whether a palette number is a liquid, such as water. */
 	bool IsLiquid(uint16 Number) const;
+	const struct FVoxelFluid* Fluid(uint16 Number) const;
+	/** Mesher corner heights for a 3x2x3 neighborhood, x fastest, then z, then y. */
+	void FluidHeights(const uint16* Cells, const FIntVector& Block, float* Out) const;
 
 	/** Whether a palette number is a see-through terrain block (leaves), drawn cut out: light from the sky passes it. */
 	bool IsSeeThrough(uint16 Number) const;
 
 	/** The average color seen looking down on a palette number (sRGB), which maps draw it in; unset for air. */
-	TOptional<FColor> TopColor(uint16 Number) const;
+	TOptional<FColor> TopColor(uint16 Number, EFacingType Facing = EFacingType::Up) const;
 
 	/** Whether a palette number is a plant (drawn as its own model, not terrain faces). */
 	bool IsPlant(uint16 Number) const { return PlantMeshes.Contains(Number); }
@@ -238,6 +245,7 @@ public:
 	/** How each voxel of the tile atlas takes light (roughness, specular, metallic in RGB, facets in alpha), laid out
 	 *  like it with the same mips, as linear data. Game thread only. */
 	UTexture2D* CreateSurfaceTexture() const;
+	UTexture2D* CreateAppearanceTexture() const;
 
 	/** How each detail takes light (roughness, specular, metallic in RGB, facets in alpha), laid out like the details
 	 *  atlas, as linear data. Game thread only. */
@@ -281,6 +289,12 @@ private:
 	bool ShinesFrom(uint16 Number, const FIntVector& Block, uint16 Above, TSet<FIntVector>& LitFluidPatches) const;
 	/** bLit: whether the block's light, if it has one, shines from this spot. */
 	void AddSpot(const FVoxelBlockSpot& Spot, bool bAirBelow, bool bLit, FVoxelSectionSpots& OutSpots) const;
+	void AddFluidSpots(uint16 Number, const FIntVector& Block, int32 Padded, const TArray<uint16>& Blocks, FVoxelSectionSpots& Out) const;
+	void AddFluidSurface(uint16 Number, const FIntVector& Block, int32 Padded, const TArray<uint16>& Blocks, FVoxelSectionSpots& Out) const;
+	void AddFluidImpact(uint16 Number, const FVoxelFluid& Info, const FIntVector& Block, int32 Padded, const TArray<uint16>& Blocks, FVoxelSectionSpots& Out) const;
+	TOptional<float> ImpactSurface(const FVoxelFluid& Info, int32 Padded, const TArray<uint16>& Blocks) const;
+	bool IsOpenPool(const FVoxelFluid& Info, int32 Padded, const TArray<uint16>& Blocks) const;
+	TOptional<float> ImpactHeight(const FVoxelFluid& Info, uint16 Below, float OpenSurface) const;
 	static FVoxelCachedSectionMesh ToCachedMesh(const struct VtMesh& Raw);
 
 	VtTerrain* Terrain;
@@ -289,4 +303,5 @@ private:
 	TMap<uint16, FVoxelSectionMesh> WallMeshes;
 	TMap<uint16, FVoxelBlockLight> Lights;
 	TSet<uint16> AmbientEffects;
+	TMap<uint16, FVoxelFluid> Fluids;
 };

@@ -4,6 +4,7 @@
 #include "Engine/LocalPlayer.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "Settings/VoxelUserSettings.h"
 #include "UI/VoxelScreen.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/SVoxelPanel.h"
@@ -162,5 +163,17 @@ void UVoxelScreenSubsystem::Deinitialize()
 
 bool UVoxelScreenSubsystem::IsHudCovered() const
 {
-	return bHudHidden || (Current && Current->CoversHud());
+	return IsHudHidden() || (Current && Current->CoversHud());
+}
+
+void UVoxelScreenSubsystem::ToggleHud()
+{
+	UVoxelUserSettings& Settings = UVoxelUserSettings::Get();
+	Settings.ChangeOptions([](FVoxelGameOptions& Options) { Options.bShowHud = !Options.bShowHud; });
+	Settings.SaveSettings();
+}
+
+bool UVoxelScreenSubsystem::IsHudHidden() const
+{
+	return !UVoxelUserSettings::Get().GetOptions().bShowHud;
 }

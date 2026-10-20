@@ -1,0 +1,35 @@
+{
+  "id": "voxeltech:lava_surface",
+  "name": "Lava Surface",
+  "emitters": [
+    {
+      "per_second": 0.16, "from": [2, 30, 2], "to": [28, 30, 28],
+      "response": { "rate": 3, "size": 3.5, "velocity": 2 },
+      "lifetime": [0.7, 1.5], "velocity": { "min": [-0.18, 0.6, -0.18], "max": [0.18, 1.7, 0.18] },
+      "gravity": 1.2, "drag": 0.2, "wind": 0.2, "size": [1.2, 0.25],
+      "colors": ["#ffca65", "#ff8224"], "fade_to": "#922609", "fade": 0.7, "glow": 2.2
+    },
+    {
+      "per_second": 0.025, "from": [3, 30, 3], "to": [27, 30, 27],
+      "response": { "rate": 4, "size": 3, "velocity": 1.8 },
+      "lifetime": [2.5, 4.5], "velocity": { "min": [-0.08, 0.2, -0.08], "max": [0.08, 0.45, 0.08] },
+      "drag": 0.3, "wind": 0.5, "spin": 16, "size": [1.5, 5],
+      "colors": ["#77706a", "#5a5552"], "opacity": 0.07, "fade": 3,
+      "shapes": [{ "size": [3, 2, 3], "colors": { "puff": "#ffffff" }, "steps": [
+        { "box": { "from": [0, 0, 0], "to": [2, 1, 2], "color": "puff" } },
+        { "box": { "from": [0, 0, 0], "to": [0, 1, 0], "color": "empty" } },
+        { "box": { "from": [2, 0, 2], "to": [2, 1, 2], "color": "empty" } }
+      ] }]
+    },
+    {
+      "per_second": 0.003, "from": [3, 30, 3], "to": [27, 30, 27],
+      "response": { "rate": 8, "size": 3, "velocity": 2.2 },
+      "lifetime": [0.8, 1.8], "velocity": { "min": [-0.5, 1.8, -0.5], "max": [0.5, 3.8, 0.5] },
+      "gravity": 6, "drag": 0.1, "size": [4.5, 1.3],
+      "colors": ["#ffb738", "#ff6917"], "fade_to": "#4b2118", "fade": 0.9, "glow": 1.8,
+      "shapes": [{ "size": [2, 2, 2], "colors": { "drop": "#ffffff" }, "steps": [
+        { "box": { "from": [0, 0, 0], "to": [1, 1, 1], "color": "drop" } }
+      ] }]
+    }
+  ]
+}

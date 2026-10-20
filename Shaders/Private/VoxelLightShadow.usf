@@ -3,12 +3,15 @@
 // partial blocks (leaves, plants), skipping a column once the ray is above everything in it; past the window they
 // walk the column tops (a column shades a ray passing below its sky top). Creatures' parts shade them too: rays cross
 // the caster grid (VoxelLightCasters.usf) and test the boxes listed in the cells they pass. All three walks are one
-// FGridWalk (VoxelLightCommon.ush). The upscaler averages the noise over frames.
+// FGridWalk (VoxelLightCommon.ush). Last, the blocky clouds (VoxelSkyCloudField.ush, the sky pass's) dim a ray whose
+// way crosses one. The upscaler averages the noise over frames.
 
 #include "/Engine/Private/Common.ush"
 #include "/Engine/Private/DeferredShadingCommon.ush"
 #include "VoxelLightCommon.ush"
 #include "VoxelLightSurface.ush"
+#include "VoxelSkyCommon.ush"
+#include "VoxelSkyCloudField.ush"
 
 RWTexture2D<float2> ShadowOut;
 /** The camera's position in blocks minus the block window's corner. */
@@ -28,6 +31,16 @@ StructuredBuffer<uint> CasterLists;
 uint CasterCount;
 int3 CasterGridMin;
 float CasterTop;
+/** The cloud layer (blocks), how much light a cloud takes, and where the camera is in its wind-carried pattern. */
+float CloudShadeBottom;
+float CloudShadeThickness;
+float CloudShadeCellSize;
+float CloudShadeCoverage;
+float CloudShadeStrength;
+uint CloudShadeSeed;
+int2 CloudShadeCameraCell;
+float2 CloudShadeCameraInCell;
+float CloudShadeCameraHeight;
 
 #define MAX_BLOCK_STEPS 320
 #define MAX_COLUMN_STEPS 600
@@ -194,6 +207,19 @@ float LightAlong(float3 Origin, float3 CasterOrigin, float3 Dir)
 	return TraceLight(Origin, Dir) > 0 ? TraceCasters(CasterOrigin, Dir) : 0;
 }
 
+/** How much light the clouds let through along a ray (block axes) from a point FromCamera blocks from the camera: one
+ *  look where the ray crosses the middle of the cloud layer. */
+float CloudShade(float3 FromCamera, float3 Dir)
+{
+	if (CloudShadeCoverage <= 0 || CloudShadeStrength <= 0 || Dir.y <= 0.02) { return 1; }
+	const float Middle = CloudShadeBottom + CloudShadeThickness * 0.5;
+	const float Height = CloudShadeCameraHeight + FromCamera.y;
+	if (Height >= Middle) { return 1; }
+	const float2 At = CloudShadeCameraInCell * CloudShadeCellSize + FromCamera.xz + Dir.xz * ((Middle - Height) / Dir.y);
+	const int2 Cell = CloudShadeCameraCell + int2(floor(At / CloudShadeCellSize));
+	return CloudHolds(Cell, CloudShadeSeed, CloudShadeCoverage) ? 1.0 - CloudShadeStrength : 1.0;
+}
+
 /** A direction toward a random point of the light's disc. */
 float3 SpreadDirection(uint2 Pixel, uint Ray)
 {
@@ -222,7 +248,8 @@ void ShadowCS(uint2 Id : SV_DispatchThreadID)
 	float Lit = 0;
 	for (uint Ray = 0; Ray < RayCount; ++Ray)
 	{
-		Lit += LightAlong(Origin, Origin + Normal * 0.05, SpreadDirection(Pixel, Ray));
+		const float3 Dir = SpreadDirection(Pixel, Ray);
+		Lit += LightAlong(Origin, Origin + Normal * 0.05, Dir) * CloudShade(Origin - CameraToWindow, Dir);
 	}
 	ShadowOut[Id] = float2(Lit / max(RayCount, 1u), SceneDepth);
 }

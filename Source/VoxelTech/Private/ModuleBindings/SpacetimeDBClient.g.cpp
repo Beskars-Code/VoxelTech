@@ -524,6 +524,52 @@ bool URemoteReducers::InvokeCreativeClearWithArgs(const FReducerEventContext& Co
     return true;
 }
 
+void URemoteReducers::CreativePlace(const FString& Item, const uint64 Container, const uint32 Slot)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FCreativePlaceArgs ReducerArgs(Item, Container, Slot);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("creative_place"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::CreativePlace(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeCreativePlace(const FReducerEventContext& Context, const UCreativePlaceReducer* Args)
+{
+    if (!OnCreativePlace.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CreativePlace"));
+        }
+        return false;
+    }
+
+    OnCreativePlace.Broadcast(Context, Args->Item, Args->Container, Args->Slot);
+    return true;
+}
+
+bool URemoteReducers::InvokeCreativePlaceWithArgs(const FReducerEventContext& Context, const FCreativePlaceArgs& Args)
+{
+    if (!OnCreativePlace.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for CreativePlace"));
+        }
+        return false;
+    }
+
+    OnCreativePlace.Broadcast(Context, Args.Item, Args.Container, Args.Slot);
+    return true;
+}
+
 void URemoteReducers::CreativeTake(const FString& Item, const uint32 HotbarSlot)
 {
     if (!Conn)
@@ -751,6 +797,52 @@ bool URemoteReducers::InvokeMoveStackWithArgs(const FReducerEventContext& Contex
     }
 
     OnMoveStack.Broadcast(Context, Args.FromContainer, Args.FromSlot, Args.ToContainer, Args.ToSlot);
+    return true;
+}
+
+void URemoteReducers::OrientGenerated(const uint32 WorldId, const uint64 Seed, const TArray<FGeneratedOrientationType>& Patches, const bool CheckOnly)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FOrientGeneratedArgs ReducerArgs(WorldId, Seed, Patches, CheckOnly);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("orient_generated"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::OrientGenerated(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeOrientGenerated(const FReducerEventContext& Context, const UOrientGeneratedReducer* Args)
+{
+    if (!OnOrientGenerated.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for OrientGenerated"));
+        }
+        return false;
+    }
+
+    OnOrientGenerated.Broadcast(Context, Args->WorldId, Args->Seed, Args->Patches, Args->CheckOnly);
+    return true;
+}
+
+bool URemoteReducers::InvokeOrientGeneratedWithArgs(const FReducerEventContext& Context, const FOrientGeneratedArgs& Args)
+{
+    if (!OnOrientGenerated.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for OrientGenerated"));
+        }
+        return false;
+    }
+
+    OnOrientGenerated.Broadcast(Context, Args.WorldId, Args.Seed, Args.Patches, Args.CheckOnly);
     return true;
 }
 
@@ -1441,6 +1533,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
         Reducers->InvokeCreativeClearWithArgs(Context, Args);
         return;
     }
+    if (ReducerName == TEXT("creative_place"))
+    {
+        FCreativePlaceArgs Args = ReducerEvent.Reducer.GetAsCreativePlace();
+        Reducers->InvokeCreativePlaceWithArgs(Context, Args);
+        return;
+    }
     if (ReducerName == TEXT("creative_take"))
     {
         FCreativeTakeArgs Args = ReducerEvent.Reducer.GetAsCreativeTake();
@@ -1469,6 +1567,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FMoveStackArgs Args = ReducerEvent.Reducer.GetAsMoveStack();
         Reducers->InvokeMoveStackWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("orient_generated"))
+    {
+        FOrientGeneratedArgs Args = ReducerEvent.Reducer.GetAsOrientGenerated();
+        Reducers->InvokeOrientGeneratedWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("place_block"))

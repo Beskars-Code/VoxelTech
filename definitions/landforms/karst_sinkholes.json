@@ -18,7 +18,7 @@
   "map_color": "#2f8a5c",
   "shape": {
     "sinkholes": {
-      "spacing": 70,
+      "spacing": 55,
       "chance": 0.45,
       "radius": [
         8,

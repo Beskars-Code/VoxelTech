@@ -33,6 +33,15 @@ pub struct ModelDefinition {
 }
 
 impl ModelDefinition {
+    /// The largest declared relief depth, including inherited and variant steps.
+    /// This is a conservative edge band: later steps may refill carved voxels.
+    pub fn relief_depth(&self) -> u8 {
+        self.steps.iter().filter_map(|step| match step {
+            Step::Relief(relief) => Some(relief.depth()),
+            _ => None,
+        }).max().unwrap_or(0)
+    }
+
     /// Runs every step in order on an empty model of its size.
     pub fn bake(&self) -> VoxelModel {
         let mut model = VoxelModel::empty(self.size, self.palette.colors());

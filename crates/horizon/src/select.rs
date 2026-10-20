@@ -5,15 +5,11 @@
 
 use crate::{MAX_LEVEL, Planet, TILE_CELLS, TileKey};
 
-/// Far terrain reaches at least this many times as far as the sea's horizon, so its edge fade (the last 15% of the
-/// reach, in the game's materials) starts past the horizon.
-const HORIZON_MARGIN: f64 = 1.25;
-
 /// What a camera sees from where it stands. Positions and distances are in blocks.
 pub struct View {
     /// The camera: x east, y up, z south.
     pub camera: [f64; 3],
-    /// How far the far terrain should reach at least; 0 for the whole world.
+    /// How far the far terrain reaches, the game's fog barrier; 0 for the whole world.
     pub range: f64,
     /// Pixels one block covers one block away: half the viewport's width over the tangent of half the field of view.
     pub scale: f64,
@@ -23,14 +19,13 @@ pub struct View {
 }
 
 impl View {
-    /// How far far terrain reaches: the range, or farther when the camera stands high enough to see past it, so land
-    /// always sinks below the horizon before it ends; never past the world's width. 0 reaches the whole world.
+    /// How far far terrain reaches: the range, from any height (the game's fog hides everything there, so climbing
+    /// adds nothing to build or draw), never past the world's width. 0 reaches the whole world.
     pub fn reach(&self, half_size: i64) -> f64 {
         if self.range <= 0.0 {
             return 0.0;
         }
-        let horizon = self.planet.horizon(self.camera[1]) * HORIZON_MARGIN;
-        self.range.max(horizon).min(half_size as f64 * 2.0)
+        self.range.min(half_size as f64 * 2.0)
     }
 }
 
@@ -58,12 +53,11 @@ pub fn select(view: &View, half_size: i64, height: i32, heights: &dyn Fn(TileKey
 /// Selects using observed local error as well as the baseline projected cell size.
 pub fn select_with_metadata(view: &View, half_size: i64, height: i32, metadata: &dyn Fn(TileKey) -> Option<TileMetadata>) -> Vec<Wanted> {
     let world = half_size as f64 * 2.0;
-    let whole = |range: f64| if range > 0.0 { range.min(world) } else { world };
-    // Roots take their level from the range alone, so a reach growing with height never swaps every root at once.
-    let level = root_level(whole(view.range));
+    let reach = if view.range > 0.0 { view.reach(half_size) } else { world };
+    let level = root_level(reach);
     let mut wanted = Vec::new();
-    for key in roots(view.camera, whole(view.reach(half_size)), level, half_size) {
-        visit(view, key, [0, height], half_size, metadata, &mut wanted);
+    for key in roots(view.camera, reach, level, half_size) {
+        visit(view, reach, key, [0, height], half_size, metadata, &mut wanted);
     }
     wanted
 }
@@ -90,12 +84,22 @@ fn roots(camera: [f64; 3], range: f64, level: u8, half_size: i64) -> Vec<TileKey
     keys
 }
 
-fn visit(view: &View, key: TileKey, inherited: [i32; 2], half_size: i64, metadata: &dyn Fn(TileKey) -> Option<TileMetadata>, wanted: &mut Vec<Wanted>) {
+fn visit(
+    view: &View,
+    reach: f64,
+    key: TileKey,
+    inherited: [i32; 2],
+    half_size: i64,
+    metadata: &dyn Fn(TileKey) -> Option<TileMetadata>,
+    wanted: &mut Vec<Wanted>,
+) {
     let built = metadata(key);
     let span = built.map_or(inherited, |tile| tile.heights);
-    // A hidden tile's children stand no higher and no nearer, so they hide too.
+    // Past the reach the fog hides everything, and a hidden tile's children stand no higher and no nearer, so neither
+    // a tile wholly past it nor one sunk below the horizon is wanted, children included.
+    let distance = ground_distance(view, key);
     let margin = 2.0 * view.pixel_error / view.scale;
-    if view.planet.hides(view.camera[1], ground_distance(view, key), f64::from(span[1]), margin) {
+    if distance > reach || view.planet.hides(view.camera[1], distance, f64::from(span[1]), margin) {
         return;
     }
     let split = built.is_some_and(|tile| splits(view, key, tile));
@@ -105,7 +109,7 @@ fn visit(view: &View, key: TileKey, inherited: [i32; 2], half_size: i64, metadat
     }
     for child in children(key) {
         if touches_world(child, half_size) {
-            visit(view, child, span, half_size, metadata, wanted);
+            visit(view, reach, child, span, half_size, metadata, wanted);
         }
     }
 }

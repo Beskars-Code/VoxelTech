@@ -3,6 +3,10 @@
 UI and UX do / don't for this product.
 
 ## Do
+- Let liquid effects grow with surrounding fluid bulk and falling impact: buckets stay gentle, large falls build overlapping mist and spray, and deep lava lakes gain larger, faster spatter. Cap the cost instead of using the same small puff everywhere.
+- Show lava as broad dark cooled crust divided by moving hot channels, with small voxel detail underneath. Keep near and far surfaces consistent; avoid a uniformly bright repeating orange floor.
+- Join touching leaf blocks into continuous foliage, including between species, while keeping exposed edges ragged and natural holes visible.
+- Place logs along the clicked face's axis, like Minecraft: a top or bottom makes a vertical log, a side makes a horizontal one. Use the existing place action without an extra rotation key.
 - Keep the 300 by 300 minimap filled with complete detailed terrain during speed 10 travel, including turns. Use the real generated sections with server edits applied; never fill missing land with horizon samples or guessed colors.
 - Preserve distant relief, exposed material layers and tree silhouettes in the far terrain. Keep edited air, water levels and block materials; keep drawing a far tile until the finer or coarser tiles replacing it are ready, so no hole opens.
 - Fade distant land into the weather-lit sky before the far render edge, including from high cameras; keep nearby terrain and tree crowns readable.
@@ -16,7 +20,7 @@ UI and UX do / don't for this product.
 - Move a stack anywhere by dragging it onto another slot (backpack, belt, equipment, crafting grid): its icon and count follow the pointer, the slot it left dims, and the slot under it highlights; the server moves, merges or swaps, and both slots change when it answers. A right click splits a stack in two; 1 to 9 while pointing at a slot send its stack to that belt slot (swapping with what is there). A click still does the quick move.
 - Show an empty equipment slot's name (Shirt, Pants, Shoes), so the player knows what goes there.
 - Open a screen centered over the game with the pointer shown; its keys (Tab or E for the inventory), or Esc, close it. A letter key among them (E) is typed instead while a text box has the keyboard.
-- Take Minecraft's keys where the game has the same action (E inventory, Ctrl or double-tap W sprints, Q drops, middle click picks the block aimed at, F1 hides the HUD, F2 screenshot, F3 stats, F5 view, F11 full screen), so a Minecraft player plays at once. F1 hides the whole HUD but the loading panel; screens still open over it.
+- Take Minecraft's keys where the game has the same action (E inventory, Ctrl or double-tap W sprints, Q drops, middle click picks the block aimed at, F1 hides the HUD, F2 screenshot, F3 stats, F5 view, F11 full screen), so a Minecraft player plays at once. F1 and Settings > Game > Show HUD share one saved choice, on by default, hiding the whole HUD but the loading panel; screens still open over it.
 - Open the start menu at launch over the world as it loads, the loading panel still showing beside it: a column of buttons at the left (Continue, New game, Settings, Quit game) in the theme's panel; Esc stays on it. New game throws the map away, so its first click only turns it into "Click again: new world". Esc while playing opens the game menu in the same place (Back to game, Settings, Quit game) and the world goes on behind it.
 - Apply a setting the moment it changes, with no Apply button; closing the settings saves them. A setting among a few values is the value between ‹ › arrows, a scale is a slider with its value beside it (90°, 100%). Back or Esc returns to the menu it came from.
 - Light a button or tab under the pointer with the slot's hover overlay, so it reads as something to click.
@@ -38,7 +42,8 @@ UI and UX do / don't for this product.
 - Open the chat with T or Enter, and with / already typed for a command; Enter sends and closes it, Esc closes it without sending.
 - Keep the chat in one fixed glass rectangle in the bottom-left corner, open or closed. Each line shows the speaker's head (drawn from what they wear) and their name in the theme's name color, then the message; a command's answer has no head and reads faint, a refusal reads red. Closed, new lines fade after a few seconds with the glass; open, the whole history scrolls above the text box.
 - While the player waits for the ground under them (after a `/tp`, or coming back to land not loaded yet), say "Loading the land here..." in the middle of the screen on glass; after 10 seconds, also ask whether the world generator (`worldgen --follow`) runs.
-- In creative, a click on the item list puts a full stack in the hotbar slot in hand; in survival it shows the item's recipes.
+- In creative, a click on the item list gives a full stack without replacing carried items: fill the selected belt slot first, then the rest of the belt, then the backpack; refuse without changing anything when it cannot all fit. Drag an item from the list onto a slot to fill it, never replacing a different item. In survival, a click shows the item's recipes.
+- Hide player stat bars in creative, in both the HUD and inventory; show them again when returning to survival.
 - Cover the window only during the first world load: the theme's panel on a dark backdrop, saying what is happening (connecting, loading with a progress bar, or why it is stuck), fading out once the player stands at spawn.
 
 ## Don't

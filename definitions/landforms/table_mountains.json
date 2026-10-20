@@ -18,7 +18,7 @@
   "map_color": "#2e6e4a",
   "shape": {
     "spires": {
-      "spacing": 220,
+      "spacing": 150,
       "chance": 0.35,
       "radius": [
         30,

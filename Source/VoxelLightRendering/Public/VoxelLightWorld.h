@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "VoxelSkyParams.h"
 
 class UWorld;
 class FVoxelLightScene;
@@ -38,6 +39,8 @@ struct FVoxelLightParams
 	FLinearColor SkyAmbient = FLinearColor::Black;
 	/** Block light's illuminance at level 15, times each block's own light color. */
 	FLinearColor BlockLight = FLinearColor::Black;
+	/** The blocky clouds, which shade the light where its way crosses one (the sky pass draws the same clouds). */
+	FVoxelSkyClouds Clouds;
 };
 
 /** A box that casts a shadow (a creature's body part): the box in its own space, and where that space is in the world

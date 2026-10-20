@@ -8,6 +8,7 @@ mod columns;
 mod extend;
 mod follow;
 mod module_bindings;
+mod orientation;
 mod server;
 mod spawn;
 mod storage_benchmark;
@@ -22,6 +23,7 @@ use worldgen::generate::WorldPlan;
 const USAGE: &str = "usage: worldgen [--radius <chunks>] [--definitions <dir>] [--rebuild]
        worldgen --extend [--radius <chunks>] [--dry-run]
        worldgen --follow [--radius <chunks>]
+       worldgen --orient-generated [--dry-run]
 
 Finds spawn, generates the chunks within <radius> chunks of it (default 6), and stores them.
 --rebuild first removes every stored section of the world (after the terrain definition changed).
@@ -55,6 +57,9 @@ fn main() -> ExitCode {
 }
 
 fn run_command(args: Vec<String>) -> Result<(), String> {
+    if args.iter().any(|arg| arg == "--orient-generated") {
+        return orientation::run(args);
+    }
     if args.iter().any(|arg| arg == "--benchmark-storage") {
         return storage_benchmark::run(args);
     }

@@ -11,7 +11,7 @@
 
 use content::SpireFieldShape;
 
-use super::{LandformKind, Region, span};
+use super::{LandformKind, Overlay, Region, span};
 use crate::generate::noise::{fractal_2d, smoothstep};
 use crate::generate::random::roll;
 
@@ -62,13 +62,13 @@ impl LandformKind for Spires {
     /// for its cells. A claim takes the hills off the column, so a tower claims
     /// only as much as it rises above the highest hills: it never sinks below the
     /// ground around it, and one too low to show leaves no patch of its biome.
-    fn on_top(&self, seed: u64, stream: u64, at: (f64, f64), ground: f64, region: &Region) -> (f64, f64) {
+    fn on_top(&self, seed: u64, stream: u64, at: (f64, f64), ground: f64, region: &Region) -> Overlay {
         if !self.field.stands_on(ground, region) {
-            return (ground, 0.0);
+            return Overlay { ground, claim: 0.0, fluid: None };
         }
         let towers = self.field.held_by(seed, stream, at, self.height, region);
         let claim = if region.hill_height > 0.0 { towers.claim.min(towers.rise / region.hill_height) } else { towers.claim };
-        (ground + towers.rise, claim)
+        Overlay { ground: ground + towers.rise, claim, fluid: None }
     }
 }
 

@@ -71,7 +71,7 @@ impl DetailsAtlas {
 fn texel(shape: &BlockShape, direction: Direction, (row, col): (usize, usize)) -> [u8; 4] {
     let Some(details) = &shape.details else { return [0; 4] };
     let (row, col) = (row.min(PATTERN - 1), col.min(PATTERN - 1));
-    let (height, [r, g, b]) = details.pattern.at(direction.axis, direction.positive, direction.cell(LAST, col, row));
+    let (height, [r, g, b]) = details.at(direction, direction.cell(LAST, col, row));
     if height == 0 {
         return [0; 4];
     }

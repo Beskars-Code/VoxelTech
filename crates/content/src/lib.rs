@@ -24,11 +24,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub use animations::{ACTIONS, Animation, Inputs, PartMotion};
-pub use blocks::{BlockEffects, BlockId, BlockLight, BlockType, Facing, Footprint, Glow, Hardness, IconAnimation, Surface, SurfacePreset, Surfaces, Variant, VariantId};
+pub use blocks::{BlockEffects, BlockId, BlockLight, BlockRotation, BlockType, Facing, Footprint, Glow, Hardness, IconAnimation, Surface, SurfacePreset, Surfaces, Variant, VariantId};
 pub use content_error::ContentError;
 pub use content_id::ContentId;
-pub use effects::{Effect, Emitter, EmitterColors, Spawn, Trigger};
-pub use fluids::{FLOWING_AMOUNTS, Fluid, FluidReaction, FluidState};
+pub use effects::{Effect, Emitter, EmitterColors, EmitterResponse, Spawn, Trigger};
+pub use fluids::{FLOWING_AMOUNTS, Fluid, FluidAppearance, FluidInteractions, FluidReaction, FluidState};
 pub use entities::{
     Appearance, Attack, BlockSet, Body, Category, EntityType, Equipment, FlyAround, Goal, Graze, Hops, Idle, Life, Look, LookAround,
     Movement, Near, Painted, Part, Perch, Sit, SpawnRule, SpawnTime, Stat, Temperament, Walk, Wander, Wearable,
@@ -46,7 +46,7 @@ pub use weather::{
 pub use world::{
     Biome, BiomePlace, Relief, BoulderShape, BushShape, CanyonShape, Caves, Climate, CoverPlace, Crown, FallenLogShape, Feature, FeatureLayer, GroundCover,
     ATOLL_REEF, AtollShape, DuneShape, FjordShape, Landform, LandformClimate, LandformShape, RegionPlace, SeaCliffShape, SinkholeShape, Moon, Outcrops, Physics, PoolShape, Ravines, Realistic, Region, SECTION_BLOCKS, Shape, SpireFieldShape,
-    SpireShape, Strata, SurfacePatch, TerraceShape, Terrain, TreeShape, Vein, VeinPlacement, VolcanoShape, WorldSky, WorldType,
+    SpireShape, Strata, SurfacePatch, TerraceShape, Terrain, TreeShape, Vein, VeinPlacement, VolcanoLava, VolcanoShape, WorldSky, WorldType,
 };
 
 /// The definition folders, in load order: each kind can refer to the kinds before it.
@@ -430,7 +430,7 @@ pub fn parse_content(files: impl IntoIterator<Item = (String, String)>) -> Resul
         insert_unique(&mut content.features, feature.id.clone(), feature, &label)?;
     }
     for (label, text) in take("landforms") {
-        let landform = world::parse_landform(&text).map_err(|message| ContentError::new(&label, message))?;
+        let landform = world::parse_landform(&text, &content).map_err(|message| ContentError::new(&label, message))?;
         insert_unique(&mut content.landforms, landform.id.clone(), landform, &label)?;
     }
     for (label, text) in take("biomes") {

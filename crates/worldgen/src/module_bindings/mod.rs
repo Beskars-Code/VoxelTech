@@ -31,6 +31,7 @@ pub mod craft_job_item_type;
 pub mod craft_job_type;
 pub mod craft_timer_type;
 pub mod creative_clear_reducer;
+pub mod creative_place_reducer;
 pub mod creative_take_reducer;
 pub mod creature_mind_type;
 pub mod creature_route_table;
@@ -51,6 +52,7 @@ pub mod forced_weather_type;
 pub mod game_mode_type;
 pub mod generated_column_table;
 pub mod generated_column_type;
+pub mod generated_orientation_type;
 pub mod generated_section_type;
 pub mod item_stack_table;
 pub mod item_stack_type;
@@ -65,6 +67,8 @@ pub mod new_map_table;
 pub mod new_map_type;
 pub mod operator_table;
 pub mod operator_type;
+pub mod orient_generated_reducer;
+pub mod oriented_cell_type;
 pub mod packed_section_type;
 pub mod packing_timer_type;
 pub mod place_block_reducer;
@@ -132,6 +136,7 @@ pub use craft_job_item_type::CraftJobItem;
 pub use craft_job_type::CraftJob;
 pub use craft_timer_type::CraftTimer;
 pub use creative_clear_reducer::creative_clear;
+pub use creative_place_reducer::creative_place;
 pub use creative_take_reducer::creative_take;
 pub use creature_mind_type::CreatureMind;
 pub use creature_route_table::*;
@@ -152,6 +157,7 @@ pub use forced_weather_type::ForcedWeather;
 pub use game_mode_type::GameMode;
 pub use generated_column_table::*;
 pub use generated_column_type::GeneratedColumn;
+pub use generated_orientation_type::GeneratedOrientation;
 pub use generated_section_type::GeneratedSection;
 pub use item_stack_table::*;
 pub use item_stack_type::ItemStack;
@@ -166,6 +172,8 @@ pub use new_map_table::*;
 pub use new_map_type::NewMap;
 pub use operator_table::*;
 pub use operator_type::Operator;
+pub use orient_generated_reducer::orient_generated;
+pub use oriented_cell_type::OrientedCell;
 pub use packed_section_type::PackedSection;
 pub use packing_timer_type::PackingTimer;
 pub use place_block_reducer::place_block;
@@ -248,6 +256,11 @@ pub enum Reducer {
         container: u64,
         slot: u32,
     },
+    CreativePlace {
+        item: String,
+        container: u64,
+        slot: u32,
+    },
     CreativeTake {
         item: String,
         hotbar_slot: u32,
@@ -268,6 +281,12 @@ pub enum Reducer {
         from_slot: u32,
         to_container: u64,
         to_slot: u32,
+    },
+    OrientGenerated {
+        world_id: u32,
+        seed: u64,
+        patches: Vec<GeneratedOrientation>,
+        check_only: bool,
     },
     PlaceBlock {
         x: i64,
@@ -343,11 +362,13 @@ impl __sdk::Reducer for Reducer {
             Reducer::ClearSections { .. } => "clear_sections",
             Reducer::CraftGrid { .. } => "craft_grid",
             Reducer::CreativeClear { .. } => "creative_clear",
+            Reducer::CreativePlace { .. } => "creative_place",
             Reducer::CreativeTake { .. } => "creative_take",
             Reducer::DropItem { .. } => "drop_item",
             Reducer::EmptyGrid => "empty_grid",
             Reducer::FillGrid { .. } => "fill_grid",
             Reducer::MoveStack { .. } => "move_stack",
+            Reducer::OrientGenerated { .. } => "orient_generated",
             Reducer::PlaceBlock { .. } => "place_block",
             Reducer::QuickMove { .. } => "quick_move",
             Reducer::RemoveBookmark { .. } => "remove_bookmark",
@@ -416,6 +437,15 @@ impl __sdk::Reducer for Reducer {
                     slot: slot.clone(),
                 })
             }
+            Reducer::CreativePlace {
+                item,
+                container,
+                slot,
+            } => __sats::bsatn::to_vec(&creative_place_reducer::CreativePlaceArgs {
+                item: item.clone(),
+                container: container.clone(),
+                slot: slot.clone(),
+            }),
             Reducer::CreativeTake { item, hotbar_slot } => {
                 __sats::bsatn::to_vec(&creative_take_reducer::CreativeTakeArgs {
                     item: item.clone(),
@@ -450,6 +480,17 @@ impl __sdk::Reducer for Reducer {
                 from_slot: from_slot.clone(),
                 to_container: to_container.clone(),
                 to_slot: to_slot.clone(),
+            }),
+            Reducer::OrientGenerated {
+                world_id,
+                seed,
+                patches,
+                check_only,
+            } => __sats::bsatn::to_vec(&orient_generated_reducer::OrientGeneratedArgs {
+                world_id: world_id.clone(),
+                seed: seed.clone(),
+                patches: patches.clone(),
+                check_only: check_only.clone(),
             }),
             Reducer::PlaceBlock {
                 x,

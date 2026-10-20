@@ -23,7 +23,7 @@ struct Taken {
 impl Taken {
     fn of(feature: &PlacedFeature, work: &QueryWork<'_>) -> Option<Self> {
         let mut taken = Self::default();
-        feature.try_blocks(work, |x, y, z, _, part| {
+        feature.try_blocks(work, |x, y, z, _, part, _| {
             work.insert(&mut taken.any, (x, y, z))?;
             if part != Part::Soft {
                 work.insert(&mut taken.hard, (x, y, z))?;
@@ -36,7 +36,7 @@ impl Taken {
     /// Whether `feature` puts a block in one of these cells, leaves on leaves aside.
     fn meets(&self, feature: &PlacedFeature, work: &QueryWork<'_>) -> Option<bool> {
         let mut meets = false;
-        feature.try_blocks(work, |x, y, z, _, part| {
+        feature.try_blocks(work, |x, y, z, _, part, _| {
             meets = meets || if part == Part::Soft { self.hard.contains(&(x, y, z)) } else { self.any.contains(&(x, y, z)) };
             Some(())
         })?;

@@ -4,7 +4,6 @@
 
 use worldgen::generate::{PlacedFeature, QueryWork};
 
-use content::Facing;
 use crate::blocks::{BlockKey, BlockTable, Solidity, block_key};
 use crate::columns::Run;
 
@@ -12,7 +11,7 @@ use crate::columns::Run;
 /// `take_runs` empties it for the next.
 pub(crate) struct Votes {
     /// By height: the kinds seen at it with their counts, in the order first seen.
-    layers: Vec<Vec<(u16, u32)>>,
+    layers: Vec<Vec<(BlockKey, u32)>>,
     /// The lowest and highest heights voted since the last `take_runs`; `low` above `high` when none.
     low: usize,
     high: usize,
@@ -26,10 +25,10 @@ impl Votes {
     /// Votes the blocks of `feature` inside the square from `(x0, z0)` that is `width` blocks wide. Air, plants and models
     /// never count, as in a cell.
     pub fn cast(&mut self, feature: &PlacedFeature, (x0, z0, width): (i64, i64, i64), table: &BlockTable, work: &QueryWork<'_>) -> Option<()> {
-        feature.try_blocks(work, |x, y, z, number, _| {
+        feature.try_blocks(work, |x, y, z, number, _, facing| {
             let inside = (0..width).contains(&(x - x0)) && (0..width).contains(&(z - z0));
             if inside && table.get(number).solidity != Solidity::Empty {
-                self.vote(y, number);
+                self.vote(y, block_key(number, 0, facing));
             }
             Some(())
         })
@@ -48,7 +47,7 @@ impl Votes {
         runs
     }
 
-    fn vote(&mut self, y: i32, number: u16) {
+    fn vote(&mut self, y: i32, number: BlockKey) {
         let Some(layer) = usize::try_from(y).ok().and_then(|y| self.layers.get_mut(y)) else { return };
         match layer.iter_mut().find(|(kind, _)| *kind == number) {
             Some((_, count)) => *count += 1,
@@ -59,13 +58,12 @@ impl Votes {
 }
 
 /// The most common kind of a height's layer, the first seen on a tie.
-fn winner(layer: &[(u16, u32)]) -> Option<u16> {
+fn winner(layer: &[(BlockKey, u32)]) -> Option<BlockKey> {
     layer.iter().rev().max_by_key(|&&(_, count)| count).map(|&(number, _)| number)
 }
 
 /// Adds the block `number` at height `y` to `runs`, joining it to the last run when it continues it.
-fn extend(runs: &mut Vec<Run>, y: i32, number: u16) {
-    let block: BlockKey = block_key(number, 0, Facing::Up);
+fn extend(runs: &mut Vec<Run>, y: i32, block: BlockKey) {
     match runs.last_mut() {
         Some(last) if last.block == block && last.top == y => last.top += 1,
         _ => runs.push(Run { bottom: y, top: y + 1, block }),

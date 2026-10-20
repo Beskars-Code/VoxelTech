@@ -7,7 +7,7 @@
 use content::SinkholeShape;
 
 use super::spires::TowerField;
-use super::{LandformKind, Region};
+use super::{LandformKind, Overlay, Region};
 
 pub struct Sinkholes {
     pits: TowerField,
@@ -22,11 +22,11 @@ impl Sinkholes {
 
 impl LandformKind for Sinkholes {
     /// The pits, on land and never in the river map.
-    fn on_top(&self, seed: u64, stream: u64, at: (f64, f64), ground: f64, region: &Region) -> (f64, f64) {
+    fn on_top(&self, seed: u64, stream: u64, at: (f64, f64), ground: f64, region: &Region) -> Overlay {
         if !self.pits.stands_on(ground, region) {
-            return (ground, 0.0);
+            return Overlay { ground, claim: 0.0, fluid: None };
         }
         let pits = self.pits.held_by(seed, stream, at, self.depth, region);
-        (ground - pits.rise, pits.claim)
+        Overlay { ground: ground - pits.rise, claim: pits.claim, fluid: None }
     }
 }

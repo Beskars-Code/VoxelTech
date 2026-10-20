@@ -22,7 +22,8 @@ It makes:
   geometry with each voxel's color in the vertex colors (crates/mesher/src/part.rs).
 - /Game/Terrain/M_VoxelLeaves: see-through blocks (leaves). Up close it steps the view
   ray through the block's voxels in the voxel atlas (crates/mesher/src/atlases/voxel_atlas.rs);
-  farther away it shows the tile with its gaps (alpha 0) cut out.
+  farther away it shows the tile with its gaps (alpha 0) cut out. Connected edges extend
+  the relief's interior samples to their neighbors in both paths; exposed edges stay ragged.
 - /Game/Terrain/M_VoxelPlant: the plant material (grass, flowers, bamboo). Plants are
   real voxel geometry like creature parts, drawn as instances, swaying in the wind
   more toward their tops.
@@ -56,6 +57,7 @@ from tile_atlas import GLOW_STRENGTH, TILE_ATLAS_HLSL, tile_inputs  # noqa: E402
 
 SHADER_FOLDER = Path(__file__).parent / "shaders"
 SURFACE_LIBRARY = (SHADER_FOLDER / "surface.hlsl").read_text(encoding="utf-8").replace("/* VOXEL_TILE_ATLAS */", TILE_ATLAS_HLSL)
+CONNECTION_LIBRARY = (SHADER_FOLDER / "connections.hlsl").read_text(encoding="utf-8")
 COVERAGE_LIBRARY = (SHADER_FOLDER / "coverage.hlsl").read_text(encoding="utf-8")
 WATER_LIBRARY = (SHADER_FOLDER / "water.hlsl").read_text(encoding="utf-8")
 WATER_SCREEN_LIBRARY = (SHADER_FOLDER / "water_screen.hlsl").read_text(encoding="utf-8")
@@ -98,11 +100,17 @@ MAP_TEMPLATE = "/Engine/Maps/Templates/Template_Default"
 # not through these faces. A face's block is the one half a
 # block behind it; leaves march from where their face rests without the wind,
 # so their voxels sway with it. Unreal's X, Y, Z are the block's x, z and height.
+# Cutout vertex green carries the model's relief depth and blue its same-family contact
+# sides, so only the carved edge band touching another block is extended into the join.
 # Surface is how the face's texel takes light (roughness, specular, metallic),
 # from the surface atlas laid out like the tiles.
-SURFACE_HLSL = """
+SURFACE_HLSL = CONNECTION_LIBRARY + """
 HitNormal = Normal;
 Depth = 0.0;
+VoxelConnections connections;
+connections.Init(ConnectionDepth, Contacts);
+float3 n = float3(Normal.x, Normal.z, Normal.y);
+float2 sampleUV = connections.UV(LocalUV, n);
 float3 toPixel = LocalPos - CameraLocal;
 float distance = length(toPixel);
 float2 tiles = float2(TilesPerRow, TileRows);
@@ -111,8 +119,8 @@ float2 tileOrigin = float2(fmod(tile, TilesPerRow), floor(tile / TilesPerRow)) /
 float2 tileScale = TileFill / tiles;
 float2 dx = ddx(LocalUV) * tileScale;
 float2 dy = ddy(LocalUV) * tileScale;
-float4 flat = Tiles.SampleGrad(TilesSampler, tileOrigin + saturate(LocalUV) * tileScale, dx, dy);
-Surface = Surfaces.SampleGrad(SurfacesSampler, tileOrigin + saturate(LocalUV) * tileScale, dx, dy).rgb;
+float4 flat = Tiles.SampleGrad(TilesSampler, tileOrigin + sampleUV * tileScale, dx, dy);
+Surface = Surfaces.SampleGrad(SurfacesSampler, tileOrigin + sampleUV * tileScale, dx, dy).rgb;
 float flatMask = SeeThrough > 0.5 ? flat.a : 1.0;
 #if defined(SHADOW_DEPTH_SHADER) && SHADOW_DEPTH_SHADER
 Mask = flatMask;
@@ -139,7 +147,6 @@ if (distance > MarchDistance)
     return Tiles.SampleGrad(TilesSampler, tileOrigin + saturate(uv) * tileScale, dx, dy).rgb;
 }
 float3 d = float3(toPixel.x, toPixel.z, toPixel.y) / distance;
-float3 n = float3(Normal.x, Normal.z, Normal.y);
 float3 p = float3(LocalPos.x, LocalPos.z, LocalPos.y);
 float3 blockMin = floor((p - n * 50.0) / 100.0) * 100.0;
 float3 o = clamp((p - blockMin) * (31.0 / 100.0), 0.001, 30.999);
@@ -159,8 +166,9 @@ float3 color = float3(0.0, 0.0, 0.0);
 Mask = 0.0;
 for (int i = 0; i < 96; i++)
 {
-    int slice = shapeBase + v.y;
-    float4 voxel = Voxels.Load(int3((slice % slicesPerRow) * 32 + v.x, (slice / slicesPerRow) * 32 + v.z, 0));
+    int3 sampleVoxel = connections.Voxel(v);
+    int slice = shapeBase + sampleVoxel.y;
+    float4 voxel = Voxels.Load(int3((slice % slicesPerRow) * 32 + sampleVoxel.x, (slice / slicesPerRow) * 32 + sampleVoxel.z, 0));
     if (voxel.a > 0.5)
     {
         color = voxel.rgb;
@@ -185,8 +193,9 @@ for (int i = 0; i < 96; i++)
             break;
         }
         v = clamp(v, 0, 30);
-        slice = shapeBase + v.y;
-        color = Voxels.Load(int3((slice % slicesPerRow) * 32 + v.x, (slice / slicesPerRow) * 32 + v.z, 0)).rgb;
+        sampleVoxel = connections.Voxel(v);
+        slice = shapeBase + sampleVoxel.y;
+        color = Voxels.Load(int3((slice % slicesPerRow) * 32 + sampleVoxel.x, (slice / slicesPerRow) * 32 + sampleVoxel.z, 0)).rgb;
         Mask = 1.0;
         break;
     }
@@ -222,9 +231,9 @@ float layer = round(dot(WorldPos, cross(Tangent, Bitangent)) / 100.0);
 # alpha holds its facets: NormalTS tilts each voxel's face by them, fading into
 # extra roughness where voxels get smaller than a pixel.
 BASE_HLSL = BLEND_HLSL + """
-return blend.SampleBase(Tiles, TilesSampler, Surfaces, SurfacesSampler, LocalUV, ddx(LocalUV), ddy(LocalUV),
+return blend.SampleBase(Tiles, TilesSampler, Surfaces, SurfacesSampler, FluidAppearance, FluidAppearanceSampler, LocalUV, ddx(LocalUV), ddy(LocalUV),
                         TileUV.x, beside, blends, Turns, plane, layer, TilesPerRow, TileRows, TileFill,
-                        GlowStrength, Glow, Surface, NormalTS);
+                        GlowStrength, Time, Glow, Surface, NormalTS);
 """
 
 # Raised details, in a closed volume over each face: a shell quad 8 voxels
@@ -439,6 +448,8 @@ def create_base_material():
     edit.connect_material_expressions(vertex_color, "", inputs["Turns"], "")
     inputs["GlowStrength"] = glow_strength(node)
     inputs["Surfaces"] = surface_texture(node, "Surfaces")
+    inputs["FluidAppearance"] = surface_texture(node, "FluidAppearance")
+    inputs["Time"] = node(unreal.MaterialExpressionTime, -1200, 1120)
     color = custom_node(material, BASE_HLSL, "VoxelBase", unreal.CustomMaterialOutputType.CMOT_FLOAT3, inputs, -600, 0)
     outputs = []
     for output_name in ["Glow", "Surface", "NormalTS"]:
@@ -574,6 +585,9 @@ def create_terrain_material(name, see_through):
     vertex_color = node(unreal.MaterialExpressionVertexColor, -1500, 860)
     inputs["OpenSides"] = node(unreal.MaterialExpressionComponentMask, -1200, 860, r=True, g=False, b=False, a=False)
     edit.connect_material_expressions(vertex_color, "A", inputs["OpenSides"], "")
+    for key, channel, y in [("ConnectionDepth", "G", 940), ("Contacts", "B", 1020)]:
+        inputs[key] = node(unreal.MaterialExpressionComponentMask, -1200, y, r=True, g=False, b=False, a=False)
+        edit.connect_material_expressions(vertex_color, channel, inputs[key], "")
 
     surface = custom_node(material, SURFACE_HLSL, "VoxelSurface", unreal.CustomMaterialOutputType.CMOT_FLOAT3, inputs, -700, 0)
     outputs = []
@@ -650,6 +664,9 @@ float3 lightColor = LightColor.xyz * SkyShare;
 float3 up = float3(0.0, 0.0, 1.0);
 float3 normal = normalize(Normal);
 float3 N = normalize(normal + (water.Waves(WorldPos, Time, Camera) - up) * saturate(normal.z));
+float aeration = water.Aeration(WorldPos, normal, Time);
+float3 acrossFall = normalize(float3(-normal.y, normal.x, 0.0) + float3(0.0001, 0.0, 0.0));
+N = normalize(N + acrossFall * (aeration - 0.25) * (1.0 - abs(normal.z)) * 0.2);
 float3 position = SvPositionToTranslatedWorld(Parameters.SvPosition);
 float3 toPixel = position - View.TranslatedWorldCameraOrigin;
 float range = length(toPixel);
@@ -674,7 +691,7 @@ float thickness = max(behindW - waterW, 0.0) * range / waterW;
 float3 body = water.Body(skyAmbient, lightColor, TowardLight.xyz);
 float3 transmit = exp(-float3(0.009, 0.0028, 0.0018) * thickness);
 float3 refracted = screen.Color(behindUV) * transmit + water.Deep(body) * (1.0 - transmit);
-float foam = saturate(1.0 - thickness / 35.0);
+float foam = max(saturate(1.0 - thickness / 35.0), aeration * 0.85);
 refracted = lerp(refracted, body * float3(0.9, 0.95, 1.0), foam * 0.85);
 
 // Reflection: the screen where the ray finds it, else the sky atmosphere's; rays pointing back at the camera see nothing
@@ -689,7 +706,7 @@ if (fresnel > 0.03 && dot(R, -V) > 0.05)
     seen = screen.March(position, R, noise);
 }
 float3 reflected = lerp(MaterialExpressionSkyAtmosphereViewLuminance(Parameters, R) * SkyShare, seen.rgb, seen.a);
-Opacity = saturate(thickness / 10.0);
+Opacity = max(saturate(thickness / 10.0), aeration * 0.8);
 return lerp(refracted, reflected, fresnel) + water.Glint(N, V, TowardLight.xyz, lightColor, 0.1);
 """
 
@@ -944,7 +961,9 @@ def create_effect_material(name, see_through):
     edit.connect_material_expressions(look, "Glow", emissive, "B")
     edit.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     if see_through:
-        edit.connect_material_property(look, "Opacity", unreal.MaterialProperty.MP_OPACITY)
+        soft = node(unreal.MaterialExpressionDepthFade, -450, -150, fade_distance_default=100.0)
+        edit.connect_material_expressions(look, "Opacity", soft, "Opacity")
+        edit.connect_material_property(soft, "", unreal.MaterialProperty.MP_OPACITY)
     else:
         edit.connect_material_property(look, "Mask", unreal.MaterialProperty.MP_OPACITY_MASK)
     finish_material(material, path)

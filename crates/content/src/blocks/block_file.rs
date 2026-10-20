@@ -10,6 +10,7 @@ use super::hardness::Hardness;
 use super::icon::IconFile;
 use super::light::LightFile;
 use super::placement::PlacementFile;
+use super::rotation::BlockRotation;
 use super::surface::SurfaceFile;
 use crate::model::{DetailsFile, Step};
 
@@ -21,6 +22,9 @@ pub(crate) struct BlockFile {
     /// False for see-through blocks such as leaves, so their neighbors still draw the faces behind them.
     #[serde(default = "opaque_by_default")]
     pub opaque: bool,
+    /// See-through terrain blocks extend their relief into touching variants of the same block.
+    #[serde(default)]
+    pub connects: bool,
     /// True for plants such as grass and flowers: drawn as their voxel model, never hiding the blocks behind them.
     #[serde(default)]
     pub plant: bool,
@@ -50,6 +54,8 @@ pub(crate) struct BlockFile {
     /// Solid blocks only: turn the top and bottom faces' texture a random quarter turn per block.
     #[serde(default)]
     pub random_rotation: bool,
+    #[serde(default)]
+    pub rotation: BlockRotation,
     /// Light the block gives off, such as a torch's.
     #[serde(default)]
     pub light: Option<LightFile>,

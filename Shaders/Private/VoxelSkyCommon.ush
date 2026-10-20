@@ -1,0 +1,107 @@
+// What the voxel sky's pieces share: hashes and noise. Pure functions of their inputs, so every player's game draws the
+// same sky from the same numbers. Block space: x east, y up, z south; Unreal's X, Y, Z are x, z, y.
+
+#pragma once
+
+/** A well-mixed 32-bit hash (PCG's output step). */
+uint SkyHash(uint Value)
+{
+	const uint State = Value * 747796405u + 2891336453u;
+	const uint Word = ((State >> ((State >> 28u) + 4u)) ^ State) * 277803737u;
+	return (Word >> 22u) ^ Word;
+}
+
+uint SkyHash2(int2 Cell, uint Seed)
+{
+	return SkyHash(uint(Cell.x) * 1597334677u ^ SkyHash(uint(Cell.y) ^ Seed));
+}
+
+/** A random number in [0, 1) for a grid cell. */
+float SkyRandom(int2 Cell, uint Seed)
+{
+	return float(SkyHash2(Cell, Seed)) * (1.0 / 4294967296.0);
+}
+
+/** A random number in [0, 1) from a hash, taking its bits Shift up. */
+float SkyBits(uint Hash, uint Shift)
+{
+	return float((Hash >> Shift) & 0xFFFFu) * (1.0 / 65536.0);
+}
+
+int FloorDivide(int Value, int Divisor)
+{
+	return (Value >= 0 ? Value : Value - Divisor + 1) / Divisor;
+}
+
+float SmoothBlend(float Share)
+{
+	return Share * Share * (3.0 - 2.0 * Share);
+}
+
+/** Value noise at a cell's center over a lattice Spacing cells apart, in whole numbers until the blend, so it holds
+ *  however far the cell is from the origin. */
+float SkyCellNoise(int2 Cell, int Spacing, uint Seed)
+{
+	const int2 Lattice = int2(FloorDivide(Cell.x, Spacing), FloorDivide(Cell.y, Spacing));
+	const float2 Share = (float2(Cell - Lattice * Spacing) + 0.5) / Spacing;
+	const float2 Blend = float2(SmoothBlend(Share.x), SmoothBlend(Share.y));
+	const float Low = lerp(SkyRandom(Lattice, Seed), SkyRandom(Lattice + int2(1, 0), Seed), Blend.x);
+	const float High = lerp(SkyRandom(Lattice + int2(0, 1), Seed), SkyRandom(Lattice + int2(1, 1), Seed), Blend.x);
+	return lerp(Low, High, Blend.y);
+}
+
+/** Smooth value noise at a point (for points near the origin, where floats hold). */
+float SkyNoise(float2 Point, uint Seed)
+{
+	const float2 Base = floor(Point);
+	const int2 Lattice = int2(Base);
+	const float2 Blend = float2(SmoothBlend(Point.x - Base.x), SmoothBlend(Point.y - Base.y));
+	const float Low = lerp(SkyRandom(Lattice, Seed), SkyRandom(Lattice + int2(1, 0), Seed), Blend.x);
+	const float High = lerp(SkyRandom(Lattice + int2(0, 1), Seed), SkyRandom(Lattice + int2(1, 1), Seed), Blend.x);
+	return lerp(Low, High, Blend.y);
+}
+
+float3 SkyBlockAxes(float3 Unreal)
+{
+	return float3(Unreal.x, Unreal.z, Unreal.y);
+}
+
+/** A walk along a ray through a grid of unit cells, one cell at a time: the cell, the way it steps on each axis, how far
+ *  along the ray each axis's next boundary is, and how far one cell takes the ray on each axis. An axis the ray does not
+ *  move along never steps (a walk over x and z gives y no way). */
+struct FSkyWalk
+{
+	int3 Cell;
+	int3 Step;
+	float3 Next;
+	float3 Delta;
+};
+
+/** Starts a walk at Start (in cells) going Way (cells per unit of the ray), having gone T0 already. */
+FSkyWalk StartSkyWalk(float3 Start, float3 Way, float T0)
+{
+	FSkyWalk Walk;
+	Walk.Cell = int3(floor(Start));
+	Walk.Step = int3(step(0.0, Way)) * 2 - 1;
+	Walk.Delta = 1.0 / max(abs(Way), 1e-7);
+	const float3 Inside = Start - float3(Walk.Cell);
+	Walk.Next = T0 + lerp(Inside, 1.0 - Inside, float3(Walk.Step > 0)) * Walk.Delta;
+	return Walk;
+}
+
+/** Steps into the next cell across the nearest boundary; returns the axis it crossed (a unit vector). */
+int3 StepSkyWalk(inout FSkyWalk Walk)
+{
+	const bool bX = Walk.Next.x <= Walk.Next.y && Walk.Next.x <= Walk.Next.z;
+	const bool bY = !bX && Walk.Next.y <= Walk.Next.z;
+	const int3 Axis = int3(bX, bY, !bX && !bY);
+	Walk.Cell += Walk.Step * Axis;
+	Walk.Next += Walk.Delta * float3(Axis);
+	return Axis;
+}
+
+/** How far along the ray the walk leaves its current cell. */
+float SkyWalkExit(FSkyWalk Walk)
+{
+	return min(Walk.Next.x, min(Walk.Next.y, Walk.Next.z));
+}

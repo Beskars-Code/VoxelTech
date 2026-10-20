@@ -5,7 +5,7 @@
 //! rim holds the water like a terrace. Every block is carved (`Part::Carve`), so
 //! trees and rocks nearby draw over the pool instead of being cut by it.
 
-use content::PoolShape;
+use content::{Facing, PoolShape};
 
 use super::{Drawing, FeatureKind, Part, Put, size};
 use crate::generate::AIR;
@@ -109,10 +109,10 @@ impl Pool {
         let bottom = self.level - deep;
         for y in bottom + 1..=self.level {
             work.step()?;
-            put(x, y, z, self.water, Part::Carve)?;
+            put(x, y, z, self.water, Part::Carve, Facing::Up)?;
         }
         let lining = if middle { self.center.unwrap_or(self.rim[0]) } else { self.rim[0] };
-        put(x, bottom, z, lining, Part::Carve)?;
+        put(x, bottom, z, lining, Part::Carve, Facing::Up)?;
         self.clear_above(x, z, work, put)?;
         Some(())
     }
@@ -122,7 +122,7 @@ impl Pool {
         let ring = self.rim[((out - self.radius) as usize).min(self.rim.len() - 1)];
         for y in self.level - RIM_DEPTH..=self.level {
             work.step()?;
-            put(x, y, z, ring, Part::Carve)?;
+            put(x, y, z, ring, Part::Carve, Facing::Up)?;
         }
         self.clear_above(x, z, work, put)?;
         Some(())
@@ -132,7 +132,7 @@ impl Pool {
         for y in self.level + 1..=self.level + CLEAR_ABOVE {
 
             work.step()?;
-            put(x, y, z, AIR, Part::Carve)?;
+            put(x, y, z, AIR, Part::Carve, Facing::Up)?;
         }
         Some(())
     }

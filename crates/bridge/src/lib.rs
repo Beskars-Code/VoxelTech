@@ -5,6 +5,7 @@
 
 mod animation;
 mod effects;
+mod fluids;
 mod gameplay;
 mod generation;
 mod horizon;
@@ -67,6 +68,7 @@ pub struct VtTerrain {
     home_world_type: String,
     /// Palette numbers of blocks that play ambient effects (a torch, leaves).
     ambient_effects: HashSet<u16>,
+    fluids: std::collections::HashMap<u16, fluids::VtFluid>,
 }
 
 /// # Safety
@@ -116,12 +118,14 @@ fn terrain(content: Content, palette: &[VtPaletteEntry]) -> Result<VtTerrain, St
         .map(|&(number, _)| number)
         .collect();
     let mesher = Arc::new(Mesher::new(&content, entries.clone())?);
+    let fluids = fluids::palette(&content, &entries);
     let home_world_type = content.home_world_type().id.as_str().to_string();
     Ok(VtTerrain {
         mesher,
         generation: generation::Source::new(content, entries),
         home_world_type,
         ambient_effects,
+        fluids,
     })
 }
 
@@ -160,12 +164,13 @@ pub struct VtChunkMeshes {
 /// Meshes one section. Safe to call from many threads at once on the same terrain.
 ///
 /// # Safety
-/// `terrain` must be live and `padded_blocks` must hold 17 * 17 * 17 numbers.
+/// `terrain` must be live; both padded arrays hold 17 * 17 * 17 entries.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn vt_terrain_mesh(terrain: *const VtTerrain, padded_blocks: *const u16) -> VtChunkMeshes {
+pub unsafe extern "C" fn vt_terrain_mesh(terrain: *const VtTerrain, padded_blocks: *const u16, padded_facings: *const u8) -> VtChunkMeshes {
     let terrain = unsafe { &*terrain };
     let blocks = unsafe { slice(padded_blocks, PADDED_SIDE.pow(3)) };
-    let meshes = terrain.mesher.mesh(blocks);
+    let facings = unsafe { slice(padded_facings, PADDED_SIDE.pow(3)) };
+    let meshes = terrain.mesher.mesh_with_facings(blocks, facings);
     VtChunkMeshes {
         solid: to_vt_mesh(meshes.solid),
         cutout: to_vt_mesh(meshes.cutout),
@@ -345,8 +350,8 @@ pub struct VtTopColor {
 /// # Safety
 /// `terrain` must be live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn vt_terrain_top_color(terrain: *const VtTerrain, number: u16) -> VtTopColor {
-    let color = unsafe { (*terrain).mesher.top_color(number) };
+pub unsafe extern "C" fn vt_terrain_top_color(terrain: *const VtTerrain, number: u16, facing: u8) -> VtTopColor {
+    let color = unsafe { (*terrain).mesher.top_color_facing(number, content::Facing::from_number(facing).unwrap_or(content::Facing::Up)) };
     VtTopColor { found: color.is_some(), color: color.unwrap_or([0; 3]) }
 }
 

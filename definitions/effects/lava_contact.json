@@ -1,0 +1,10 @@
+{
+  "id": "voxeltech:lava_contact", "name": "Lava Contact",
+  "emitters": [{
+    "burst": 7, "from": [12, 1, 12], "to": [18, 3, 18],
+    "response": { "rate": 2, "size": 2, "velocity": 1.5 },
+    "lifetime": [0.3, 0.7], "velocity": { "min": [-0.8, 0.7, -0.8], "max": [0.8, 1.8, 0.8] },
+    "gravity": 5, "size": [2, 0.5], "colors": ["#ffac35", "#ff6b12"],
+    "fade_to": "#722414", "fade": 0.35, "glow": 1.2
+  }]
+}

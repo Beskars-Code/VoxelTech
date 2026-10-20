@@ -1,8 +1,9 @@
 //! Compatible per-column payload codec, also nested inside bounded window journals.
 use std::collections::HashSet;
-use worldgen::generate::{GeneratedSection, SectionPart};
+use worldgen::generate::{GeneratedSection, SectionFacing, SectionPart};
 use super::Identity;
-const MAGIC: &[u8; 8] = b"VTWGEXT2";
+const MAGIC: &[u8; 8] = b"VTWGEXT4";
+const LEGACY_MAGIC: &[u8; 8] = b"VTWGEXT2";
 pub(super) const MAX_BYTES: usize = 512 * 1024;
 const BLOCKS_PER_SECTION: usize = (content::SECTION_BLOCKS * content::SECTION_BLOCKS * content::SECTION_BLOCKS) as usize;
 pub(super) struct PendingColumn {
@@ -29,7 +30,7 @@ impl PendingColumn {
             }
             let planned = self.sections.iter().find(|planned| planned.level == section.level)
                 .ok_or_else(|| format!("pending worldgen journal: unplanned stored level {} in column {:?}; journal retained", section.level, self.position))?;
-            if section.blocks != planned.blocks || sorted(&section.parts) != sorted(&planned.parts) {
+            if section.blocks != planned.blocks || sorted(&section.parts) != sorted(&planned.parts) || sorted_facings(&section.facings) != sorted_facings(&planned.facings) {
                 return Err(format!("pending worldgen journal: stored level {} in column {:?} differs from the pending payload; journal retained without world writes", section.level, self.position));
             }
         }
@@ -49,7 +50,7 @@ impl PendingColumn {
     }
 
     fn check_size(&self) -> Result<(), String> {
-        let parts: usize = self.sections.iter().map(|section| 4 + section.parts.len() * 4).sum();
+        let parts: usize = self.sections.iter().map(|section| 8 + section.parts.len() * 4 + section.facings.len() * 3).sum();
         let payload = self.sections.len().saturating_mul(1 + BLOCKS_PER_SECTION * 2).saturating_add(parts);
         let palette = self.palette.iter().fold(0usize, |size, (_, variant)| size.saturating_add(6).saturating_add(variant.len()));
         if 36usize.saturating_add(payload).saturating_add(palette) > MAX_BYTES {
@@ -64,6 +65,12 @@ fn sorted(parts: &[SectionPart]) -> Vec<SectionPart> {
     let mut parts = parts.to_vec();
     parts.sort_unstable();
     parts
+}
+
+fn sorted_facings(facings: &[SectionFacing]) -> Vec<SectionFacing> {
+    let mut facings = facings.to_vec();
+    facings.sort_unstable_by_key(|entry| entry.cell);
+    facings
 }
 
 fn check_section(section: &GeneratedSection, position: (i32, i32)) -> Result<(), String> {
@@ -99,6 +106,11 @@ pub(super) fn encode(pending: &PendingColumn) -> Result<Vec<u8>, String> {
             bytes.extend_from_slice(&part.cell.to_le_bytes());
             bytes.extend_from_slice(&part.part.to_le_bytes());
         }
+        write_length(&mut bytes, section.facings.len())?;
+        for entry in &section.facings {
+            bytes.extend_from_slice(&entry.cell.to_le_bytes());
+            bytes.push(entry.facing.number());
+        }
     }
     Ok(bytes)
 }
@@ -111,16 +123,18 @@ fn write_length(bytes: &mut Vec<u8>, length: usize) -> Result<(), String> {
 
 pub(super) fn decode(bytes: &[u8]) -> Result<PendingColumn, String> {
     let mut input = Decoder { remaining: bytes };
-    if input.bytes(MAGIC.len())? != MAGIC {
-        return Err("unrecognized journal format".into());
-    }
+    let oriented = match input.bytes(MAGIC.len())? {
+        header if header == MAGIC => true,
+        header if header == LEGACY_MAGIC => false,
+        _ => return Err("unrecognized journal format".into()),
+    };
     let world_id = u32::from_le_bytes(input.number()?);
     let seed = u64::from_le_bytes(input.number()?);
     let position = (i32::from_le_bytes(input.number()?), i32::from_le_bytes(input.number()?));
     let palette_count = u32::from_le_bytes(input.number()?);
     let palette = (0..palette_count).map(|_| input.palette_entry()).collect::<Result<_, _>>()?;
     let section_count = u32::from_le_bytes(input.number()?);
-    let sections = (0..section_count).map(|_| input.section(position)).collect::<Result<_, _>>()?;
+    let sections = (0..section_count).map(|_| input.section(position, oriented)).collect::<Result<_, _>>()?;
     if !input.remaining.is_empty() {
         return Err("unexpected trailing journal data".into());
     }
@@ -151,7 +165,7 @@ impl<'a> Decoder<'a> {
         Ok((number, variant))
     }
 
-    fn section(&mut self, (chunk_x, chunk_z): (i32, i32)) -> Result<GeneratedSection, String> {
+    fn section(&mut self, (chunk_x, chunk_z): (i32, i32), oriented: bool) -> Result<GeneratedSection, String> {
         let level = self.bytes(1)?[0];
         let blocks = self.bytes(BLOCKS_PER_SECTION * 2)?.as_chunks::<2>().0.iter()
             .copied().map(u16::from_le_bytes).collect();
@@ -159,6 +173,17 @@ impl<'a> Decoder<'a> {
         let parts = (0..count)
             .map(|_| Ok(SectionPart { cell: u16::from_le_bytes(self.number()?), part: u16::from_le_bytes(self.number()?) }))
             .collect::<Result<_, String>>()?;
-        Ok(GeneratedSection { chunk_x, chunk_z, level, blocks, parts })
+        let facings = if oriented { self.facings()? } else { Vec::new() };
+        Ok(GeneratedSection { chunk_x, chunk_z, level, blocks, parts, facings })
+    }
+
+    fn facings(&mut self) -> Result<Vec<SectionFacing>, String> {
+        let count = u32::from_le_bytes(self.number()?);
+        (0..count).map(|_| {
+            let cell = u16::from_le_bytes(self.number()?);
+            let facing = content::Facing::from_number(self.bytes(1)?[0]).ok_or("invalid journal facing")?;
+            if usize::from(cell) >= BLOCKS_PER_SECTION { return Err("invalid journal facing cell".into()); }
+            Ok(SectionFacing { cell, facing })
+        }).collect()
     }
 }

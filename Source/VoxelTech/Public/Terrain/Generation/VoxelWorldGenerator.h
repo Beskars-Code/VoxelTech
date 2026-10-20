@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Terrain/VoxelColumnSurface.h"
+#include "ModuleBindings/Types/FacingType.g.h"
 
 class FVoxelTerrainCore;
 struct VtWorldGenerator;
@@ -11,6 +12,7 @@ struct FVoxelGeneratedSection
 	int32 Level = 0;
 	TArray<uint16> Blocks;
 	TArray<uint16> Parts;
+	TArray<EFacingType> Facings;
 };
 
 struct FVoxelGeneratedColumn

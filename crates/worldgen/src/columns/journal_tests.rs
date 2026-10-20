@@ -16,10 +16,10 @@ impl Fixture {
 impl Drop for Fixture { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }
 fn identity() -> Identity { Identity { world_id: 7, seed: 42, palette: vec![(1, "voxeltech:stone".into())] } }
 fn section(x: i32, level: u8) -> GeneratedSection {
-    GeneratedSection { chunk_x: x, chunk_z: -3, level, blocks: vec![1; content::SECTION_BLOCKS.pow(3) as usize], parts: vec![SectionPart { cell: 2, part: 1 }] }
+    GeneratedSection { chunk_x: x, chunk_z: -3, level, blocks: vec![1; content::SECTION_BLOCKS.pow(3) as usize], parts: vec![SectionPart { cell: 2, part: 1 }], facings: Vec::new() }
 }
 fn copy(s: &GeneratedSection) -> GeneratedSection {
-    GeneratedSection { chunk_x: s.chunk_x, chunk_z: s.chunk_z, level: s.level, blocks: s.blocks.clone(), parts: s.parts.clone() }
+    GeneratedSection { chunk_x: s.chunk_x, chunk_z: s.chunk_z, level: s.level, blocks: s.blocks.clone(), parts: s.parts.clone(), facings: s.facings.clone() }
 }
 fn columns() -> Vec<((i32, i32), Vec<GeneratedSection>)> {
     vec![((2, -3), vec![section(2, 0), section(2, 1)]), ((3, -3), vec![section(3, 0)])]

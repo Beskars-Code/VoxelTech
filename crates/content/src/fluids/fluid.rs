@@ -46,6 +46,8 @@ impl FluidState {
     }
 }
 
+use super::{FluidAppearance, FluidInteractions};
+
 /// How a fluid flows and how it is drawn.
 #[derive(Clone, Debug)]
 pub struct Fluid {
@@ -57,6 +59,8 @@ pub struct Fluid {
     pub renews: bool,
     /// Drawn as a see-through surface with the water material (water), or as glowing or plain terrain faces (lava).
     pub see_through: bool,
+    pub appearance: FluidAppearance,
+    pub interactions: FluidInteractions,
 }
 
 impl Fluid {

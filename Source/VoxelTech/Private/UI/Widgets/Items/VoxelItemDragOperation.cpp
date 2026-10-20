@@ -1,20 +1,26 @@
 #include "UI/Widgets/Items/VoxelItemDragOperation.h"
 
 #include "Engine/Texture2D.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Items/VoxelItemsSubsystem.h"
 #include "UI/VoxelTheme.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/SOverlay.h"
+#include "Widgets/SWindow.h"
 #include "Widgets/Text/STextBlock.h"
 
-TSharedRef<FVoxelItemDragOperation> FVoxelItemDragOperation::New(uint64 InContainer, uint32 InSlot, const FString& InItem, UTexture2D* Icon, uint32 Count,
-	const FVector2D& Pointer, const FVector2D& Corner, float Scale)
+TSharedRef<FVoxelItemDragOperation> FVoxelItemDragOperation::New(const SWidget& Widget, const TOptional<FVoxelItemDragSource>& InSource, const FString& InItem, UTexture2D* Icon, uint32 Count,
+	const FGeometry& Geometry, const FPointerEvent& MouseEvent)
 {
+	const FVector2D Pointer(MouseEvent.GetScreenSpacePosition());
+	const FVector2D Corner(Geometry.GetAbsolutePosition());
+	const TSharedPtr<SWindow> Window = FSlateApplication::Get().FindWidgetWindow(Widget.AsShared());
+	const float Dpi = Window && Window->GetNativeWindow() ? Window->GetNativeWindow()->GetDPIScaleFactor() : 1.f;
+	const float Scale = Geometry.Scale / (FSlateApplication::Get().GetApplicationScale() * Dpi);
 	const TSharedRef<FVoxelItemDragOperation> Operation = MakeShared<FVoxelItemDragOperation>();
-	Operation->Container = InContainer;
-	Operation->Slot = InSlot;
+	Operation->Source = InSource;
 	Operation->Item = InItem;
 	Operation->Grab = Corner - Pointer;
 	Operation->DecoratorPosition = Corner;
@@ -52,13 +58,21 @@ TSharedRef<FVoxelItemDragOperation> FVoxelItemDragOperation::New(uint64 InContai
 
 bool FVoxelItemDragOperation::IsFrom(const TOptional<uint64>& InContainer, uint32 InSlot) const
 {
-	return InContainer.IsSet() && *InContainer == Container && InSlot == Slot;
+	return Source && InContainer && *InContainer == Source->Container && InSlot == Source->Slot;
 }
 
-bool FVoxelItemDragOperation::IsStillThere(const UVoxelItemsSubsystem& Items) const
+void FVoxelItemDragOperation::DropInto(UVoxelItemsSubsystem& Items, uint64 Container, uint32 Slot) const
 {
-	const FItemStackType* Stack = Items.StackAt(Container, Slot);
-	return Stack && Stack->Item == Item;
+	if (!Source)
+	{
+		Items.CreativePlace(Item, Container, Slot);
+		return;
+	}
+	const FItemStackType* Stack = Items.StackAt(Source->Container, Source->Slot);
+	if (Stack && Stack->Item == Item)
+	{
+		Items.MoveStack(Source->Container, Source->Slot, Container, Slot);
+	}
 }
 
 void FVoxelItemDragOperation::OnDragged(const FDragDropEvent& DragDropEvent)

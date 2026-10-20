@@ -20,12 +20,11 @@ public class VoxelTech : ModuleRules
 
 		// Lighting: the voxel lighting it feeds the sections, sky tops and the sky's light to (Lighting/).
 		PrivateDependencyModuleNames.Add("VoxelLightRendering");
+		// Sky drawing: the voxel sun, moons, stars, aurora and clouds the sky actor hands its numbers to (Sky/).
+		PrivateDependencyModuleNames.Add("VoxelSkyRendering");
 
 		// Dev control: the web server agents send actions to (Dev/Control/, off unless -VoxelDevControl).
 		PrivateDependencyModuleNames.Add("HTTPServer");
-
-		// Sky: the star catalog's rows and sky maths of Unreal's CelestialVault plugin (its moon, stars and Milky Way are drawn with its content).
-		PrivateDependencyModuleNames.Add("CelestialVault");
 
 		// The Rust terrain library (crates/bridge). The targets' pre-build step runs cargo before this module compiles.
 		string Crates = Path.Combine(ModuleDirectory, "..", "..", "crates");

@@ -65,7 +65,7 @@ fn start(effects: &mut Effects, reference: effects::EffectRef, effect: &Effect, 
         return (0.05, 0.15);
     }
     let sources: Vec<_> =
-        scene.blocks.iter().map(|&block| (reference, Source { block, pose: Pose::UPRIGHT, colors: colors.clone(), air_below: true })).collect();
+        scene.blocks.iter().map(|&block| (reference, Source { block, pose: Pose::UPRIGHT, colors: colors.clone(), air_below: true, influence: 0.0 })).collect();
     effects.set_column([0, 0], &sources);
     (WARM_UP_SECONDS, 0.25)
 }

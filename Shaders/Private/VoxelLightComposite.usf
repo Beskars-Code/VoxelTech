@@ -21,6 +21,9 @@ uint ShadowScale;
 uint2 ShadowSize;
 uint2 ViewMin;
 uint DebugMode;
+/** What a closed face corner keeps of the sky and block light (voxel.Light.CornerShade), and of the sun's. */
+float CornerDarkest;
+float DirectCornerDarkest;
 
 /** Minecraft's brightness curve: a light level (0 to 15) to its share of full light, dim fast below the top levels. */
 float Brightness(float Level)
@@ -67,8 +70,63 @@ float SpreadShare(float3 Position)
 float4 LightLevels(float3 Position)
 {
 	const float Share = SpreadShare(Position);
+	if (Share >= 1) { return SpreadLevels(Position); }
 	const float4 Far = float4(FallbackSkyLevel((int3)floor(Position) + WindowMinBlock), 0, 0, 0);
 	return Share > 0 ? lerp(Far, SpreadLevels(Position), Share) : Far;
+}
+
+/** Whether the block in a cell (blocks from the window's corner) darkens the face corners beside it: full cubes and leaves. */
+bool Occludes(int3 Relative)
+{
+	const uint Number = BlockAt(Relative + WindowMinBlock);
+	const uint Kind = KindOf(BlockWord(Number, 0));
+	return Kind == KIND_FULL || (Kind == KIND_SHAPE && StopsSkyOf(BlockWord(Number, 1)));
+}
+
+/** The face a surface lies on, if it is a block's: the axis it looks out along (Out) and the two across it (U, V), when
+ *  its normal is along an axis and the cell behind it holds a block that closes corners (not a plant or a creature). */
+bool BlockFace(float3 Position, float3 Normal, out int3 Out, out int3 U, out int3 V)
+{
+	const float3 Size = abs(Normal);
+	const float Largest = max(Size.x, max(Size.y, Size.z));
+	// A normal along an axis has one component near 1 and the others near 0, so only it reaches the largest.
+	const int3 Axis = int3(Size >= Largest);
+	Out = Axis * int3(sign(Normal));
+	U = int3(1 - Axis.x, Axis.x, 0);
+	V = int3(0, Axis.z, 1 - Axis.z);
+	return Largest >= 0.9 && Occludes((int3)floor(Position - float3(Out) * 0.5));
+}
+
+/** How closed one corner of a face is, from 0 to 1: a third for each block beside it in the layer the face looks
+ *  into (the two along its edges and the one across), and fully when both edges are blocks. */
+float CornerClosed(int3 Front, int3 SideU, int3 SideV)
+{
+	const bool EdgeU = Occludes(Front + SideU);
+	const bool EdgeV = Occludes(Front + SideV);
+	const float Sides = float(EdgeU) + float(EdgeV) + float(Occludes(Front + SideU + SideV));
+	return EdgeU && EdgeV ? 1.0 : Sides / 3.0;
+}
+
+/** Minecraft's smooth lighting: how open a block's face is at a point, from 1 in the open to 0 in a closed corner, its
+ *  four corners blended over the face. 1 off block faces. Position: the surface, blocks from the window's corner;
+ *  Normal: in block axes. */
+float CornerOpen(float3 Position, float3 Normal)
+{
+	int3 Out;
+	int3 U;
+	int3 V;
+	if (!BlockFace(Position, Normal, Out, U, V)) { return 1; }
+	const int3 Front = (int3)floor(Position + float3(Out) * 0.5);
+	const float2 OnFace = frac(float2(dot(Position, float3(U)), dot(Position, float3(V))));
+	float Open = 0;
+	[unroll]
+	for (int Corner = 0; Corner < 4; ++Corner)
+	{
+		const int2 Side = int2(Corner & 1, Corner >> 1) * 2 - 1;
+		const float2 Weights = lerp(1.0 - OnFace, OnFace, float2(Corner & 1, Corner >> 1));
+		Open += Weights.x * Weights.y * (1.0 - CornerClosed(Front, U * Side.x, V * Side.y));
+	}
+	return Open;
 }
 
 /** The traced shadow at a full-resolution pixel: from the half-resolution trace, blended over its four nearest
@@ -134,9 +192,10 @@ float3 DirectLight(FGBufferData Surface, float3 V, float Lit)
 }
 
 /** What the pass shows: the lit scene, or the debug view voxel.Light.Debug asks for (the traced shadow, the sky level,
- *  the block levels, ambient light only, direct light only). */
-float3 ShownColor(float3 Ambient, float3 Direct, float Lit, float4 Levels)
+ *  the block levels, ambient light only, direct light only, how open the corners are). */
+float3 ShownColor(float3 Ambient, float3 Direct, float Lit, float4 Levels, float Open)
 {
+	if (DebugMode == 6) { return Open; }
 	if (DebugMode == 1) { return Lit; }
 	if (DebugMode == 2) { return Levels.x / 15.0; }
 	if (DebugMode == 3) { return Levels.yzw / 15.0; }
@@ -152,11 +211,16 @@ void CompositePS(float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Targe
 	const FGBufferData Surface = GetGBufferData(SvPosition.xy * View.BufferSizeAndInvSize.zw);
 	if (!IsLitSurface(DeviceZ, Surface)) { discard; }
 	const float3 Translated = SvPositionToTranslatedWorld(float4(SvPosition.xy, DeviceZ, 1));
+	const float3 Position = WindowPosition(Translated, CameraToWindow);
+	const float3 Normal = ToBlockAxes(Surface.WorldNormal);
 	// Half a block off the surface: the air the face looks into, so faces in a corner are a little darker.
-	const float4 Levels = LightLevels(WindowPosition(Translated, CameraToWindow) + ToBlockAxes(Surface.WorldNormal) * 0.5);
+	const float4 Levels = LightLevels(Position + Normal * 0.5);
+	// Corners need the blocks, so their shade fades out with the spread levels.
+	const float Near = SpreadShare(Position);
+	const float Open = Near > 0 ? lerp(1.0, CornerOpen(Position, Normal), Near) : 1;
 	const float Lit = ShadowAt(Pixel, ConvertFromDeviceZ(DeviceZ));
-	const float3 Ambient = AmbientLight(Surface, Levels);
-	const float3 Direct = DirectLight(Surface, normalize(View.TranslatedWorldCameraOrigin - Translated), Lit);
+	const float3 Ambient = AmbientLight(Surface, Levels) * lerp(CornerDarkest, 1.0, Open);
+	const float3 Direct = DirectLight(Surface, normalize(View.TranslatedWorldCameraOrigin - Translated), Lit) * lerp(DirectCornerDarkest, 1.0, Open);
 	// Scene color is stored pre-exposed.
-	OutColor = float4(ShownColor(Ambient, Direct, Lit, Levels) * View.PreExposure, 0);
+	OutColor = float4(ShownColor(Ambient, Direct, Lit, Levels, Open) * View.PreExposure, 0);
 }

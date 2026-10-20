@@ -46,6 +46,7 @@ void UVoxelItemsSubsystem::Deinitialize()
 			Db->Reducers->OnQuickMove.RemoveAll(this);
 			Db->Reducers->OnMoveStack.RemoveAll(this);
 			Db->Reducers->OnCreativeTake.RemoveAll(this);
+			Db->Reducers->OnCreativePlace.RemoveAll(this);
 			Db->Reducers->OnSplitStack.RemoveAll(this);
 			Db->Reducers->OnDropItem.RemoveAll(this);
 		}
@@ -77,6 +78,7 @@ void UVoxelItemsSubsystem::Start()
 	Db->Reducers->OnQuickMove.AddDynamic(this, &UVoxelItemsSubsystem::HandleQuickMove);
 	Db->Reducers->OnMoveStack.AddDynamic(this, &UVoxelItemsSubsystem::HandleMoveStack);
 	Db->Reducers->OnCreativeTake.AddDynamic(this, &UVoxelItemsSubsystem::HandleCreativeTake);
+	Db->Reducers->OnCreativePlace.AddDynamic(this, &UVoxelItemsSubsystem::HandleCreativePlace);
 	Db->Reducers->OnSplitStack.AddDynamic(this, &UVoxelItemsSubsystem::HandleSplitStack);
 	Db->Reducers->OnDropItem.AddDynamic(this, &UVoxelItemsSubsystem::HandleDropItem);
 	for (const FContainerType& Container : Db->Db->Container->Iter())
@@ -152,6 +154,18 @@ void UVoxelItemsSubsystem::CreativeTake(const FString& Item, uint32 HotbarSlot)
 	Connection()->Reducers->CreativeTake(Item, HotbarSlot);
 }
 
+void UVoxelItemsSubsystem::CreativePlace(const FString& Item, uint64 Container, uint32 Slot)
+{
+	Connection()->Reducers->CreativePlace(Item, Container, Slot);
+}
+
+int32 UVoxelItemsSubsystem::StackSize(const FString& Item) const
+{
+	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
+	const TOptional<FVoxelItemInfo> Info = Core ? Core->Item(Item) : TOptional<FVoxelItemInfo>();
+	return Info ? Info->Stack : 1;
+}
+
 void UVoxelItemsSubsystem::SplitStack(uint64 Container, uint32 Slot)
 {
 	Connection()->Reducers->SplitStack(Container, Slot);
@@ -189,6 +203,11 @@ int32 UVoxelItemsSubsystem::CountIn(uint64 Container, const FString& Item) const
 }
 
 void UVoxelItemsSubsystem::HandleCreativeTake(const FReducerEventContext& Context, const FString& Item, uint32 HotbarSlot)
+{
+	NoteResult(Context);
+}
+
+void UVoxelItemsSubsystem::HandleCreativePlace(const FReducerEventContext& Context, const FString& Item, uint64 Container, uint32 Slot)
 {
 	NoteResult(Context);
 }

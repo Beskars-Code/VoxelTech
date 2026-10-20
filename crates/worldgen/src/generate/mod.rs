@@ -9,6 +9,7 @@ mod climate;
 mod columns;
 mod cover;
 mod features;
+mod fluids;
 mod landforms;
 pub mod noise;
 mod palette;
@@ -32,6 +33,8 @@ pub use features::{Part, PlacedFeature, Site, sample_feature};
 use features::FeaturePlan;
 pub use cover::Stack;
 pub use palette::Palette;
+pub use fluids::FluidColumn;
+use fluids::{FluidMaterial, FluidSurface};
 use noise::smoothstep;
 use random::{SOIL, between, roll};
 use rivers::{DrainageMap, RiverSample, carve_river, river_bank};
@@ -77,8 +80,8 @@ pub struct Column {
     pub continentalness: f64,
     /// Index into the world's landforms: the one that shows most here, if any.
     pub landform: Option<usize>,
-    /// The y of the highest water block, when water (sea, lake or river) covers the ground.
-    pub water: Option<i32>,
+    /// Fluid above the ground, including its source or falling material and frozen surface.
+    pub fluid: Option<FluidColumn>,
     /// Bare stone on steep ground instead of the biome's soil.
     pub cliff: bool,
     /// Height change per block across the column, before rivers carve it.
@@ -86,12 +89,16 @@ pub struct Column {
     /// A surface patch with no plants (stone through grass) tops the column.
     pub bare: bool,
     caves: CaveColumn,
-    /// The top layer of water: the water itself, or ice where the biome freezes it.
-    water_top: u16,
     surface: u16,
     soil: u16,
     soil_bottom: i32,
     floor_top: i32,
+}
+
+impl Column {
+    pub fn visible_top(&self) -> i32 {
+        self.fluid.map_or(self.top, |fluid| fluid.top)
+    }
 }
 
 /// A cell of a generated section holding a later part of a block taking several cells (tall grass's upper half).
@@ -100,6 +107,13 @@ pub struct SectionPart {
     /// Its index in the section's blocks.
     pub cell: u16,
     pub part: u16,
+}
+
+/// A generated cell whose block axis is not upright.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SectionFacing {
+    pub cell: u16,
+    pub facing: content::Facing,
 }
 
 /// One generated section that is not all air.
@@ -112,6 +126,7 @@ pub struct GeneratedSection {
     /// Which part of its block each later cell of a block taking several cells holds (tall grass's upper half);
     /// part 0 has no entry.
     pub parts: Vec<SectionPart>,
+    pub facings: Vec<SectionFacing>,
 }
 
 impl WorldPlan {
@@ -141,6 +156,11 @@ impl WorldPlan {
         self.sea_level
     }
 
+    /// Whether a generated fluid sample belongs to the world's configured water.
+    pub fn is_water(&self, fluid: &FluidColumn) -> bool {
+        fluid.body == self.terrain.water.source || fluid.body == self.terrain.water.falling
+    }
+
     /// Every landform the world uses, as name and map color, in the order `Column::landform` indexes.
     pub fn landforms(&self) -> Vec<(&str, Rgb)> {
         self.terrain.landforms().names_and_colors().collect()
@@ -161,15 +181,19 @@ impl WorldPlan {
     pub fn column(&self, x: i64, z: i64) -> Column {
         let (fx, fz) = (x as f64 + 0.5, z as f64 + 0.5);
         let shape = self.terrain.shape(self.seed, fx, fz);
-        let water_line = self.water_line(fx, fz, shape.elevation, shape.hills);
+        let water_line = self.column_water_line((fx, fz), &shape);
         let floor_top = self.terrain.floor_depth(self.seed, x, z);
         let top = (f64::from(self.sea_level) + water_line.ground).round() as i32;
         let top = top.clamp(floor_top + 1, self.height - 1);
-        let water = water_line.water.map(|level| (f64::from(self.sea_level) + level).round() as i32).filter(|&level| level > top);
+        let water = water_line.water.map(|fluid| (f64::from(self.sea_level) + fluid.level).round() as i32).filter(|&level| level > top);
         let climate = self.biomes.climate(self.seed, fx, fz, water_line.ground);
         let above_water = water_line.ground - water_line.nearest_water;
         let biome = self.biomes.pick(self.seed, (fx, fz), water_line.ground, above_water, water.is_some(), climate, shape.landform);
         let kind = &self.biomes.kinds[biome];
+        let fluid = shape.fluid.or(water_line.water).and_then(|surface| {
+            let frozen = kind.frozen_water.filter(|_| surface.number == self.terrain.water.source);
+            surface.column(self.sea_level, self.height, top, frozen)
+        });
         let slope = self.slope(fx, fz, shape.elevation);
         let cliff = slope > self.terrain.cliff_slope();
         let patch = if cliff { None } else { surface::patch_at(self.seed, &kind.patches, fx, fz) };
@@ -186,12 +210,11 @@ impl WorldPlan {
             climate,
             continentalness: shape.continentalness,
             landform: shape.landform.map(|landform| landform.index),
-            water,
+            fluid,
             cliff,
             slope,
             bare: patch.is_some_and(|patch| !patch.plants),
-            caves: self.caves.column(self.seed, (fx, fz), top, water.is_some(), cliff),
-            water_top: kind.frozen_water.unwrap_or(self.terrain.water),
+            caves: self.caves.column(self.seed, (fx, fz), top, fluid.is_some(), cliff),
             surface,
             soil,
             soil_bottom,
@@ -208,7 +231,7 @@ impl WorldPlan {
     /// `carve` false leaves caves out, for far terrain deep under the surface where nobody sees them.
     fn block_with_ore(&self, column: &Column, x: i64, y: i32, z: i64, carve: bool, ore: impl FnOnce() -> u16) -> u16 {
         if y > column.top {
-            return self.water_or_air(column, y);
+            return column.fluid.map_or(AIR, |fluid| fluid.block_at(y));
         }
         if y >= column.caves.ravine_floor {
             return AIR;
@@ -220,15 +243,6 @@ impl WorldPlan {
             return AIR;
         }
         self.ground_layer(column, y, ore)
-    }
-
-    /// Above the ground: water up to its level (ice on top where the biome freezes it), then air.
-    fn water_or_air(&self, column: &Column, y: i32) -> u16 {
-        match column.water {
-            Some(level) if y == level => column.water_top,
-            Some(level) if y < level => self.terrain.water,
-            _ => AIR,
-        }
     }
 
     /// How many drainage cells (256 blocks wide) drain through the column. For maps.
@@ -257,7 +271,7 @@ impl WorldPlan {
     fn try_ground_cover(&self, column: &Column, x: i64, z: i64, work: &QueryWork<'_>) -> Option<Option<(i32, Stack)>> {
         let Some((base, on)) = self.cover_spot(column) else { return Some(None); };
         let kinds = &self.biomes.kinds[column.biome].cover;
-        let soil = if on == CoverPlace::Water { column.water_top } else { column.surface };
+        let soil = if on == CoverPlace::Water { column.fluid.expect("water cover has fluid").surface } else { column.surface };
         let stack = cover::try_grow(self.seed, (x, z), kinds, (on, soil), |vein| self.vein_under(x, z, vein), work)?;
         Some(stack.map(|stack| (base, stack)))
     }
@@ -265,11 +279,11 @@ impl WorldPlan {
     /// Where a plant could grow on a column: dry, soft ground (not bare cliff stone),
     /// or the open surface of shallow inland water.
     fn cover_spot(&self, column: &Column) -> Option<(i32, CoverPlace)> {
-        match column.water {
+        match column.fluid {
             None => self.dry_top(column).filter(|_| !column.cliff && !column.bare).map(|top| (top + 1, CoverPlace::Ground)),
-            Some(level) => {
-                let open = level > self.sea_level && level - column.top <= 3 && column.water_top == self.terrain.water;
-                open.then_some((level + 1, CoverPlace::Water))
+            Some(fluid) => {
+                let open = fluid.top > self.sea_level && fluid.top - column.top <= 3 && fluid.surface == self.terrain.water.source;
+                open.then_some((fluid.top + 1, CoverPlace::Water))
             }
         }
     }
@@ -320,7 +334,7 @@ impl WorldPlan {
 
     /// Every section of one chunk column that holds at least one block.
     pub fn generate_chunk(&self, chunk_x: i32, chunk_z: i32) -> Vec<GeneratedSection> {
-        let (blocks, parts) = self.compose_columns(origin(chunk_x, chunk_z), SIDE);
+        let columns::Composed { blocks, parts, facings } = self.compose_columns(origin(chunk_x, chunk_z), SIDE);
         blocks
             .chunks(BLOCKS_PER_SECTION)
             .enumerate()
@@ -330,6 +344,11 @@ impl WorldPlan {
                 chunk_z,
                 level: level as u8,
                 blocks: section.to_vec(),
+                facings: facings[level * BLOCKS_PER_SECTION..(level + 1) * BLOCKS_PER_SECTION]
+                    .iter().enumerate()
+                    .filter(|&(_, facing)| *facing != content::Facing::Up)
+                    .map(|(cell, &facing)| SectionFacing { cell: cell as u16, facing })
+                    .collect(),
                 parts: parts
                     .iter()
                     .filter(|&&(index, _)| index / BLOCKS_PER_SECTION == level)
@@ -337,6 +356,13 @@ impl WorldPlan {
                     .collect(),
             })
             .collect()
+    }
+
+    fn column_water_line(&self, (x, z): (f64, f64), shape: &terrain::Shape) -> WaterLine {
+        match shape.fluid {
+            Some(_) => WaterLine { ground: shape.elevation, water: None, nearest_water: 0.0 },
+            None => self.water_line(x, z, shape.elevation, shape.hills),
+        }
     }
 
     /// The ground under the water: rivers carve their beds and banks into it, and
@@ -356,16 +382,18 @@ impl WorldPlan {
             }
             _ => elevation,
         };
-        let mut line = WaterLine { ground: elevation, water: (elevation < 0.0).then_some(0.0), nearest_water: 0.0 };
+        let sea = FluidSurface { level: 0.0, number: self.terrain.water.source };
+        let mut line = WaterLine { ground: elevation, water: (elevation < 0.0).then_some(sea), nearest_water: 0.0 };
         if let Some(river) = river {
-            line.carve_river(&river);
+            line.carve_river(&river, self.terrain.water);
         }
         if let Some(lake) = lake {
             // The lake's bank closes it where the land around falls away, even where a
             // lower river runs by: the river's water stays under the bank.
             line.ground = line.ground.max(lake.bank);
             line.nearest_water = lake.level;
-            line.water = higher(line.water, (lake.inside && line.ground < lake.level).then_some(lake.level));
+            let surface = FluidSurface { level: lake.level, number: self.terrain.water.source };
+            line.water = FluidSurface::higher(line.water, (lake.inside && line.ground < lake.level).then_some(surface));
         }
         line
     }
@@ -414,7 +442,7 @@ impl WorldPlan {
     /// The top block's y on dry, solid ground: no water, not under the sea, no ravine.
     fn dry_top(&self, column: &Column) -> Option<i32> {
         let solid = column.caves.ravine_floor > column.top;
-        (column.water.is_none() && column.top >= self.sea_level && solid).then_some(column.top)
+        (column.fluid.is_none() && column.top >= self.sea_level && solid).then_some(column.top)
     }
 
     /// Features stand on the biome's own surface, on dry, gentle ground.
@@ -440,7 +468,7 @@ fn ring_points(reach: i64) -> impl Iterator<Item = (i64, i64)> {
 struct WaterLine {
     ground: f64,
     /// The water surface, when water covers the ground here.
-    water: Option<f64>,
+    water: Option<FluidSurface>,
     /// The closest water surface (river, lake, or the sea), for telling shores from dry land.
     nearest_water: f64,
 }
@@ -450,16 +478,16 @@ impl WaterLine {
     /// not the whole valley around it. Under the sea its bed runs on into the
     /// sea floor, but its banks and water never raise it: they would build a
     /// strip of land, or a step of water, out into the sea.
-    fn carve_river(&mut self, river: &RiverSample) {
+    fn carve_river(&mut self, river: &RiverSample, material: FluidMaterial) {
         let (carved, river_water) = carve_river(self.ground, river);
         if self.ground < 0.0 {
             self.ground = carved.min(self.ground);
         } else {
             self.ground = carved;
-            self.water = higher(self.water, river_water);
+            self.water = FluidSurface::higher(self.water, river_water.map(|_| river.water(material)));
         }
         if river.distance <= river.half_width + RIVER_SHORE {
-            self.nearest_water = river.level;
+            self.nearest_water = river.level();
         }
     }
 }
@@ -474,14 +502,6 @@ fn hill_room(river: Option<&RiverSample>, lake: Option<f64>, ground: f64) -> f64
     });
     let by_lake = lake.map_or(1.0, |level| smoothstep(level + 1.0, level + 6.0, ground));
     by_river * by_lake
-}
-
-/// The higher of two optional water levels.
-fn higher(a: Option<f64>, b: Option<f64>) -> Option<f64> {
-    match (a, b) {
-        (Some(a), Some(b)) => Some(a.max(b)),
-        (a, b) => a.or(b),
-    }
 }
 
 fn chunk_of(x: i64, z: i64) -> (i32, i32) {

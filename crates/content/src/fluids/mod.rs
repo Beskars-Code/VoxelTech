@@ -5,8 +5,10 @@
 mod fluid;
 mod fluid_file;
 mod reaction;
+mod presentation;
 
 pub use fluid::{FLOWING_AMOUNTS, Fluid, FluidState};
+pub use presentation::{FluidAppearance, FluidInteractions};
 pub(crate) use fluid_file::read_fluid_file;
 pub use reaction::FluidReaction;
 pub(crate) use reaction::parse_reaction;

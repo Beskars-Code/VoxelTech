@@ -1,6 +1,6 @@
 //! The round world far terrain draws: flat out to near terrain's edge, then curving down with
-//! distance, so land sinks below the horizon as on a planet and the end of the view never shows.
-//! The game's far terrain shader (`VoxelHorizonQuadVertexFactory.ush`) bends the same way.
+//! distance, so land sinks below the horizon as on a planet (the game's fog barrier hides where it
+//! ends). The game's far terrain shader (`VoxelHorizonQuadVertexFactory.ush`) bends the same way.
 
 /// Distances and heights in blocks.
 #[derive(Clone, Copy, Debug)]
@@ -16,14 +16,6 @@ pub struct Planet {
 
 impl Planet {
     pub const FLAT: Planet = Planet { radius: 0.0, flat: 0.0, sea_level: 0.0 };
-
-    /// How far the sea's horizon lies from a camera at height `eye`; 0 on a flat world.
-    pub fn horizon(&self, eye: f64) -> f64 {
-        if self.radius <= 0.0 {
-            return 0.0;
-        }
-        self.flat + (2.0 * self.radius * (eye - self.sea_level).max(0.0)).sqrt()
-    }
 
     /// How far below where it stands a point `distance` blocks away (along the ground) is drawn.
     pub fn drop(&self, distance: f64) -> f64 {
