@@ -330,9 +330,18 @@ fn merge(keys: &mut Keys, width: usize, height: usize, mut emit: impl FnMut(usiz
 }
 
 fn merge_extent(keys: &Keys, [width, height]: [usize; 2], at: (usize, usize), key: FaceKey) -> (usize, usize) {
-    if key.surface.flags & FLUID_CORNERS != 0 { return (1, 1); }
+    // A liquid face whose corners stand at different heights slopes and stays one cell; a level one (a still sea or lake)
+    // merges like any face, as every corner of the rectangle then comes down the same: unmerged, the finest tiles held
+    // millions of one-block sea quads.
+    if key.surface.flags & FLUID_CORNERS != 0 && !level_corners(key.surface.reserved) { return (1, 1); }
     let across = run_along_u(keys, width, at, key);
     (across, run_along_v(keys, height, at, across, key))
+}
+
+/// Whether a liquid face's four corner heights (`Surface::reserved`, 7 bits each) are all the same.
+fn level_corners(corners: u32) -> bool {
+    let first = corners & 0x7F;
+    (1..4).all(|corner| (corners >> (corner * 7)) & 0x7F == first)
 }
 
 /// How many keys equal to `key` run along u from `(u, v)`, within `width`.

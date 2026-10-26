@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "VoxelSkyParams.h"
 #include "Weather/VoxelWeatherCore.h"
 #include "VoxelWeatherActor.generated.h"
 
@@ -33,6 +34,8 @@ public:
 	 * ground nearby (0 hides the wet-ground decal). How bright the sky lights things comes from UVoxelSkySubsystem.
 	 */
 	void Show(const FVoxelWeatherSample& Weather, const FVector& Camera, float Flash, float MostWet);
+	/** The haze far land fades into, as the last Show left it: the sky draws it (FVoxelSkyWeather::Haze). */
+	FVoxelSkyHaze GetHaze() const;
 
 	/** Thunder heard after Delay seconds, from a strike Distance centimeters away. */
 	void Thunder(float Delay, float Strength, float Distance);

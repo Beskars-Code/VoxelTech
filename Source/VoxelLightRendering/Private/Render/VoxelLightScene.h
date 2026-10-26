@@ -12,8 +12,8 @@ struct FRenderTargetBindingSlots;
 struct IPooledRenderTarget;
 
 /**
- * The voxel lighting on the GPU: the block window, the column tops window, the light levels spread through the blocks
- * and the palette table, and the passes that keep them current and light each view. Render thread only, apart from
+ * The voxel lighting on the GPU: the block window, the column tops window, the far tops, the light levels spread through
+ * the blocks and the palette table, and the passes that keep them current and light each view. Render thread only, apart from
  * construction.
  */
 class FVoxelLightScene
@@ -36,6 +36,7 @@ public:
 	{
 		FRDGTextureRef Blocks = nullptr;
 		FRDGTextureRef ColumnTops = nullptr;
+		FRDGTextureRef FarTops = nullptr;
 		FRDGTextureRef Light = nullptr;
 		FRDGBufferRef Table = nullptr;
 		uint32 BlockCount = 0;
@@ -58,6 +59,7 @@ private:
 	FVoxelLightFrame Frame;
 	TRefCountPtr<IPooledRenderTarget> Blocks;
 	TRefCountPtr<IPooledRenderTarget> ColumnTops;
+	TRefCountPtr<IPooledRenderTarget> FarTops;
 	TRefCountPtr<IPooledRenderTarget> Light;
 	TRefCountPtr<FRDGPooledBuffer> Table;
 	uint32 BlockCount = 0;

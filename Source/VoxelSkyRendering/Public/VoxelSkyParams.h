@@ -68,6 +68,16 @@ struct FVoxelSkyClouds
 	float FadeEnd = 2500.f;
 };
 
+/** The haze far land fades into: the sky atmosphere's own light in each direction (the sky above the horizon, its hazy
+ *  ground below), so land meets the sky behind it without a band. Distances in blocks from the camera. */
+struct FVoxelSkyHaze
+{
+	/** Where only EndLight of the land's light is left (the far terrain's reach); it builds up from the camera. */
+	float End = 0.f;
+	/** What is left of the land's light at End; 1 (or End 0) for no haze. */
+	float EndLight = 1.f;
+};
+
 /** Where a camera stands in the clouds' wind-carried pattern: its cell, and where in it (0 to 1 along x and z). */
 struct FVoxelSkyCloudPlace
 {
@@ -86,6 +96,7 @@ struct FVoxelSkyParams
 	FVoxelSkyStars Stars;
 	FVoxelSkyAurora Aurora;
 	FVoxelSkyClouds Clouds;
+	FVoxelSkyHaze Haze;
 	/** Seconds of the world's clock, wrapped to a few hours: what twinkles and drifts follows it, the same for every
 	 *  player. */
 	float Seconds = 0.f;

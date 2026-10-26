@@ -4,7 +4,8 @@
 // walk the column tops (a column shades a ray passing below its sky top). Creatures' parts shade them too: rays cross
 // the caster grid (VoxelLightCasters.usf) and test the boxes listed in the cells they pass. All three walks are one
 // FGridWalk (VoxelLightCommon.ush). Last, the blocky clouds (VoxelSkyCloudField.ush, the sky pass's) dim a ray whose
-// way crosses one. The upscaler averages the noise over frames.
+// way crosses one. Past the column tops, far land shades too: one ray toward the light's center walks the far tops
+// (FarLight), out to FAR_MAX_DISTANCE. The upscaler averages the noise over frames.
 
 #include "/Engine/Private/Common.ush"
 #include "/Engine/Private/DeferredShadingCommon.ush"
@@ -41,11 +42,15 @@ uint CloudShadeSeed;
 int2 CloudShadeCameraCell;
 float2 CloudShadeCameraInCell;
 float CloudShadeCameraHeight;
+/** 1 when far land casts shadows (voxel.Light.FarShadows). */
+uint FarShadows;
 
 #define MAX_BLOCK_STEPS 320
 #define MAX_COLUMN_STEPS 600
 #define MAX_DISTANCE 384.0
 #define SHAPE_CELLS 8
+#define FAR_MAX_DISTANCE 6000.0
+#define MAX_FAR_STEPS 256
 
 float Hash(uint2 Pixel, uint Seed)
 {
@@ -207,6 +212,55 @@ float LightAlong(float3 Origin, float3 CasterOrigin, float3 Dir)
 	return TraceLight(Origin, Dir) > 0 ? TraceCasters(CasterOrigin, Dir) : 0;
 }
 
+/** 1 when no far land rises above a ray from Origin (world blocks) along Dir, out to FAR_MAX_DISTANCE. Each step crosses
+ *  one far tops texel, read at a coarser level the farther the ray has gone (a texel per 16 blocks gone at least: far
+ *  shade needs no fine detail), so the walk reaches its end in under MAX_FAR_STEPS steps. Far tops are empty where near
+ *  terrain draws, so they never shade a point with its own near land; from ColumnsFrom blocks along the ray on (past what
+ *  the walk over the column tops covered, TraceSkyTops), a loaded column's sky top counts too. It starts T blocks along
+ *  the ray; from the point itself, its first texel holds the point and is skipped. */
+float TraceFarTops(float3 Origin, float3 Dir, float T, float ColumnsFrom)
+{
+	const int Highest = max(FarMaxTop, MaxTop);
+	const bool bFromPoint = T <= 0;
+	[loop]
+	for (int Step = 0; Step < MAX_FAR_STEPS && T < FAR_MAX_DISTANCE; ++Step)
+	{
+		const float3 At = Origin + Dir * T;
+		// The ray rises, so nothing is left above it once it is above everything.
+		if (At.y >= Highest) { return 1; }
+		const int2 Column = (int2)floor(At.xz);
+		const int Finest = min((int)floor(log2(max(T / (16.0 * FAR_FIRST_TEXEL), 1.0))), FAR_LEVELS - 1);
+		int Top;
+		int Level;
+		if (!FarTopFrom(Finest, Column, Top, Level)) { return 1; }
+		const float Size = FarTexelBlocks(Level);
+		if (T >= ColumnsFrom && InHeightWindow(Column)) { Top = max(Top, SkyTopAt(Column)); }
+		// Its texel's highest land may stand a little above a point there; a coarse texel's more.
+		if ((Step > 0 || !bFromPoint) && At.y + 1.0 + 0.25 * Size < Top) { return 0; }
+		const float2 Corner = floor(At.xz / Size) * Size;
+		const float2 Toward = float2(Dir.x >= 0 ? Corner.x + Size : Corner.x, Dir.z >= 0 ? Corner.y + Size : Corner.y);
+		const float2 Way = float2(abs(Dir.x) > 1e-6 ? Dir.x : 1e-6, abs(Dir.z) > 1e-6 ? Dir.z : 1e-6);
+		const float2 Exit = (Toward - At.xz) / Way;
+		T += max(min(Exit.x, Exit.y), 0.0) + 0.01;
+	}
+	return 1;
+}
+
+/** How much of the light's center far land lets through to a point (blocks from the block window's corner; Camera the
+ *  camera there), raised back where far terrain's bend around the planet took it down. */
+float FarLight(float3 Position, float3 Camera)
+{
+	const float3 Dir = normalize(TowardLight);
+	if (FarShadows == 0 || Dir.y <= 0.001) { return 1; }
+	// Near terrain covers the disc within most of its radius around the camera, where far terrain draws nothing: the ray
+	// meets far land only once it may have left that disc.
+	const float Inside = max(0.875 * Planet.y - length(Position.xz - Camera.xz), 0.0);
+	const float3 World = Unbent(Position, Camera) + float3(WindowMinBlock);
+	// A point over the column tops had them walked for MAX_DISTANCE blocks (TraceLight); a point past them, not at all.
+	const float ColumnsFrom = InHeightWindow((int2)floor(World.xz)) ? MAX_DISTANCE : 0.0;
+	return TraceFarTops(World, Dir, Inside, ColumnsFrom);
+}
+
 /** How much light the clouds let through along a ray (block axes) from a point FromCamera blocks from the camera: one
  *  look where the ray crosses the middle of the cloud layer. */
 float CloudShade(float3 FromCamera, float3 Dir)
@@ -251,5 +305,7 @@ void ShadowCS(uint2 Id : SV_DispatchThreadID)
 		const float3 Dir = SpreadDirection(Pixel, Ray);
 		Lit += LightAlong(Origin, Origin + Normal * 0.05, Dir) * CloudShade(Origin - CameraToWindow, Dir);
 	}
-	ShadowOut[Id] = float2(Lit / max(RayCount, 1u), SceneDepth);
+	Lit /= max(RayCount, 1u);
+	if (Lit > 0) { Lit *= FarLight(Origin, CameraToWindow); }
+	ShadowOut[Id] = float2(Lit, SceneDepth);
 }

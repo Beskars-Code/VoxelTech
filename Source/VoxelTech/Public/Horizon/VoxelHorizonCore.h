@@ -24,6 +24,19 @@ struct FVoxelHorizonTileKey
 	FVoxelHorizonTileKey Child(int32 Index) const { return {X * 2 + (Index & 1), Z * 2 + (Index >> 1), uint8(Level - 1)}; }
 	/** One number per tile: level in the top bits, then x and z. */
 	uint64 Pack() const { return uint64(Level) << 60 | (uint64(uint32(X)) & 0x3FFFFFFF) << 30 | (uint64(uint32(Z)) & 0x3FFFFFFF); }
+	static FVoxelHorizonTileKey Unpack(uint64 Packed)
+	{
+		// x and z are 30-bit signed: shift each to the top of 32 bits and back to spread the sign.
+		const int32 X = int32(uint32(Packed >> 30 & 0x3FFFFFFF) << 2) >> 2;
+		const int32 Z = int32(uint32(Packed & 0x3FFFFFFF) << 2) >> 2;
+		return {X, Z, uint8(Packed >> 60)};
+	}
+	/** The blocks it spans along x (east) and z (south). */
+	FIntRect Blocks() const
+	{
+		const FIntPoint Min(int32(X * Side()), int32(Z * Side()));
+		return FIntRect(Min, Min + FIntPoint(int32(Side())));
+	}
 	bool operator==(const FVoxelHorizonTileKey& Other) const { return X == Other.X && Z == Other.Z && Level == Other.Level; }
 	friend uint32 GetTypeHash(const FVoxelHorizonTileKey& Key) { return GetTypeHash(Key.Pack()); }
 };

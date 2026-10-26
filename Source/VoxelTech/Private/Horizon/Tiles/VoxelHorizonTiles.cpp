@@ -1,11 +1,17 @@
 #include "Horizon/Tiles/VoxelHorizonTiles.h"
 
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Async/Async.h"
 #include "Horizon/Cache/VoxelHorizonCache.h"
 #include "Horizon/Rendering/VoxelHorizonComponent.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogVoxelTerrain, Log, All);
+
 namespace
 {
+	/** The most tiles a selection may want: past it the pixel error grows a quarter at a time until it fits, so the
+	 *  finest detail with the farthest reach (about 90,000 tiles, over 2 GB) cannot stall building and the game thread. */
+	constexpr int32 MostWanted = 40000;
 	/** Unwanted tiles stay on the graphics card this long, unless memory runs short, for when the camera comes back. */
 	constexpr double KeepSeconds = 120.0;
 	/** Finished tiles uploaded per frame at most. */
@@ -14,16 +20,43 @@ namespace
 	constexpr double EditQuietSeconds = 0.25;
 	constexpr double EditMostSeconds = 5.0;
 	constexpr double TransitionSeconds = 0.25;
-
-	bool DescendsFrom(const FVoxelHorizonTileKey& Child, const FVoxelHorizonTileKey& Parent)
-	{
-		if (Child.Level >= Parent.Level) { return false; }
-		const int32 Divisor = 1 << (Parent.Level - Child.Level);
-		return FMath::FloorToInt32(double(Child.X) / Divisor) == Parent.X &&
-			FMath::FloorToInt32(double(Child.Z) / Divisor) == Parent.Z;
-	}
+	constexpr double ResolveSeconds = 0.05;
 	constexpr double TransitionMaxStepSeconds = 0.1;
 	constexpr int32 BoundaryChunks = 2;
+	/** The solid faces looking up (VoxelHorizonDraw buckets: +x, -x, +y, ...). */
+	constexpr int32 UpBucket = 2;
+
+	/** The top of each of a tile's 30 by 30 cells (x fastest, then z), in blocks: just above its highest solid face
+	 *  looking up, 0 for none. Such a face's rectangle runs along z (its u axis), then x (VoxelHorizonQuad.h). */
+	TArray<uint16> TopsOf(const FVoxelHorizonTileMesh& Mesh)
+	{
+		constexpr int32 Cells = FVoxelHorizonTileKey::Cells;
+		TArray<uint16> Tops;
+		Tops.SetNumZeroed(Cells * Cells);
+		for (const FVoxelHorizonNodeMesh& Node : Mesh.Nodes)
+		{
+			int32 First = 0;
+			for (int32 Bucket = 0; Bucket < UpBucket; ++Bucket) { First += Node.Counts[Bucket]; }
+			for (int32 Index = First; Index < First + int32(Node.Counts[UpBucket]); ++Index)
+			{
+				const uint32 Low = Node.Quads[Index].Low;
+				const int32 X = Low & 31;
+				const int32 Z = (Low >> 10) & 31;
+				const int32 Along = ((Low >> 15) & 31) + 1;
+				const int32 Across = ((Low >> 20) & 31) + 1;
+				const uint16 Top = uint16(FMath::Min((Node.Node * Cells + int32((Low >> 5) & 31) + 1) << Mesh.Key.Level, int32(MAX_uint16)));
+				for (int32 CellZ = Z; CellZ < FMath::Min(Z + Along, Cells); ++CellZ)
+				{
+					for (int32 CellX = X; CellX < FMath::Min(X + Across, Cells); ++CellX)
+					{
+						uint16& Held = Tops[CellX + Cells * CellZ];
+						Held = FMath::Max(Held, Top);
+					}
+				}
+			}
+		}
+		return Tops;
+	}
 }
 
 FVoxelHorizonTiles::FVoxelHorizonTiles(TSharedRef<const FVoxelHorizonCore, ESPMode::ThreadSafe> InCore,
@@ -43,10 +76,23 @@ FVoxelHorizonTiles::~FVoxelHorizonTiles()
 
 void FVoxelHorizonTiles::Select(const FVoxelHorizonSelection& Selection, TFunctionRef<bool(const FVoxelHorizonTileKey&)> CoveredBy)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonTiles_Select);
 	Last = Selection;
 	bWantsSelection = false;
 	const double Now = FPlatformTime::Seconds();
-	const TArray<FVoxelHorizonWanted> List = Core->Select(Selection.View, [this](const FVoxelHorizonTileKey& Key, FVoxelHorizonTileMetadata& Out) { return MetadataOf(Key, Out); });
+	FVoxelHorizonViewpoint View = Selection.View;
+	const auto Metadata = [this](const FVoxelHorizonTileKey& Key, FVoxelHorizonTileMetadata& Out) { return MetadataOf(Key, Out); };
+	TArray<FVoxelHorizonWanted> List = Core->Select(View, Metadata);
+	while (List.Num() > MostWanted && View.PixelError < 32.0)
+	{
+		View.PixelError *= 1.25;
+		List = Core->Select(View, Metadata);
+	}
+	if (View.PixelError != Selection.View.PixelError && View.PixelError != CappedPixelError)
+	{
+		UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon: %.1f px would want over %d tiles here; drawing at %.2f px"), Selection.View.PixelError, MostWanted, View.PixelError);
+	}
+	CappedPixelError = View.PixelError;
 	StoreWanted(List, CoveredBy);
 	QueueBuilds(Selection, Now);
 	// Jobs for tiles no longer wanted give way; their results are dropped when they come back.
@@ -65,6 +111,7 @@ bool FVoxelHorizonTiles::MetadataOf(const FVoxelHorizonTileKey& Key, FVoxelHoriz
 
 void FVoxelHorizonTiles::StoreWanted(const TArray<FVoxelHorizonWanted>& List, TFunctionRef<bool(const FVoxelHorizonTileKey&)> CoveredBy)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonTiles_StoreWanted);
 	Wanted.Reset();
 	Roots.Reset();
 	Covered.Reset();
@@ -78,6 +125,7 @@ void FVoxelHorizonTiles::StoreWanted(const TArray<FVoxelHorizonWanted>& List, TF
 
 void FVoxelHorizonTiles::QueueBuilds(const FVoxelHorizonSelection& Selection, double Now)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonTiles_QueueBuilds);
 	Queue.Reset();
 	for (const auto& Pair : Wanted)
 	{
@@ -91,6 +139,7 @@ void FVoxelHorizonTiles::QueueBuilds(const FVoxelHorizonSelection& Selection, do
 
 void FVoxelHorizonTiles::CancelUnwanted()
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonTiles_CancelUnwanted);
 	for (auto& Pair : Tiles)
 	{
 		if (Pair.Value.Job && (!Wanted.Contains(Pair.Key) || Covered.Contains(Pair.Key)))
@@ -119,21 +168,27 @@ double FVoxelHorizonTiles::Priority(const FVoxelHorizonTileKey& Key, const FVoxe
 
 void FVoxelHorizonTiles::Tick(bool bShow)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonTiles_Tick);
 	ApplyStaleEdits();
 	Accept(UploadsPerFrame);
 	LaunchQueued();
-	if (bShow != bShown)
+	const bool bShowChanged = bShow != bShown;
+	if (bShowChanged)
 	{
 		bShown = bShow;
 		bDrawDirty = true;
 	}
 	if (!bDrawDirty && !bTransitioning) { return; }
+	// Working out what draws visits every wanted tile, a few ms at tens of thousands: while tiles keep arriving or fading,
+	// at most every ResolveSeconds (fades count the time that passed, so they keep their pace).
+	if (!bShowChanged && FPlatformTime::Seconds() - ResolveTime < ResolveSeconds) { return; }
 	bDrawDirty = false;
 	ApplyDrawn(ResolveRoots());
 }
 
 void FVoxelHorizonTiles::LaunchQueued()
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonTiles_LaunchQueued);
 	int32 Next = 0;
 	while (Running < Last.Workers && Next < Queue.Num())
 	{
@@ -147,6 +202,7 @@ void FVoxelHorizonTiles::LaunchQueued()
 
 TArray<FVoxelHorizonDrawTile> FVoxelHorizonTiles::ResolveRoots()
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonTiles_ResolveRoots);
 	TArray<FVoxelHorizonDrawTile> Drawn;
 	ResolveTime = FPlatformTime::Seconds();
 	VisitedTransitions.Reset();
@@ -177,8 +233,10 @@ void FVoxelHorizonTiles::RefreshDrawRoots()
 
 void FVoxelHorizonTiles::ApplyDrawn(TArray<FVoxelHorizonDrawTile> Drawn)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonTiles_ApplyDrawn);
 	Drawn.Sort([](const FVoxelHorizonDrawTile& A, const FVoxelHorizonDrawTile& B) { return A.Id < B.Id; });
 	if (DrawnTiles == Drawn) { return; }
+	const TSet<uint64> Before = MoveTemp(DrawnIds);
 	DrawnIds.Reset();
 	DrawnRanges.Reset();
 	for (const FVoxelHorizonDrawTile& Tile : Drawn)
@@ -186,6 +244,7 @@ void FVoxelHorizonTiles::ApplyDrawn(TArray<FVoxelHorizonDrawTile> Drawn)
 		DrawnIds.Add(Tile.Id);
 		DrawnRanges.Add(Tile.Id, Tile.Range);
 	}
+	NoteDrawnChanges(Before);
 	DrawnTiles = MoveTemp(Drawn);
 	Terrain.SetDrawn(DrawnTiles);
 	++DrawnRevision;
@@ -193,6 +252,7 @@ void FVoxelHorizonTiles::ApplyDrawn(TArray<FVoxelHorizonDrawTile> Drawn)
 
 void FVoxelHorizonTiles::Accept(int32 Limit)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonTiles_Accept);
 	FResult Result;
 	for (int32 Taken = 0; Taken < Limit && Results->Dequeue(Result);)
 	{
@@ -207,6 +267,56 @@ void FVoxelHorizonTiles::Accept(int32 Limit)
 	}
 }
 
+void FVoxelHorizonTiles::NoteDrawnChanges(const TSet<uint64>& Before)
+{
+	for (const uint64 Id : Before)
+	{
+		if (!DrawnIds.Contains(Id)) { DrawnChanges.Add(FVoxelHorizonTileKey::Unpack(Id).Blocks()); }
+	}
+	for (TArray<FVoxelHorizonTileKey>& Level : DrawnByLevel) { Level.Reset(); }
+	for (const uint64 Id : DrawnIds)
+	{
+		const FVoxelHorizonTileKey Key = FVoxelHorizonTileKey::Unpack(Id);
+		if (Key.Level < UE_ARRAY_COUNT(DrawnByLevel)) { DrawnByLevel[Key.Level].Add(Key); }
+		if (!Before.Contains(Id)) { DrawnChanges.Add(Key.Blocks()); }
+	}
+}
+
+void FVoxelHorizonTiles::ReadDrawnTops(const FIntRect& Blocks, TFunctionRef<void(const FVoxelHorizonTileKey&, TConstArrayView<uint16>)> Visit) const
+{
+	ForEachDrawnIn(Blocks, UE_ARRAY_COUNT(DrawnByLevel), [this, &Visit](const FVoxelHorizonTileKey& Key)
+	{
+		const FTile* Tile = Tiles.Find(Key);
+		if (Tile && !Tile->Tops.IsEmpty()) { Visit(Key, Tile->Tops); }
+	});
+}
+
+void FVoxelHorizonTiles::ForEachDrawnIn(const FIntRect& Blocks, int32 BelowLevel, TFunctionRef<void(const FVoxelHorizonTileKey&)> Visit) const
+{
+	for (int32 Level = FMath::Min(BelowLevel, int32(UE_ARRAY_COUNT(DrawnByLevel))) - 1; Level >= 0; --Level)
+	{
+		const TArray<FVoxelHorizonTileKey>& Drawn = DrawnByLevel[Level];
+		if (Drawn.IsEmpty()) { continue; }
+		// The level's tiles under the rectangle: look each up, or go through the level's drawn tiles when they are fewer.
+		const double Side = double(FVoxelHorizonTileKey::Cells) * double(int64(1) << Level);
+		const FIntPoint Low(FMath::FloorToInt32(Blocks.Min.X / Side), FMath::FloorToInt32(Blocks.Min.Y / Side));
+		const FIntPoint High(FMath::FloorToInt32((Blocks.Max.X - 1) / Side), FMath::FloorToInt32((Blocks.Max.Y - 1) / Side));
+		if (int64(High.X - Low.X + 1) * (High.Y - Low.Y + 1) > Drawn.Num())
+		{
+			for (const FVoxelHorizonTileKey& Key : Drawn) { if (Key.Blocks().Intersect(Blocks)) { Visit(Key); } }
+			continue;
+		}
+		for (int32 Z = Low.Y; Z <= High.Y; ++Z)
+		{
+			for (int32 X = Low.X; X <= High.X; ++X)
+			{
+				const FVoxelHorizonTileKey Key{X, Z, uint8(Level)};
+				if (DrawnIds.Contains(Key.Pack())) { Visit(Key); }
+			}
+		}
+	}
+}
+
 void FVoxelHorizonTiles::Upload(const FResult& Result, FTile& Tile)
 {
 	if (Result.bFromDisk) { ++Loaded; }
@@ -214,6 +324,9 @@ void FVoxelHorizonTiles::Upload(const FResult& Result, FTile& Tile)
 	ResidentSlots += Result.Mesh->Slots() - Tile.Slots;
 	Tile.Metadata = FVoxelHorizonTileMetadata{Result.Mesh->Heights(), Result.Mesh->DetailError};
 	Tile.Slots = Result.Mesh->Slots();
+	Tile.Tops = TopsOf(*Result.Mesh);
+	// A drawn tile rebuilt (an edit) changes what draws without changing which tiles draw.
+	if (DrawnIds.Contains(Result.Key.Pack())) { DrawnChanges.Add(Result.Key.Blocks()); }
 	Tile.BuiltRevision = Result.Job->Revision;
 	Terrain.AddTile(Result.Mesh.ToSharedRef());
 	bWantsSelection = true;
@@ -271,6 +384,7 @@ bool FVoxelHorizonTiles::IsPinned(const FVoxelHorizonTileKey& Key, const FTile& 
 
 void FVoxelHorizonTiles::Evict(int64 Budget)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonTiles_Evict);
 	TArray<FVoxelHorizonTileKey> Idle = ReleaseExpired(FPlatformTime::Seconds());
 	if (ResidentSlots <= Budget) { return; }
 	Idle.Sort([this](const FVoxelHorizonTileKey& A, const FVoxelHorizonTileKey& B) { return Tiles[A].LastWanted < Tiles[B].LastWanted; });
@@ -288,6 +402,7 @@ void FVoxelHorizonTiles::Release(const FVoxelHorizonTileKey& Key, FTile& Tile)
 	ResidentSlots -= Tile.Slots;
 	Tile.Metadata.Reset();
 	Tile.Slots = 0;
+	Tile.Tops.Empty();
 	bDrawDirty = true;
 }
 
@@ -372,14 +487,13 @@ void FVoxelHorizonTiles::DrawFallback(const FVoxelHorizonTileKey& Key, TArray<FV
 {
 	if (IsBuilt(Key)) { DrawBuilt(Key, Drawn, Range); return; }
 	if (DrawnIds.IsEmpty()) { return; }
-	// A larger root can arrive before all its children. Keep their existing coverage while it builds.
-	for (const auto& Pair : Tiles)
+	// A larger root can arrive before all its children. Keep their existing coverage (the tiles drawn under it last
+	// time) while it builds.
+	ForEachDrawnIn(Key.Blocks(), Key.Level, [this, &Drawn, Range](const FVoxelHorizonTileKey& Below)
 	{
-		const FVector2f* Previous = DrawnRanges.Find(Pair.Key.Pack());
-		if (!Previous) { continue; }
-		if (!DescendsFrom(Pair.Key, Key)) { continue; }
-		DrawBuilt(Pair.Key, Drawn, FVector2f(FMath::Lerp(Range.X, Range.Y, Previous->X), FMath::Lerp(Range.X, Range.Y, Previous->Y)));
-	}
+		const FVector2f* Previous = DrawnRanges.Find(Below.Pack());
+		if (Previous) { DrawBuilt(Below, Drawn, FVector2f(FMath::Lerp(Range.X, Range.Y, Previous->X), FMath::Lerp(Range.X, Range.Y, Previous->Y))); }
+	});
 }
 
 void FVoxelHorizonTiles::Resolve(const FVoxelHorizonTileKey& Key, TArray<FVoxelHorizonDrawTile>& Drawn, FVector2f Range)

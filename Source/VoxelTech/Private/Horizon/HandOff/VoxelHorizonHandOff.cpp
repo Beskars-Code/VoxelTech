@@ -1,5 +1,6 @@
 #include "Horizon/HandOff/VoxelHorizonHandOff.h"
 
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -90,6 +91,7 @@ FVoxelHorizonHandOff::FVoxelHorizonHandOff(UWorld& InWorld, UMaterialParameterCo
 
 TSet<FIntPoint> FVoxelHorizonHandOff::CoveredColumns(const FVector& Camera, double Radius) const
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonHandOff_CoveredColumns);
 	TSet<FIntPoint> Columns;
 	World.GetSubsystem<UVoxelTerrainSubsystem>()->GetRenderedChunks(Columns);
 	// Columns reaching the seam keep their far tiles, which fade in over them there (UpdateSeam).
@@ -119,6 +121,7 @@ bool FVoxelHorizonHandOff::Covers(const TSet<FIntPoint>& Columns, const FVoxelHo
 
 void FVoxelHorizonHandOff::FollowDrawn(const FVoxelHorizonTiles& Tiles, const FVector& Camera, double Now, TFunctionRef<double()> RadiusNow)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonHandOff_FollowDrawn);
 	if (Now < NextHandOff || Camera.X == MAX_dbl) { return; }
 	NextHandOff = Now + FollowSeconds;
 	const double Radius = RadiusNow();
@@ -128,6 +131,7 @@ void FVoxelHorizonHandOff::FollowDrawn(const FVoxelHorizonTiles& Tiles, const FV
 
 void FVoxelHorizonHandOff::HandOff(const FVoxelHorizonTiles& Tiles, const FVector& Camera, double Radius)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonHandOff_HandOff);
 	UVoxelTerrainSubsystem* Terrain = World.GetSubsystem<UVoxelTerrainSubsystem>();
 	TSet<FIntPoint> Shown, Held;
 	Terrain->GetRenderedChunks(Shown);
@@ -141,6 +145,7 @@ void FVoxelHorizonHandOff::HandOff(const FVoxelHorizonTiles& Tiles, const FVecto
 
 void FVoxelHorizonHandOff::UpdateSeam(double Radius, double Reach, float Pull)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonHandOff_UpdateSeam);
 	const float Detail = static_cast<float>(Radius);
 	const FLinearColor Seam(Detail * (1.f - SeamShare), Detail, Detail + SeamOverhang, Pull);
 	auto* Values = World.GetParameterCollectionInstance(&Parameters);
@@ -174,6 +179,7 @@ void FVoxelHorizonHandOff::FadeColumn(const FIntPoint& Column, const FVector& Ca
 
 void FVoxelHorizonHandOff::UpdateWeights(const TSet<FIntPoint>& Shown, const FVector& Camera, double Radius, const FVoxelHorizonTiles& Tiles)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonHandOff_UpdateWeights);
 	const double Now = FPlatformTime::Seconds();
 	const float Delta = LastWeightUpdate < 0 ? 0.f : static_cast<float>(FMath::Clamp(Now - LastWeightUpdate, 0.0, double(MaxFadeStep)));
 	LastWeightUpdate = Now;
@@ -183,6 +189,7 @@ void FVoxelHorizonHandOff::UpdateWeights(const TSet<FIntPoint>& Shown, const FVe
 
 bool FVoxelHorizonHandOff::RefreshCoverageMask(const FVector& Camera, double Radius, const FVoxelHorizonTiles& Tiles)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonHandOff_RefreshCoverageMask);
 	TSet<FIntPoint> Shown;
 	World.GetSubsystem<UVoxelTerrainSubsystem>()->GetRenderedChunks(Shown);
 	UpdateWeights(Shown, Camera, Radius, Tiles);
@@ -193,6 +200,7 @@ bool FVoxelHorizonHandOff::RefreshCoverageMask(const FVector& Camera, double Rad
 
 bool FVoxelHorizonHandOff::UploadMask(const FIntPoint& Origin, TArray<uint8> Mask)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonHandOff_UploadMask);
 	if (Origin == MaskOrigin && Mask == LastMask) { return false; }
 	MaskOrigin = Origin;
 	LastMask = MoveTemp(Mask);
@@ -207,6 +215,7 @@ bool FVoxelHorizonHandOff::UploadMask(const FIntPoint& Origin, TArray<uint8> Mas
 
 void FVoxelHorizonHandOff::ReleaseDetailView()
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonHandOff_ReleaseDetailView);
 	World.GetParameterCollectionInstance(&Parameters)->SetScalarParameterValue(TEXT("HorizonEnabled"), 0.f);
 	NearWeights.Reset();
 	TArray<uint8> EmptyMask;
