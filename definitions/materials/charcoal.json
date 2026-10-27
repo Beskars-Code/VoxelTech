@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:charcoal",
+  "name": "Charcoal",
+  "colors": { "dark": "#201915", "base": "#352c26", "light": "#52453b" },
+  "forms": ["gem"],
+  "fuel": 80
+}

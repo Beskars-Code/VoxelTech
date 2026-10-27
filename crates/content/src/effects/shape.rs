@@ -23,11 +23,16 @@ pub(crate) struct ShapeFile {
 
 impl ShapeFile {
     pub(crate) fn check(&self) -> Result<ModelDefinition, String> {
+        self.check_with(&BTreeMap::new())
+    }
+
+    /// The shape with `more_colors` added to its own (a form's model in a material's colors).
+    pub(crate) fn check_with(&self, more_colors: &BTreeMap<String, String>) -> Result<ModelDefinition, String> {
         require(
             self.size.iter().all(|side| (1..=LARGEST_SHAPE).contains(side)),
             &format!("'size' must be from 1 to {LARGEST_SHAPE} voxels on each side"),
         )?;
-        let palette = Palette::empty().with(&self.colors)?;
+        let palette = self.palette(more_colors)?;
         for (index, step) in self.steps.iter().enumerate() {
             step.check(&palette, self.size).map_err(|message| format!("step {} ({}): {message}", index + 1, step.kind()))?;
         }
@@ -36,5 +41,10 @@ impl ShapeFile {
         let solid = (0..self.size[2]).any(|z| (0..self.size[1]).any(|y| (0..self.size[0]).any(|x| baked.color_at(x, y, z).is_some())));
         require(solid, "the shape has no voxels: its 'steps' must fill at least one")?;
         Ok(shape)
+    }
+
+    /// `more_colors`, then its own.
+    fn palette(&self, more_colors: &BTreeMap<String, String>) -> Result<Palette, String> {
+        Palette::empty().with(more_colors)?.with(&self.colors)
     }
 }

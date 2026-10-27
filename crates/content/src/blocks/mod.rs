@@ -14,9 +14,10 @@ mod light;
 mod placement;
 mod rotation;
 mod surface;
+mod uses;
 
-pub(crate) use assemble::assemble;
-pub(crate) use block_file::{BlockFile, ModelFile};
+pub(crate) use assemble::{AddedVariant, assemble};
+pub(crate) use block_file::{BlockFile, ModelFile, VariantFile};
 pub(crate) use effects::BlockEffectsFile;
 pub(crate) use light::LightFile;
 pub use block_type::{BlockId, BlockType, Variant, VariantId};
@@ -31,3 +32,5 @@ pub use rotation::BlockRotation;
 pub use light::BlockLight;
 pub use surface::{Surface, SurfacePreset, Surfaces};
 pub(crate) use surface::parse_preset;
+pub use uses::Opens;
+pub(crate) use uses::{check_fuel, check_uses};

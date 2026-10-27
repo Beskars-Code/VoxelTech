@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:granite",
   "name": "Granite",
+  "hardness": 3,
+  "harvest": { "tool": "pickaxe", "level": 1 },
   "surface": {
     "preset": "voxeltech:rock",
     "colors": {

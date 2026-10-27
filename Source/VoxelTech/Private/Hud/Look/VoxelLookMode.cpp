@@ -8,6 +8,9 @@
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "Items/VoxelItemsSubsystem.h"
 #include "ModuleBindings/Tables/CreatureTable.g.h"
+#include "ModuleBindings/Tables/WorldItemTable.g.h"
+
+#define LOCTEXT_NAMESPACE "VoxelLook"
 
 FVoxelLookInfo FVoxelLookInfo::OfBlock(UWorld& World, const FVoxelLookBlock& Block)
 {
@@ -36,3 +39,23 @@ FVoxelLookInfo FVoxelLookInfo::OfCreature(UWorld& World, const FVoxelLookCreatur
 	Info.Title = FText::FromString(Entity ? Core->EntityName(*Entity) : Row.Entity);
 	return Info;
 }
+
+FVoxelLookInfo FVoxelLookInfo::OfPile(UWorld& World, const FVoxelLookPile& Pile)
+{
+	FVoxelLookInfo Info;
+	const UVoxelConnectionSubsystem* Connection = World.GetGameInstance()->GetSubsystem<UVoxelConnectionSubsystem>();
+	UDbConnection* Db = Connection ? Connection->GetConnection() : nullptr;
+	UVoxelItemsSubsystem* Items = World.GetSubsystem<UVoxelItemsSubsystem>();
+	if (!Db || !Items)
+	{
+		return Info;
+	}
+	// A pile holds any number, so its count reads in full, with thousands apart.
+	const FWorldItemType Row = Db->Db->WorldItem->Id->Find(Pile.Id);
+	Info.Picture = Items->ItemIcon(Row.Item);
+	Info.Title = Items->ItemName(Row.Item);
+	Info.Lines.Add(FText::Format(LOCTEXT("PileCount", "x {0}"), FText::AsNumber(Row.Count)));
+	return Info;
+}
+
+#undef LOCTEXT_NAMESPACE

@@ -68,6 +68,8 @@ namespace
 			SHADER_PARAMETER(FVector3f, CloudTowardSun)
 			SHADER_PARAMETER(float, CloudFadeStart)
 			SHADER_PARAMETER(float, CloudFadeEnd)
+			SHADER_PARAMETER(float, HazeEnd)
+			SHADER_PARAMETER(float, HazeThickness)
 			SHADER_PARAMETER(float, Seconds)
 			RENDER_TARGET_BINDING_SLOTS()
 		END_SHADER_PARAMETER_STRUCT()
@@ -117,6 +119,13 @@ namespace
 		Pass.CloudFadeStart = Clouds.FadeStart;
 		Pass.CloudFadeEnd = FMath::Max(Clouds.FadeEnd, Clouds.FadeStart + 1.f);
 	}
+
+	void SetHaze(const FVoxelSkyHaze& Haze, FVoxelSkyPS::FParameters& Pass)
+	{
+		const bool bHazy = Haze.End > 0.f && Haze.EndLight < 1.f;
+		Pass.HazeEnd = FMath::Max(Haze.End, 1.f);
+		Pass.HazeThickness = bHazy ? -FMath::Loge(FMath::Max(Haze.EndLight, 1e-4f)) : 0.f;
+	}
 }
 
 void FVoxelSkyScene::Start()
@@ -162,6 +171,7 @@ void FVoxelSkyScene::DrawView(FPostOpaqueRenderParameters& Parameters)
 	Pass->AuroraLow = ToVector(Params.Aurora.Low);
 	Pass->AuroraHigh = ToVector(Params.Aurora.High);
 	SetClouds(Params.Clouds, View->Origin, *Pass);
+	SetHaze(Params.Haze, *Pass);
 	Pass->Seconds = Params.Seconds;
 	Pass->RenderTargets[0] = FRenderTargetBinding(Parameters.ColorTexture, ERenderTargetLoadAction::ELoad);
 	// The pass returns what it adds in front of the scene and how much of the scene still shows through the clouds.

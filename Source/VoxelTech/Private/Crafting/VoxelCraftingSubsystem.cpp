@@ -125,13 +125,20 @@ TOptional<float> UVoxelCraftingSubsystem::GetProgress() const
 
 void UVoxelCraftingSubsystem::LoadRecipes()
 {
-	Recipes = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore()->Recipes();
+	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
+	Recipes = Core->Recipes();
+	MachineRecipes = Core->MachineRecipes();
 	UpdateGridMatch();
 }
 
 const FVoxelRecipe* UVoxelCraftingSubsystem::FindRecipe(const FString& Id) const
 {
 	return Recipes.FindByPredicate([&Id](const FVoxelRecipe& Recipe) { return Recipe.Id == Id; });
+}
+
+bool UVoxelCraftingSubsystem::CraftsHere(const FVoxelRecipe& Recipe) const
+{
+	return Recipe.Station == EVoxelStation::Hand || Bench.IsSet();
 }
 
 int32 UVoxelCraftingSubsystem::CountForGrid(const TArray<FString>& Choices) const
@@ -177,7 +184,8 @@ void UVoxelCraftingSubsystem::CraftGrid(bool bAll)
 {
 	if (UDbConnection* Db = ConnectionOf(GetWorld()))
 	{
-		Db->Reducers->CraftGrid(bAll);
+		// The server crafts workbench recipes only for a bench in reach; 0 means the player's own grid.
+		Db->Reducers->CraftGrid(bAll, Bench.Get(0));
 	}
 }
 
@@ -185,7 +193,7 @@ void UVoxelCraftingSubsystem::FillGrid(const FString& Recipe, bool bAll)
 {
 	if (UDbConnection* Db = ConnectionOf(GetWorld()))
 	{
-		Db->Reducers->FillGrid(Recipe, bAll);
+		Db->Reducers->FillGrid(Recipe, bAll, Bench.Get(0));
 	}
 }
 
@@ -220,12 +228,12 @@ void UVoxelCraftingSubsystem::HandleJobDelete(const FEventContext& Context, cons
 	ReadQueue();
 }
 
-void UVoxelCraftingSubsystem::HandleCraftGrid(const FReducerEventContext& Context, bool bAll)
+void UVoxelCraftingSubsystem::HandleCraftGrid(const FReducerEventContext& Context, bool bAll, uint64 InBench)
 {
 	GetWorld()->GetSubsystem<UVoxelItemsSubsystem>()->NoteResult(Context);
 }
 
-void UVoxelCraftingSubsystem::HandleFillGrid(const FReducerEventContext& Context, const FString& Recipe, bool bAll)
+void UVoxelCraftingSubsystem::HandleFillGrid(const FReducerEventContext& Context, const FString& Recipe, bool bAll, uint64 InBench)
 {
 	GetWorld()->GetSubsystem<UVoxelItemsSubsystem>()->NoteResult(Context);
 }

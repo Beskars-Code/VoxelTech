@@ -1,6 +1,9 @@
 {
   "id": "voxeltech:ice",
   "name": "Ice",
+  "hardness": 1,
+  "harvest": { "tool": "pickaxe", "level": 0 },
+  "drops": [],
   "surface": {
     "preset": "voxeltech:ice",
     "colors": {

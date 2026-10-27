@@ -41,11 +41,23 @@ namespace
 
 	FText KindOf(const FVoxelItemInfo& Info)
 	{
+		if (Info.Tool)
+		{
+			// A tool's kind, such as "pickaxe", read as "Pickaxe".
+			return FText::FromString(Info.Tool->Kind.Left(1).ToUpper() + Info.Tool->Kind.RightChop(1));
+		}
 		if (Info.bBlock)
 		{
 			return LOCTEXT("Block", "Block");
 		}
 		return Info.WornSlot != INDEX_NONE ? LOCTEXT("Wearable", "Wearable") : LOCTEXT("Item", "Item");
+	}
+
+	/** "Harvest level 1 · 4x speed · 5 damage" and "Durability 150 / 180". */
+	FText ToolLines(const FVoxelToolInfo& Tool, uint32 Wear)
+	{
+		return FText::Format(LOCTEXT("Tool", "Harvest level {0} · {1}x speed · {2} damage\nDurability {3} / {4}"),
+			Tool.Harvest, FText::AsNumber(Tool.Speed), FText::AsNumber(Tool.Damage), Tool.UsesLeft(Wear), Tool.Durability);
 	}
 
 	/** The debug details: the item's ID, then its tags or "No tags". */
@@ -60,6 +72,7 @@ void SVoxelTooltip::Construct(const FArguments& InArgs)
 {
 	Items = InArgs._Items;
 	Item = InArgs._Item;
+	Wear = InArgs._Wear;
 	Text = InArgs._Text;
 	WriteTagLine(InArgs._AnyOf);
 	const float Gap = FVoxelTheme::Px(FVoxelTheme::GapPixels);
@@ -159,7 +172,26 @@ FText SVoxelTooltip::Details() const
 	{
 		return FText::GetEmpty();
 	}
-	return FText::Format(LOCTEXT("Details", "{0} · stacks to {1} · you carry {2}"), KindOf(*Info), Info->Stack, Items->CountCarried(Shown));
+	TArray<FText> Lines{FText::Format(LOCTEXT("Details", "{0} · {1} · you carry {2}"), KindOf(*Info), Stacks(Shown, *Info), Items->CountCarried(Shown))};
+	if (Info->Tool)
+	{
+		Lines.Add(ToolLines(*Info->Tool, Wear.Get(0)));
+	}
+	if (Info->FuelSeconds > 0.f)
+	{
+		Lines.Add(FText::Format(LOCTEXT("Fuel", "Burns {0} s as fuel"), FText::AsNumber(Info->FuelSeconds)));
+	}
+	return FText::Join(FText::FromString(TEXT("\n")), Lines);
+}
+
+FText SVoxelTooltip::Stacks(const FString& Shown, const FVoxelItemInfo& Info) const
+{
+	if (Info.Stacking == EVoxelStacking::Single)
+	{
+		return LOCTEXT("OnePerSlot", "one per slot");
+	}
+	const TOptional<uint64> Backpack = Items->FindContainer(EContainerKindType::Backpack);
+	return FText::Format(LOCTEXT("StacksTo", "stacks to {0}"), Backpack ? Items->SlotLimit(Shown, *Backpack) : 0);
 }
 
 const FText& SVoxelTooltip::ShiftDetails() const

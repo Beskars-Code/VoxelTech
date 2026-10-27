@@ -1,6 +1,9 @@
 {
   "id": "voxeltech:gravel",
   "name": "Gravel",
+  "hardness": 0.9,
+  "harvest": { "tool": "shovel", "level": 0 },
+  "drops": [ { "item": "voxeltech:gravel" }, { "item": "voxeltech:flint", "chance": 0.25 } ],
   "random_rotation": true,
   "surface": "voxeltech:gravel",
   "model": {

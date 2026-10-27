@@ -1,0 +1,6 @@
+{
+  "id": "voxeltech:lead",
+  "name": "Lead",
+  "colors": { "dark": "#3c4150", "base": "#5d6476", "light": "#868ea3" },
+  "forms": ["ingot"]
+}

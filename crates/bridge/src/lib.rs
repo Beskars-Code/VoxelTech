@@ -8,6 +8,7 @@ mod effects;
 mod fluids;
 mod gameplay;
 mod generation;
+mod harvest;
 mod horizon;
 mod icons;
 mod light;

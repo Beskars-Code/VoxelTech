@@ -9,6 +9,7 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 pub(super) struct FillGridArgs {
     pub recipe: String,
     pub all: bool,
+    pub bench: u64,
 }
 
 impl From<FillGridArgs> for super::Reducer {
@@ -16,6 +17,7 @@ impl From<FillGridArgs> for super::Reducer {
         Self::FillGrid {
             recipe: args.recipe,
             all: args.all,
+            bench: args.bench,
         }
     }
 }
@@ -35,8 +37,8 @@ pub trait fill_grid {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`fill_grid:fill_grid_then`] to run a callback after the reducer completes.
-    fn fill_grid(&self, recipe: String, all: bool) -> __sdk::Result<()> {
-        self.fill_grid_then(recipe, all, |_, _| {})
+    fn fill_grid(&self, recipe: String, all: bool, bench: u64) -> __sdk::Result<()> {
+        self.fill_grid_then(recipe, all, bench, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `fill_grid` to run as soon as possible,
@@ -49,6 +51,7 @@ pub trait fill_grid {
         &self,
         recipe: String,
         all: bool,
+        bench: u64,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -61,12 +64,13 @@ impl fill_grid for super::RemoteReducers {
         &self,
         recipe: String,
         all: bool,
+        bench: u64,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(FillGridArgs { recipe, all }, callback)
+            .invoke_reducer_with_callback(FillGridArgs { recipe, all, bench }, callback)
     }
 }

@@ -64,6 +64,11 @@ FLinearColor FVoxelTheme::ChatRefusalText() { return RefusalText(); }
 FLinearColor FVoxelTheme::Crosshair() { return Text(); }
 FLinearColor FVoxelTheme::SelectedFrame() { return Text(); }
 FLinearColor FVoxelTheme::ProgressBar() { return Text(); }
+FLinearColor FVoxelTheme::NoDropProgress() { return RefusalText(); }
+FLinearColor FVoxelTheme::DurabilityNew() { return Hex(TEXT("4FE04F")); }
+FLinearColor FVoxelTheme::DurabilityWorn() { return Hex(TEXT("FF4A3D")); }
+FLinearColor FVoxelTheme::DurabilityTrack() { return Hex(TEXT("05070A"), 0.85f); }
+FLinearColor FVoxelTheme::Flame() { return Hex(TEXT("FF9A3C")); }
 FLinearColor FVoxelTheme::LoadingBackdrop() { return PaperDeep(); }
 FLinearColor FVoxelTheme::ProgressFill() { return Text(); }
 FLinearColor FVoxelTheme::MinimapUnknown() { return Hex(TEXT("0B0F15"), 0.8f); }

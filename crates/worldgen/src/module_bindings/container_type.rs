@@ -13,6 +13,7 @@ pub struct Container {
     pub owner: __sdk::Identity,
     pub kind: ContainerKind,
     pub size: u32,
+    pub stack_limit: u32,
 }
 
 impl __sdk::InModule for Container {
@@ -27,6 +28,7 @@ pub struct ContainerCols {
     pub owner: __sdk::__query_builder::Col<Container, __sdk::Identity>,
     pub kind: __sdk::__query_builder::Col<Container, ContainerKind>,
     pub size: __sdk::__query_builder::Col<Container, u32>,
+    pub stack_limit: __sdk::__query_builder::Col<Container, u32>,
 }
 
 impl __sdk::__query_builder::HasCols for Container {
@@ -37,6 +39,7 @@ impl __sdk::__query_builder::HasCols for Container {
             owner: __sdk::__query_builder::Col::new(table_name, "owner"),
             kind: __sdk::__query_builder::Col::new(table_name, "kind"),
             size: __sdk::__query_builder::Col::new(table_name, "size"),
+            stack_limit: __sdk::__query_builder::Col::new(table_name, "stack_limit"),
         }
     }
 }

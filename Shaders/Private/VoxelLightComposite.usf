@@ -1,8 +1,9 @@
 // Lights every opaque surface Unreal drew this frame (after its base pass, before its own lights), the way Minecraft
 // shader packs do: the sky's light and colored block light by the light levels around the surface, and the sun or
 // moon through the traced shadows. Light levels hold out to SPREAD_FADE_START blocks from the camera and fade to the
-// far fallback (FallbackSkyLevel) by SPREAD_FADE_END, which moves smoothly with the camera. Adds to scene color; the
-// debug views (voxel.Light.Debug) replace it instead.
+// far fallback (FallbackSkyLevel) by SPREAD_FADE_END, which moves smoothly with the camera; past them, far land around
+// a point (the far tops) shades its sky light where it rises above it (FarSkyOpen). Adds to scene color; the debug views
+// (voxel.Light.Debug) replace it instead.
 
 #include "/Engine/Private/Common.ush"
 #include "/Engine/Private/DeferredShadingCommon.ush"
@@ -24,6 +25,8 @@ uint DebugMode;
 /** What a closed face corner keeps of the sky and block light (voxel.Light.CornerShade), and of the sun's. */
 float CornerDarkest;
 float DirectCornerDarkest;
+/** How much far land around a far point can take of its sky light (voxel.Light.FarShade). */
+float FarShade;
 
 /** Minecraft's brightness curve: a light level (0 to 15) to its share of full light, dim fast below the top levels. */
 float Brightness(float Level)
@@ -129,6 +132,38 @@ float CornerOpen(float3 Position, float3 Normal)
 	return Open;
 }
 
+/** How much of the sky a point on far terrain (world blocks, Distance blocks from the camera) sees past the far land
+ *  around it: in 8 directions, at two reaches that grow with its distance, the steepest rise of the land above it; 1 in
+ *  the open, down to 1 - FarShade where land rises all around (a valley, a canyon, the foot of a cliff). */
+float FarSkyOpen(float3 World, float Distance)
+{
+	if (FarShade <= 0) { return 1; }
+	const float Reach = clamp(Distance * 0.015, 12.0, 192.0);
+	const int Finest = (int)floor(log2(max(Reach / (4.0 * FAR_FIRST_TEXEL), 1.0)));
+	float Hidden = 0;
+	[unroll]
+	for (int Side = 0; Side < 8; ++Side)
+	{
+		const float Angle = (Side + 0.5) * (PI / 4.0);
+		const float2 Way = float2(cos(Angle), sin(Angle));
+		float Rise = 0;
+		[unroll]
+		for (int Ring = 0; Ring < 2; ++Ring)
+		{
+			const float Away = Reach * (Ring == 0 ? 1.0 : 3.0);
+			int Top;
+			int Level;
+			if (FarTopFrom(Finest + Ring, (int2)floor(World.xz + Way * Away), Top, Level))
+			{
+				const float Up = Top - World.y;
+				Rise = max(Rise, Up / sqrt(Up * Up + Away * Away));
+			}
+		}
+		Hidden += saturate(Rise);
+	}
+	return 1.0 - FarShade * Hidden / 8.0;
+}
+
 /** The traced shadow at a full-resolution pixel: from the half-resolution trace, blended over its four nearest
  *  samples weighted by how close their depth is, so shadows keep to the edges of things. */
 float ShadowAt(uint2 Pixel, float SceneDepth)
@@ -219,7 +254,9 @@ void CompositePS(float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Targe
 	const float Near = SpreadShare(Position);
 	const float Open = Near > 0 ? lerp(1.0, CornerOpen(Position, Normal), Near) : 1;
 	const float Lit = ShadowAt(Pixel, ConvertFromDeviceZ(DeviceZ));
-	const float3 Ambient = AmbientLight(Surface, Levels) * lerp(CornerDarkest, 1.0, Open);
+	// Far away, far land around shades the sky's light instead (raised back where far terrain's bend took it down).
+	const float SkyOpen = Near < 1 ? lerp(FarSkyOpen(Unbent(Position, CameraToWindow) + float3(WindowMinBlock), length(Position - CameraToWindow)), 1.0, Near) : 1;
+	const float3 Ambient = AmbientLight(Surface, Levels) * lerp(CornerDarkest, 1.0, Open) * SkyOpen;
 	const float3 Direct = DirectLight(Surface, normalize(View.TranslatedWorldCameraOrigin - Translated), Lit) * lerp(DirectCornerDarkest, 1.0, Open);
 	// Scene color is stored pre-exposed.
 	OutColor = float4(ShownColor(Ambient, Direct, Lit, Levels, Open) * View.PreExposure, 0);

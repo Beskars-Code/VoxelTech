@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:thermal_vent",
   "name": "Thermal Vent",
+  "hardness": 2.5,
+  "harvest": { "tool": "pickaxe", "level": 1 },
   "blends_with": ["voxeltech:calcite"],
   "effects": { "ambient": ["voxeltech:thermal_vent_steam"] },
   "surface": "voxeltech:rock",

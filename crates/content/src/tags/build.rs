@@ -19,12 +19,15 @@ struct Draft {
 }
 
 /// Item tags check their members against `content`'s items, block tags against its blocks and variants.
+/// `generated` adds items to item tags as (tag, item, the file that made it), as materials' forms do.
 pub(crate) fn build_tags(
     item_files: Vec<(String, String)>,
     block_files: Vec<(String, String)>,
+    generated: Vec<(String, String, String)>,
     content: &Content,
 ) -> Result<Tags, ContentError> {
     let mut item_drafts = drafts(item_files, TagKind::Item)?;
+    add_generated(&mut item_drafts, generated);
     let block_drafts = drafts(block_files, TagKind::Block)?;
     let blocks = resolve_all(&block_drafts, |value| block_members(value, content))?;
     for (id, draft) in block_drafts.iter().filter(|(_, draft)| draft.items) {
@@ -35,6 +38,13 @@ pub(crate) fn build_tags(
     }
     let items = resolve_all(&item_drafts, |value| item_member(value, content))?;
     Ok(Tags { items, blocks })
+}
+
+/// Adds generated members (tag, item, the file that made it) to the item tags' drafts.
+fn add_generated(drafts: &mut BTreeMap<String, Draft>, generated: Vec<(String, String, String)>) {
+    for (tag, item, label) in generated {
+        drafts.entry(tag).or_default().values.push((item, label));
+    }
 }
 
 /// The files of one kind, added up by tag ID.

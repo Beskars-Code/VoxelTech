@@ -235,15 +235,15 @@ void UVoxelWeatherSubsystem::Tick(float DeltaTime)
 	UpdateLocal(Camera, DeltaTime);
 	if (Map) { Map->Update(Camera, Overrides); }
 	UpdateCollection(DeltaTime);
-	UVoxelSkySubsystem* Sky = GetWorld()->GetSubsystem<UVoxelSkySubsystem>();
+	Actor->Show(*Local, Camera, FlashLevel, Map ? Map->GetMostWet() : 0.f);
 	FVoxelSkyWeather SkyWeather;
 	SkyWeather.Darkness = Local->Darkness;
 	SkyWeather.Flash = FlashLevel;
 	SkyWeather.Clouds = Local->Clouds;
 	SkyWeather.Seed = static_cast<uint32>(WorldSeed ^ (WorldSeed >> 32));
 	SkyWeather.Temperature = CameraPlace.Temperature;
-	Sky->SetWeather(SkyWeather);
-	Actor->Show(*Local, Camera, FlashLevel, Map ? Map->GetMostWet() : 0.f);
+	SkyWeather.Haze = Actor->GetHaze();
+	GetWorld()->GetSubsystem<UVoxelSkySubsystem>()->SetWeather(SkyWeather);
 	// Lightning sets it again every frame it shines.
 	FlashLevel = 0.f;
 	PlayEvents(Camera);

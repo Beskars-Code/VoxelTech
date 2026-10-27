@@ -8,10 +8,11 @@ class UVoxelItemsSubsystem;
 struct FItemStackType;
 
 /**
- * One slot of a server container: the stack's icon and count, a hover highlight,
- * and the item's tooltip. It always shows what the server holds.
- * A left click asks the server for a quick move, a right click splits the stack,
- * and dragging the stack onto another slot asks the server to move it there.
+ * One slot of a server container: the stack's icon and count, a worn tool's
+ * durability bar, a hover highlight, and the item's tooltip. It always shows what
+ * the server holds. A left click asks the server for a quick move (or does the
+ * screen's own move), a right click splits the stack, and dragging the stack onto
+ * another slot asks the server to move it there.
  */
 class VOXELTECH_API SVoxelItemSlot : public SCompoundWidget
 {
@@ -31,6 +32,8 @@ public:
 		SLATE_EVENT(FSimpleDelegate, OnHovered)
 		/** The pointer left the slot. */
 		SLATE_EVENT(FSimpleDelegate, OnUnhovered)
+		/** A click on its stack, in place of the server's quick move: a chest's screen sends the stack into the chest. */
+		SLATE_EVENT(FSimpleDelegate, OnClicked)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -52,11 +55,16 @@ private:
 	FString CurrentItem() const;
 	const FSlateBrush* IconBrush() const;
 	FText CountText() const;
+	uint32 CurrentWear() const;
+	/** How much of a worn tool's durability is left, from 0 to 1; unset while the stack is not a worn tool. */
+	TOptional<float> DurabilityLeft() const;
+	TSharedRef<SWidget> BuildDurability();
 	EVisibility EmptyLabelVisibility() const;
 	EVisibility HoverVisibility() const;
 	/** The stack in this slot is being dragged away: it shows dimmed until the server moves it. */
 	bool IsDragSource() const;
-	void QuickMove() const;
+	/** A click: the screen's move when it gave one, else the server's quick move. */
+	void Click() const;
 	void Split() const;
 
 	TWeakObjectPtr<UVoxelItemsSubsystem> Items;
@@ -64,6 +72,7 @@ private:
 	uint32 Slot = 0;
 	FSimpleDelegate OnHovered;
 	FSimpleDelegate OnUnhovered;
+	FSimpleDelegate OnClicked;
 	/** The left button went down here and has not become a drag: releasing it is a click. */
 	bool bPressed = false;
 	/** A dragged stack is over this slot, which highlights as where it would land. */

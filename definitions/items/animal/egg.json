@@ -1,0 +1,18 @@
+{
+  "id": "voxeltech:egg",
+  "name": "Egg",
+  "stack": 64,
+  "model": {
+    "size": [6, 8, 6],
+    "colors": { "egg_dark": "#c29a68", "egg": "#d9b98c", "egg_light": "#ebd2a8", "speck": "#9a6f3e" },
+    "steps": [
+      { "box": { "from": [1, 0, 1], "to": [4, 0, 4], "color": "egg" } },
+      { "box": { "from": [0, 1, 1], "to": [5, 4, 4], "color": "egg" } },
+      { "box": { "from": [1, 1, 0], "to": [4, 4, 5], "color": "egg" } },
+      { "box": { "from": [1, 5, 1], "to": [4, 6, 4], "color": "egg" } },
+      { "box": { "from": [2, 7, 2], "to": [3, 7, 3], "color": "egg" } },
+      { "noise": { "colors": ["egg_dark", "egg", "egg", "egg_light"], "scale": 2, "seed": 8001, "only": ["egg"] } },
+      { "spots": { "colors": ["speck"], "amount": 0.08, "scale": 1, "seed": 8002, "only": ["egg_dark", "egg", "egg_light"] } }
+    ]
+  }
+}

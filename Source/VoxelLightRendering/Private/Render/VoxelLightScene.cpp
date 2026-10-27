@@ -43,6 +43,12 @@ namespace
 	TAutoConsoleVariable<float> CVarCloudShade(TEXT("voxel.Light.CloudShade"), 0.65f,
 		TEXT("How much of the sun's or moon's light a cloud takes where its way crosses one (0: clouds cast no shade)."),
 		ECVF_RenderThreadSafe);
+	TAutoConsoleVariable<int32> CVarFarShadows(TEXT("voxel.Light.FarShadows"), 1,
+		TEXT("1 lets far land (far terrain's tops) cast the sun's and moon's shadows past the column tops, out to 6 km; 0 stops shadows at 384 blocks."),
+		ECVF_RenderThreadSafe | ECVF_Scalability);
+	TAutoConsoleVariable<float> CVarFarShade(TEXT("voxel.Light.FarShade"), 0.6f,
+		TEXT("How much far land shades the sky's light on far terrain where higher land around hides the sky (valleys, canyons, the foot of cliffs); 0 turns it off."),
+		ECVF_RenderThreadSafe);
 
 	/** Light spreads one level per pass: 15 passes carry a full light from its block to darkness. */
 	constexpr int32 SpreadPasses = 15;
@@ -72,6 +78,12 @@ namespace
 		Environment.SetDefine(TEXT("CASTER_GRID_CELLS"), CasterGridCells);
 		Environment.SetDefine(TEXT("CASTER_CELL_CAPACITY"), CasterCellCapacity);
 		Environment.SetDefine(TEXT("CASTER_VECTORS"), CasterVectors);
+		Environment.SetDefine(TEXT("FAR_LEVELS"), FarLevels);
+		Environment.SetDefine(TEXT("FAR_SIDE"), FarSide);
+		Environment.SetDefine(TEXT("FAR_PAGE"), FarPage);
+		Environment.SetDefine(TEXT("FAR_PAGES"), FarPages);
+		Environment.SetDefine(TEXT("FAR_FIRST_TEXEL"), FarFirstTexel);
+		Environment.SetDefine(TEXT("FAR_PAGE_WORDS"), FarPageWords);
 	}
 
 	BEGIN_SHADER_PARAMETER_STRUCT(FVoxelLightWorldParameters, )
@@ -81,6 +93,10 @@ namespace
 		SHADER_PARAMETER(uint32, BlockCount)
 		SHADER_PARAMETER(FIntVector, WindowMinBlock)
 		SHADER_PARAMETER(FIntPoint, HeightMinBlock)
+		SHADER_PARAMETER_RDG_TEXTURE(Texture2D<uint>, FarTops)
+		SHADER_PARAMETER_ARRAY(FIntVector4, FarPageMin, [FarLevels])
+		SHADER_PARAMETER(int32, FarMaxTop)
+		SHADER_PARAMETER(FVector2f, Planet)
 	END_SHADER_PARAMETER_STRUCT()
 
 	class FWriteSectionsCS final : public FGlobalShader
@@ -110,6 +126,21 @@ namespace
 			SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<int4>, Entries)
 			SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<uint>, EntryData)
 			SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<uint>, ColumnTopsOut)
+		END_SHADER_PARAMETER_STRUCT()
+	};
+
+	class FWriteFarTopsCS final : public FGlobalShader
+	{
+		DECLARE_GLOBAL_SHADER(FWriteFarTopsCS);
+		SHADER_USE_PARAMETER_STRUCT(FWriteFarTopsCS, FGlobalShader);
+
+	public:
+		static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters) { return SupportsVoxelLight(Parameters); }
+		static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& Parameters, FShaderCompilerEnvironment& Environment) { SetLayoutDefines(Parameters, Environment); }
+		BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
+			SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<int4>, Entries)
+			SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<uint>, EntryData)
+			SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<uint>, FarTopsOut)
 		END_SHADER_PARAMETER_STRUCT()
 	};
 
@@ -194,6 +225,7 @@ namespace
 			SHADER_PARAMETER(FIntPoint, CloudShadeCameraCell)
 			SHADER_PARAMETER(FVector2f, CloudShadeCameraInCell)
 			SHADER_PARAMETER(float, CloudShadeCameraHeight)
+			SHADER_PARAMETER(uint32, FarShadows)
 		END_SHADER_PARAMETER_STRUCT()
 	};
 
@@ -222,12 +254,14 @@ namespace
 			SHADER_PARAMETER(uint32, DebugMode)
 			SHADER_PARAMETER(float, CornerDarkest)
 			SHADER_PARAMETER(float, DirectCornerDarkest)
+			SHADER_PARAMETER(float, FarShade)
 			RENDER_TARGET_BINDING_SLOTS()
 		END_SHADER_PARAMETER_STRUCT()
 	};
 
 	IMPLEMENT_GLOBAL_SHADER(FWriteSectionsCS, "/VoxelLight/Private/VoxelLightUpload.usf", "WriteSectionsCS", SF_Compute);
 	IMPLEMENT_GLOBAL_SHADER(FWriteTopsCS, "/VoxelLight/Private/VoxelLightUpload.usf", "WriteTopsCS", SF_Compute);
+	IMPLEMENT_GLOBAL_SHADER(FWriteFarTopsCS, "/VoxelLight/Private/VoxelLightUpload.usf", "WriteFarTopsCS", SF_Compute);
 	IMPLEMENT_GLOBAL_SHADER(FResetLightCS, "/VoxelLight/Private/VoxelLightPropagate.usf", "ResetCS", SF_Compute);
 	IMPLEMENT_GLOBAL_SHADER(FSpreadLightCS, "/VoxelLight/Private/VoxelLightPropagate.usf", "SpreadCS", SF_Compute);
 	IMPLEMENT_GLOBAL_SHADER(FBinCastersCS, "/VoxelLight/Private/VoxelLightCasters.usf", "BinCastersCS", SF_Compute);
@@ -257,6 +291,13 @@ namespace
 		Parameters.BlockCount = Textures.BlockCount;
 		Parameters.WindowMinBlock = At.WindowMinBlock;
 		Parameters.HeightMinBlock = At.HeightMinBlock;
+		Parameters.FarTops = Textures.FarTops;
+		for (int32 Level = 0; Level < FarLevels; ++Level)
+		{
+			Parameters.FarPageMin[Level] = FIntVector4(At.FarPageMin[Level].X, At.FarPageMin[Level].Y, 0, 0);
+		}
+		Parameters.FarMaxTop = At.FarMaxTop;
+		Parameters.Planet = At.Planet;
 		return Parameters;
 	}
 
@@ -282,6 +323,18 @@ namespace
 		Parameters->ColumnTopsOut = Graph.CreateUAV(ColumnTops);
 		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("VoxelLight.WriteTops %d", Count), ERDGPassFlags::Compute,
 			TShaderMapRef<FWriteTopsCS>(Shaders), Parameters, FIntVector(Count, 1, 1));
+	}
+
+	void WriteFarTops(FRDGBuilder& Graph, const FGlobalShaderMap* Shaders, FRDGTextureRef FarTops, FVoxelLightBatch& Batch)
+	{
+		if (Batch.FarPages.IsEmpty()) { return; }
+		const int32 Count = Batch.FarPages.Num();
+		auto* Parameters = Graph.AllocParameters<FWriteFarTopsCS::FParameters>();
+		Parameters->Entries = Graph.CreateSRV(CreateStructuredBuffer(Graph, TEXT("VoxelLight.FarPageEntries"), MoveTemp(Batch.FarPages)));
+		Parameters->EntryData = Graph.CreateSRV(CreateStructuredBuffer(Graph, TEXT("VoxelLight.FarPageData"), MoveTemp(Batch.FarData)));
+		Parameters->FarTopsOut = Graph.CreateUAV(FarTops);
+		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("VoxelLight.WriteFarTops %d", Count), ERDGPassFlags::Compute,
+			TShaderMapRef<FWriteFarTopsCS>(Shaders), Parameters, FIntVector(Count, 1, 1));
 	}
 
 	FSpreadParameters* SpreadParameters(FRDGBuilder& Graph, const FVoxelLightWorldParameters& World, FRDGTextureUAVRef LightOut,
@@ -439,6 +492,7 @@ namespace
 		Parameters->CloudShadeCameraCell = Place.Cell;
 		Parameters->CloudShadeCameraInCell = Place.InCell;
 		Parameters->CloudShadeCameraHeight = static_cast<float>(Camera.Z / 100.0);
+		Parameters->FarShadows = CVarFarShadows.GetValueOnRenderThread() != 0 ? 1u : 0u;
 		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("VoxelLight.Shadow %ux%u", Size.X, Size.Y), ERDGPassFlags::Compute,
 			TShaderMapRef<FShadowCS>(In.Shaders), Parameters, FComputeShaderUtils::GetGroupCount(FIntPoint(Size.X, Size.Y), 8));
 		return {Shadow, Scale, Size};
@@ -465,6 +519,7 @@ namespace
 		Parameters->DebugMode = static_cast<uint32>(FMath::Max(Debug, 0));
 		Parameters->CornerDarkest = FMath::Clamp(CVarCornerShade.GetValueOnRenderThread(), 0.f, 1.f);
 		Parameters->DirectCornerDarkest = FMath::Clamp(CVarCornerShadeSun.GetValueOnRenderThread(), 0.f, 1.f);
+		Parameters->FarShade = FMath::Clamp(CVarFarShade.GetValueOnRenderThread(), 0.f, 1.f);
 		Parameters->RenderTargets[0] = FRenderTargetBinding(SceneColor, ERenderTargetLoadAction::ELoad);
 		// Adds to the emissive light the base pass wrote; the debug views replace it.
 		FRHIBlendState* Blend = Debug > 0 ? TStaticBlendState<CW_RGB>::GetRHI() : TStaticBlendState<CW_RGB, BO_Add, BF_One, BF_One>::GetRHI();
@@ -494,6 +549,9 @@ FVoxelLightScene::FTextures FVoxelLightScene::RegisterTextures(FRDGBuilder& Grap
 	Textures.Light = Persistent(Graph, Light, FRDGTextureDesc::Create3D(Window, PF_R32_UINT, FClearValueBinding::None, Flags), TEXT("VoxelLight.Light"));
 	Textures.ColumnTops = Persistent(Graph, ColumnTops, FRDGTextureDesc::Create2D(FIntPoint(HeightBlocks, HeightBlocks), PF_R32_UINT,
 		FClearValueBinding::None, Flags), TEXT("VoxelLight.ColumnTops"));
+	// The far tops' levels stacked: level L takes rows L * FarSide to (L + 1) * FarSide.
+	Textures.FarTops = Persistent(Graph, FarTops, FRDGTextureDesc::Create2D(FIntPoint(FarSide, FarSide * FarLevels), PF_R32_UINT,
+		FClearValueBinding::None, Flags), TEXT("VoxelLight.FarTops"));
 	if (!Table.IsValid())
 	{
 		TArray<uint32> Air;
@@ -531,6 +589,8 @@ void FVoxelLightScene::ApplyQueued(FRDGBuilder& Graph, const FGlobalShaderMap* S
 	}
 	WriteSections(Graph, Shaders, Textures.Blocks, Batch);
 	WriteTops(Graph, Shaders, Textures.ColumnTops, Batch);
+	if (Batch.bClearFarTops) { AddClearUAVPass(Graph, Graph.CreateUAV(Textures.FarTops), 0u); }
+	WriteFarTops(Graph, Shaders, Textures.FarTops, Batch);
 	RDG_EVENT_SCOPE_STAT(Graph, VoxelLightSpread, "VoxelLight.Spread");
 	const FVoxelLightWorldParameters World = WorldParameters(Graph, Textures, Item.Frame);
 	FRDGTextureUAVRef LightOut = Graph.CreateUAV(Textures.Light);
@@ -564,6 +624,7 @@ void FVoxelLightScene::Release()
 	Pending.Reset();
 	Blocks.SafeRelease();
 	ColumnTops.SafeRelease();
+	FarTops.SafeRelease();
 	Light.SafeRelease();
 	Table.SafeRelease();
 }

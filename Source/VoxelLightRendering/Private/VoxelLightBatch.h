@@ -31,6 +31,16 @@ namespace VoxelLightLayout
 	constexpr int32 CasterGridCells = 24;
 	constexpr int32 CasterCellCapacity = 32;
 	constexpr int32 CasterVectors = 7;
+	/** The far tops: the tops of far land (far terrain's drawn tiles) past the tops window, in FarLevels wrapped maps of
+	 *  FarSide by FarSide texels around the camera, a texel FarFirstTexel blocks wide at level 0 and twice as wide at each
+	 *  level above, so level L reaches FarSide / 2 * FarFirstTexel << L blocks out (1 km at level 0, 16 km at level 4).
+	 *  They are read and written a page of FarPage by FarPage texels at a time; the levels are stacked in one texture. */
+	constexpr int32 FarLevels = 5;
+	constexpr int32 FarSide = 512;
+	constexpr int32 FarPage = 32;
+	constexpr int32 FarPages = FarSide / FarPage;
+	constexpr int32 FarFirstTexel = 4;
+	constexpr int32 FarPageWords = FarPage * FarPage;
 
 	inline int32 Wrap(int32 Value, int32 Size) { const int32 Mod = Value % Size; return Mod < 0 ? Mod + Size : Mod; }
 	inline FIntVector Wrap(const FIntVector& Value, int32 Size) { return FIntVector(Wrap(Value.X, Size), Wrap(Value.Y, Size), Wrap(Value.Z, Size)); }
@@ -47,6 +57,13 @@ struct FVoxelLightBatch
 	/** Tops slots to write: the slot's first texel (x, z, unused) and its data index in ColumnData, or -1 for none. */
 	TArray<FIntVector4> Columns;
 	TArray<uint32> ColumnData;
+	/** Far tops pages to write: the page's first texel in the far tops texture (x, y with the level's rows, unused) and
+	 *  the index of its FarPageWords words in FarData (each a texel's top, low 16 bits, and its page's tag, VoxelLightCommon.ush). */
+	TArray<FIntVector4> FarPages;
+	TArray<uint32> FarData;
+	/** The far tops start over (a new map): every page is cleared before FarPages are written, so none of the old map's
+	 *  stays valid where its tag would still match. */
+	bool bClearFarTops = false;
 	/** Slots (by index, x + 17 * (y + 17 * z)) whose blocks or tops changed: their light starts over from their own
 	 *  (no light from around) at once, so their neighbors never read light that belonged elsewhere. */
 	TArray<uint32> ResetSlots;
@@ -56,7 +73,8 @@ struct FVoxelLightBatch
 
 	bool HasWork() const
 	{
-		return Blocks.IsSet() || !Sections.IsEmpty() || !Columns.IsEmpty() || !ResetSlots.IsEmpty() || !DirtySlots.IsEmpty();
+		return Blocks.IsSet() || !Sections.IsEmpty() || !Columns.IsEmpty() || !FarPages.IsEmpty() || bClearFarTops || !ResetSlots.IsEmpty() ||
+			!DirtySlots.IsEmpty();
 	}
 };
 
@@ -68,6 +86,11 @@ struct FVoxelLightFrame
 	FIntPoint HeightMinBlock = FIntPoint::ZeroValue;
 	/** The highest sky top in the tops window: a shadow ray above it has nothing left to hit. */
 	int32 MaxTop = 0;
+	/** Each far tops level's lowest page (world pages of FarPage texels), and the highest far top of all. */
+	FIntPoint FarPageMin[VoxelLightLayout::FarLevels] = {};
+	int32 FarMaxTop = 0;
+	/** The planet far terrain is drawn bent around, in blocks: its radius (0 for flat) and how far it stays flat. */
+	FVector2f Planet = FVector2f::ZeroVector;
 	FVoxelLightParams Params;
 	/** The shadow casters (CasterVectors each), the caster grid's lowest corner (blocks from the block window's corner)
 	 *  and the highest point of any caster there (a shadow ray above it has no caster left to meet). */

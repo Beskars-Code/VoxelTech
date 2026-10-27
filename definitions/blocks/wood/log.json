@@ -1,6 +1,9 @@
 {
   "id": "voxeltech:log",
   "name": "Log",
+  "hardness": 2.5,
+  "harvest": { "tool": "axe", "level": 0 },
+  "fuel": 15,
   "rotation": "axis",
   "surface": "voxeltech:bark",
   "model": {

@@ -1,0 +1,32 @@
+{
+  "id": "voxeltech:ilmenite",
+  "name": "Ilmenite",
+  "colors": { "dark": "#221815", "base": "#3a2a24", "light": "#6a5040" },
+  "ore": {
+    "harvest": 3,
+    "variant": {
+      "name": "Ilmenite Ore",
+      "colors": {
+        "ilmenite_dark": "#221815",
+        "ilmenite": "#3a2a24",
+        "ilmenite_light": "#6a5040"
+      },
+      "steps": [
+        { "spots": { "colors": ["ilmenite_dark", "ilmenite", "ilmenite_light"], "amount": 0.32, "scale": 2.5, "seed": 220 } }
+      ],
+      "details": {
+        "steps": [
+          { "raise": { "colors": ["ilmenite_dark", "ilmenite", "ilmenite_light"], "height": [3, 5], "scale": 1.5, "seed": 1220 } }
+        ]
+      },
+      "glow": { "colors": ["ilmenite_light"], "strength": 0.3 },
+      "surface": {
+        "colors": {
+          "ilmenite_dark": "voxeltech:metallic_ore",
+          "ilmenite": "voxeltech:metallic_ore",
+          "ilmenite_light": "voxeltech:metallic_ore"
+        }
+      }
+    }
+  }
+}

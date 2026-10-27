@@ -85,6 +85,17 @@ struct VOXELTECH_API FVoxelTheme
 	static constexpr float LookRefreshSeconds = 0.25f;
 	/** Width of the break progress bar when the block is about to break. */
 	static constexpr float ProgressWidthPixels = 20.f;
+	/**
+	 * A worn tool's durability bar, like Minecraft's, over the bottom of its icon: this wide, a dark track this tall
+	 * with the colored line on its top row, this far above the slot's bottom edge.
+	 */
+	static constexpr float DurabilityWidthPixels = 13.f;
+	static constexpr float DurabilityTrackPixels = 2.f;
+	static constexpr float DurabilityLinePixels = 1.f;
+	static constexpr float DurabilityInsetPixels = 1.f;
+	/** A machine's flame between its input and fuel slots, emptying downward as the fuel burns. */
+	static constexpr float FlameWidthPixels = 4.f;
+	static constexpr float FlameHeightPixels = 14.f;
 	/** Space around a chat line's text and a tab's label. */
 	static constexpr float TextPaddingPixels = 1.f;
 	static constexpr float SelectedFramePixels = 1.f;
@@ -155,6 +166,14 @@ struct VOXELTECH_API FVoxelTheme
 	static FLinearColor Crosshair();
 	static FLinearColor SelectedFrame();
 	static FLinearColor ProgressBar();
+	/** The break progress while the item in hand will not make the block drop anything (it needs a better tool). */
+	static FLinearColor NoDropProgress();
+	/** A tool's durability bar: green while new, turning red as it wears, over a dark track. */
+	static FLinearColor DurabilityNew();
+	static FLinearColor DurabilityWorn();
+	static FLinearColor DurabilityTrack();
+	/** A machine's burning fuel. */
+	static FLinearColor Flame();
 	/** Behind the loading screen, while the world is still empty. */
 	static FLinearColor LoadingBackdrop();
 	static FLinearColor ProgressFill();

@@ -137,7 +137,14 @@ TSharedRef<SWidget> SVoxelHud::BuildBreakProgress() const
 			return FOptionalSize(FVoxelTheme::Px(FVoxelTheme::ProgressWidthPixels) * Progress);
 		})
 		[
-			SNew(SImage).Image(White()).ColorAndOpacity(FVoxelTheme::ProgressBar())
+			// Tinted when the item in hand will not make the block drop: it needs a better tool.
+			SNew(SImage)
+			.Image(White())
+			.ColorAndOpacity_Lambda([WeakBuilding]()
+			{
+				const bool bDrops = !WeakBuilding.IsValid() || WeakBuilding->WillBreakDrop();
+				return FSlateColor(bDrops ? FVoxelTheme::ProgressBar() : FVoxelTheme::NoDropProgress());
+			})
 		];
 }
 

@@ -49,9 +49,12 @@ struct VOXELTECH_API FWorldItemType
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpacetimeDB")
     FSpacetimeDBTimestamp ThrowerWaitsUntil;
 
+    // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
+    uint32 Wear = 0;
+
     FORCEINLINE bool operator==(const FWorldItemType& Other) const
     {
-        return Id == Other.Id && WorldId == Other.WorldId && CellX == Other.CellX && CellZ == Other.CellZ && X == Other.X && Y == Other.Y && Z == Other.Z && Item == Other.Item && Count == Other.Count && DroppedAt == Other.DroppedAt && Thrower == Other.Thrower && ThrowerWaitsUntil == Other.ThrowerWaitsUntil;
+        return Id == Other.Id && WorldId == Other.WorldId && CellX == Other.CellX && CellZ == Other.CellZ && X == Other.X && Y == Other.Y && Z == Other.Z && Item == Other.Item && Count == Other.Count && DroppedAt == Other.DroppedAt && Thrower == Other.Thrower && ThrowerWaitsUntil == Other.ThrowerWaitsUntil && Wear == Other.Wear;
     }
 
     FORCEINLINE bool operator!=(const FWorldItemType& Other) const
@@ -80,6 +83,7 @@ FORCEINLINE uint32 GetTypeHash(const FWorldItemType& WorldItemType)
     Hash = HashCombine(Hash, GetTypeHash(WorldItemType.DroppedAt));
     Hash = HashCombine(Hash, GetTypeHash(WorldItemType.Thrower));
     Hash = HashCombine(Hash, GetTypeHash(WorldItemType.ThrowerWaitsUntil));
+    Hash = HashCombine(Hash, GetTypeHash(WorldItemType.Wear));
     return Hash;
 }
 
@@ -87,5 +91,5 @@ namespace UE::SpacetimeDB
 {
     UE_SPACETIMEDB_ENABLE_TARRAY(FWorldItemType);
 
-    UE_SPACETIMEDB_STRUCT(FWorldItemType, Id, WorldId, CellX, CellZ, X, Y, Z, Item, Count, DroppedAt, Thrower, ThrowerWaitsUntil);
+    UE_SPACETIMEDB_STRUCT(FWorldItemType, Id, WorldId, CellX, CellZ, X, Y, Z, Item, Count, DroppedAt, Thrower, ThrowerWaitsUntil, Wear);
 }

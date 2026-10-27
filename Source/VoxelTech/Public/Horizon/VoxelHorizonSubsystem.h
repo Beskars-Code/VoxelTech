@@ -39,6 +39,14 @@ public:
 	void LogWorkStats() const;
 	/** How far far terrain reaches, in meters, for the distance fog; zero when no haze is needed. */
 	double GetFogRange() const;
+	/** The blocks (x, z) where what far terrain draws changed since the last call (FVoxelHorizonTiles::TakeDrawnChanges). */
+	TArray<FIntRect> TakeDrawnChanges();
+	/** The drawn far tiles reaching into a rectangle of blocks, coarse ones first, with their cells' tops
+	 *  (FVoxelHorizonTiles::ReadDrawnTops). */
+	void ReadDrawnTops(const FIntRect& Blocks, TFunctionRef<void(const FVoxelHorizonTileKey&, TConstArrayView<uint16>)> Visit) const;
+	/** The planet far terrain is drawn bent around, in blocks: its radius and how far from the camera it stays flat;
+	 *  zeros while far terrain is off. */
+	FVector2D GetPlanet() const;
 
 protected:
 	virtual bool DoesSupportWorldType(EWorldType::Type Type) const override;
@@ -103,6 +111,8 @@ private:
 	bool bAnnouncedComplete = false;
 	double StartTime = 0;
 	double NextSelection = 0;
+	/** When a selection may next run only because new tiles came in (RefineSeconds). */
+	double NextRefine = 0;
 	FVector LastCamera = FVector(MAX_dbl);
 	/** The Detail distance (centimeters), requested reach (meters) and pixel error the last selection used. */
 	double LastDetail = -1;

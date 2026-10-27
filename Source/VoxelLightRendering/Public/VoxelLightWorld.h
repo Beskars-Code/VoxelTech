@@ -4,6 +4,7 @@
 #include "VoxelSkyParams.h"
 
 class UWorld;
+class FVoxelLightFarTops;
 class FVoxelLightScene;
 class FVoxelLightExtension;
 struct FVoxelLightBatchBuilder;
@@ -62,6 +63,16 @@ struct FVoxelLightTops
 };
 static_assert(sizeof(FVoxelLightTops) == 4, "FVoxelLightTops is one 32-bit word on the GPU");
 
+/** A square of far land's tops: Cells by Cells cells, each CellBlocks blocks wide, from MinBlock (world x, z). */
+struct FVoxelLightFarPatch
+{
+	FIntPoint MinBlock = FIntPoint::ZeroValue;
+	int32 CellBlocks = 1;
+	int32 Cells = 0;
+	/** Just above the highest solid block of each cell (leaves too, not liquids), x fastest, then z; 0 for none. */
+	TConstArrayView<uint16> Tops;
+};
+
 /** Where the lighting reads the world. Game thread only. */
 class IVoxelLightSource
 {
@@ -71,13 +82,17 @@ public:
 	virtual bool ReadSection(const FIntVector& Key, TArray<uint16>& OutBlocks) const = 0;
 	/** A chunk column's 225 tops (x fastest, then z); false when the column is not loaded. */
 	virtual bool ReadTops(const FIntPoint& Chunk, TArray<FVoxelLightTops>& OutTops) const = 0;
+	/** The far land over a rectangle of blocks (world x, z), as far terrain draws it: Visit gets the patches reaching into
+	 *  it, coarse ones first, so finer ones replace them where both lie. None by default. */
+	virtual void ReadFarTops(const FIntRect& Blocks, TFunctionRef<void(const FVoxelLightFarPatch&)> Visit) const {}
 };
 
 /**
  * The voxel lighting of one world: sky light and colored block light spread through the blocks around the camera on
  * the GPU, soft sun and moon shadows traced through them, and one pass that lights every opaque surface after Unreal
  * fills its surface buffers. It keeps a copy of the 17 by 17 by 17 sections around the camera (and the tops of the
- * 68 by 68 chunk columns around it) and pulls what changes from an IVoxelLightSource. Game thread only.
+ * 68 by 68 chunk columns around it, and of far land out to 16 km: FVoxelLightFarTops) and pulls what changes from an
+ * IVoxelLightSource. Game thread only.
  */
 class VOXELLIGHTRENDERING_API FVoxelLightWorld
 {
@@ -96,6 +111,11 @@ public:
 	static constexpr int32 MaxCasters = 1024;
 	/** A chunk column's sections or tops changed. */
 	void MarkColumnChanged(const FIntPoint& Chunk);
+	/** The far land over a rectangle of blocks (world x, z) changed: its far tops are read again soon. */
+	void MarkFarChanged(const FIntRect& Blocks);
+	/** The planet far terrain is drawn bent around, in blocks: its radius (0 for flat) and how far from the camera it
+	 *  stays flat. The lighting raises far surfaces back before it shades them by far land. */
+	void SetPlanet(float RadiusBlocks, float FlatBlocks);
 	/** The whole world changed: everything is read again. */
 	void Reset();
 	/** Once a frame: follows the camera (Unreal centimeters), reads what changed and hands it to the GPU. */
@@ -144,6 +164,7 @@ private:
 	TSharedPtr<FVoxelLightScene, ESPMode::ThreadSafe> Scene;
 	TSharedPtr<FVoxelLightExtension, ESPMode::ThreadSafe> Extension;
 	FVoxelLightParams Params;
+	FVector2f Planet = FVector2f::ZeroVector;
 	TArray<FVoxelLightCaster> Casters;
 	TOptional<TArray<FVoxelLightBlock>> NewBlocks;
 
@@ -163,4 +184,6 @@ private:
 	TArray<FIntPoint> ColumnKeys;
 	TArray<uint16> ColumnTops;
 	TSet<FIntPoint> PendingColumns;
+
+	TUniquePtr<FVoxelLightFarTops> FarTops;
 };

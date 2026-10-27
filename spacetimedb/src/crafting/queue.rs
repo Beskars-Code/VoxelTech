@@ -65,7 +65,7 @@ pub fn finish_craft(ctx: &ReducerContext, timer: CraftTimer) -> Result<(), Strin
         end_job(ctx, job);
         return Ok(());
     };
-    if give_items(ctx, job.owner, &recipe.result.item, recipe.result.count).is_err() {
+    if give_items(ctx, job.owner, &recipe.result.item, recipe.result.count, 0).is_err() {
         schedule(ctx, job.id, ctx.timestamp + RETRY);
     } else if job.remaining > 1 {
         start_craft(ctx, CraftJob { remaining: job.remaining - 1, ..job });

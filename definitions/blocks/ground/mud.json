@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:mud",
   "name": "Mud",
+  "hardness": 0.75,
+  "harvest": { "tool": "shovel", "level": 0 },
   "random_rotation": true,
   "surface": {
     "preset": "voxeltech:mud",

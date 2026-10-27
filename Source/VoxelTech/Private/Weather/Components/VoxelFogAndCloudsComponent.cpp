@@ -21,17 +21,30 @@ namespace
 		TEXT("How tightly the haze's glow gathers around the sun (the fog's directional inscattering exponent)."));
 	/** How much thicker fog gets at full weather fog. */
 	constexpr float ThickestFog = 40.f;
-	/** The fog barrier: the end of the far terrain's reach (voxel.Horizon.Distance, the same from any height), where
-	 *  only this share of the far terrain's light still reaches the camera, so the fog hides where far terrain ends and
-	 *  nothing past it needs drawing. The haze builds up from where it starts to the barrier.
-	 *  The renderer divides density by 1000 and integrates with ln(2) before exp2. */
-	constexpr double BarrierTransmission = 0.03;
-	const double DistanceFogDensityScale = -10.0 * FMath::Loge(BarrierTransmission) / FMath::Square(FMath::Loge(2.0));
-	/** In clear air the fog starts this share of the way to the barrier, so land nearer stays crisp while hills farther
-	 *  off fade into the haze, as shader packs draw them; weather fog of ClearFogLimit or more starts it at the camera. */
+	/** The end of the far terrain's reach (voxel.Horizon.Distance, the same from any height), where only this share of
+	 *  the far terrain's light is left in the haze (FVoxelSkyHaze, which the sky draws), so where far terrain ends never
+	 *  shows and nothing past it needs drawing. */
+	constexpr float ReachLight = 0.03f;
+	/** In light weather the weather's fog starts this share of the way to the far terrain's reach, so land nearer stays
+	 *  crisp; weather fog of ClearFogLimit or more starts it at the camera. */
 	TAutoConsoleVariable<float> ClearShare(TEXT("voxel.Weather.ClearFogShare"), 0.4f,
-		TEXT("Where the haze starts in clear air, as a share of the way to the fog barrier at the far terrain's end (0 starts it at the camera)."));
+		TEXT("Where light weather's fog starts, as a share of the way to the far terrain's reach (0 starts it at the camera)."));
 	constexpr float ClearFogLimit = 0.4f;
+
+	/** How much of the sky's haze shows (FVoxelSkyHaze): all of it up to HazeFogStart of weather fog, none from
+	 *  ClearFogLimit up. Thick weather fog already hides far land in its own color, and the sky's haze laid over it would
+	 *  bring the land's depth back as bluish silhouettes. */
+	constexpr float HazeFogStart = 0.1f;
+	float HazeShareOf(float WeatherFog)
+	{
+		return 1.f - FMath::Clamp((WeatherFog - HazeFogStart) / (ClearFogLimit - HazeFogStart), 0.f, 1.f);
+	}
+
+	/** How clear the air is, from 1 without weather fog down to 0 at ClearFogLimit and thicker fog. */
+	float ClearnessOf(float WeatherFog)
+	{
+		return FMath::Square(FMath::Clamp(1.f - WeatherFog / ClearFogLimit, 0.f, 1.f));
+	}
 	/** Under rock: where the fog starts (centimeters) and how thick it is, even at every height, so far walls fade to
 	 *  black from about 120 m and are gone by about 350 m. */
 	constexpr float CaveFogStart = 12000.f;
@@ -83,7 +96,9 @@ void UVoxelFogAndCloudsComponent::ApplyFog(const FVoxelWeatherSample& Weather)
 	const float UnderRock = Sky->GetUnderRock();
 	const float Open = 1.f - UnderRock;
 	const float Thickness = Weather.Fog * Weather.Fog;
-	Fog->SetFogDensity(FMath::Lerp(FogDensity * (1.f + ThickestFog * Thickness), CaveFogDensity, UnderRock));
+	// The level's own thickness was clear air's haze, which the sky's haze is now (ApplyHaze): this fog is only what the
+	// weather adds, mist, rain and dust.
+	Fog->SetFogDensity(FMath::Lerp(FogDensity * ThickestFog * Thickness, CaveFogDensity, UnderRock));
 	// Thick fog hangs lower and lies more evenly.
 	Fog->SetFogHeightFalloff(FogFalloff * FMath::Lerp(1.f, 0.6f, Weather.Fog) * Open);
 	const float Start = FogStart(Weather.Fog, UnderRock);
@@ -99,29 +114,29 @@ void UVoxelFogAndCloudsComponent::ApplyFog(const FVoxelWeatherSample& Weather)
 	Fog->SetDirectionalInscatteringStartDistance(0.f);
 	// No volumetric fog: it scatters light by Unreal's shadow maps, which the voxel lighting does without, so it would glow in caves.
 	Fog->SetVolumetricFog(false);
-	ApplyDistanceFog(UnderRock, Start);
+	ApplyHaze(Weather.Fog, UnderRock);
 }
 
 float UVoxelFogAndCloudsComponent::FogStart(float WeatherFog, float UnderRock) const
 {
 	const double Reach = GetWorld()->GetSubsystem<UVoxelHorizonSubsystem>()->GetFogRange();
-	const float Clearness = FMath::Square(FMath::Clamp(1.f - WeatherFog / ClearFogLimit, 0.f, 1.f));
-	const float Clear = static_cast<float>(Reach * 100.0 * ClearShare.GetValueOnGameThread()) * Clearness;
+	const float Clear = static_cast<float>(Reach * 100.0 * ClearShare.GetValueOnGameThread()) * ClearnessOf(WeatherFog);
 	return FMath::Lerp(Clear, CaveFogStart, UnderRock);
 }
 
-void UVoxelFogAndCloudsComponent::ApplyDistanceFog(float UnderRock, float Start)
+void UVoxelFogAndCloudsComponent::ApplyHaze(float WeatherFog, float UnderRock)
 {
 	const double Range = GetWorld()->GetSubsystem<UVoxelHorizonSubsystem>()->GetFogRange();
 	const float Open = 1.f - UnderRock;
 	const bool bActive = Range * Open > 0.0;
-	// Even at every height, so it hides the barrier from high up too; it builds up only past where the fog starts.
-	const double Thickening = FMath::Max(Range - Start / 100.0, Range * 0.1);
-	const float VisibilityDensity = bActive ? static_cast<float>(DistanceFogDensityScale / Thickening * Open) : 0.f;
-	Fog->SetSecondFogDensity(VisibilityDensity);
-	Fog->SetSecondFogHeightFalloff(0.f);
-	Fog->SetFogMaxOpacity(bActive ? FMath::Max(FogOpacity, static_cast<float>(1.0 - BarrierTransmission)) : FogOpacity);
-	// Past the far terrain's range there is only sky, which keeps its own color instead of the haze's.
+	// The haze is the sky's (FVoxelSkyHaze): far land fades into the sky atmosphere's own light behind it, building up
+	// from the camera to leave ReachLight at the reach, from any height. Under rock the cave fog hides everything far,
+	// so the haze fades out with the open air, and in thick weather the weather's fog hides it in its own color.
+	Haze.End = bActive ? static_cast<float>(Range) : 0.f;
+	Haze.EndLight = bActive ? FMath::Lerp(1.f, ReachLight, Open * HazeShareOf(WeatherFog)) : 1.f;
+	Fog->SetSecondFogDensity(0.f);
+	Fog->SetFogMaxOpacity(FogOpacity);
+	// Past the far terrain's range there is only sky, which keeps its own color instead of the fog's.
 	Fog->SetFogCutoffDistance(bActive ? static_cast<float>(Range * 100.0 * 1.05) : FogCutoff);
 	Fog->SetEndDistance(bActive ? 0.f : FogEnd);
 }

@@ -1,0 +1,19 @@
+{
+  "id": "voxeltech:raw_mutton",
+  "name": "Raw Mutton",
+  "stack": 64,
+  "model": {
+    "size": [15, 4, 9],
+    "colors": { "meat_dark": "#b34a4f", "meat": "#cd6469", "meat_light": "#df7f82", "fat": "#f0e2cf", "bone_dark": "#cfc4a8", "bone": "#ece4d2", "marble": "#f0e2cf" },
+    "steps": [
+      { "box": { "from": [1, 0, 0], "to": [7, 2, 8], "color": "meat" } },
+      { "box": { "from": [0, 0, 1], "to": [8, 2, 7], "color": "meat" } },
+      { "box": { "from": [2, 3, 2], "to": [6, 3, 5], "color": "meat" } },
+      { "box": { "from": [1, 2, 7], "to": [7, 2, 8], "color": "fat" } },
+      { "box": { "from": [9, 1, 3], "to": [13, 2, 4], "color": "bone" } },
+      { "box": { "from": [14, 0, 2], "to": [14, 3, 5], "color": "bone" } },
+      { "noise": { "colors": ["meat_dark", "meat", "meat", "meat_light"], "scale": 1.5, "seed": 7020, "only": ["meat"] } },
+      { "noise": { "colors": ["meat", "meat", "marble", "meat"], "scale": 1.3, "seed": 7022, "from": [2, 3, 2], "to": [6, 3, 5] } }
+    ]
+  }
+}

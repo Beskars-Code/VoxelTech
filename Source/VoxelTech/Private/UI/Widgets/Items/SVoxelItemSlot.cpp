@@ -2,11 +2,15 @@
 
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/Texture2D.h"
+#include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Gameplay/VoxelGameplayCore.h"
+#include "Gameplay/VoxelGameplaySubsystem.h"
 #include "Items/VoxelItemsSubsystem.h"
 #include "Styling/CoreStyle.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/SVoxelBevel.h"
+#include "UI/Widgets/SVoxelProgressBar.h"
 #include "UI/Widgets/SVoxelTooltip.h"
 #include "UI/Widgets/Items/VoxelItemDragOperation.h"
 #include "Widgets/Images/SImage.h"
@@ -18,6 +22,14 @@
 namespace
 {
 	/** The white frame of the selected slot, like the HUD hotbar's slot in hand, drawn over the slot's edge. */
+	/** The tool an item is, or unset for an item that is not a tool. */
+	TOptional<FVoxelToolInfo> ToolOf(const UVoxelItemsSubsystem& Items, const FString& Item)
+	{
+		const FVoxelGameplayCore* Core = Items.GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
+		const TOptional<FVoxelItemInfo> Info = Core ? Core->Item(Item) : TOptional<FVoxelItemInfo>();
+		return Info ? Info->Tool : TOptional<FVoxelToolInfo>();
+	}
+
 	const FSlateBrush* SelectedFrameBrush()
 	{
 		static const FSlateRoundedBoxBrush Brush(FLinearColor::Transparent, FVector4(0.f, 0.f, 0.f, 0.f), FVoxelTheme::SelectedFrame(),
@@ -34,7 +46,8 @@ void SVoxelItemSlot::Construct(const FArguments& InArgs)
 	Slot = InArgs._Slot;
 	OnHovered = InArgs._OnHovered;
 	OnUnhovered = InArgs._OnUnhovered;
-	SetToolTip(SNew(SVoxelTooltip).Items(Items).Item(this, &SVoxelItemSlot::CurrentItem));
+	OnClicked = InArgs._OnClicked;
+	SetToolTip(SNew(SVoxelTooltip).Items(Items).Item(this, &SVoxelItemSlot::CurrentItem).Wear(this, &SVoxelItemSlot::CurrentWear));
 
 	const float Side = FVoxelTheme::Px(FVoxelTheme::SlotPixels);
 	const float Edge = FVoxelTheme::Px(FVoxelTheme::EdgePixels);
@@ -113,12 +126,42 @@ TSharedRef<SWidget> SVoxelItemSlot::BuildStack()
 			[
 				SNew(SImage).Image(this, &SVoxelItemSlot::IconBrush)
 			]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, FVoxelTheme::Px(FVoxelTheme::DurabilityInsetPixels))
+			[
+				BuildDurability()
+			]
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom)
 			[
 				SNew(STextBlock)
 				.Text(this, &SVoxelItemSlot::CountText)
 				.TextStyle(&FVoxelTheme::LabelText())
 				.ColorAndOpacity(FVoxelTheme::CountText())
+			]
+		];
+}
+
+TSharedRef<SWidget> SVoxelItemSlot::BuildDurability()
+{
+	// Like Minecraft's: a dark track over the bottom of the icon, its top row green while new and red when nearly spent.
+	return SNew(SBox)
+		.WidthOverride(FVoxelTheme::Px(FVoxelTheme::DurabilityWidthPixels))
+		.HeightOverride(FVoxelTheme::Px(FVoxelTheme::DurabilityTrackPixels))
+		.Visibility_Lambda([this]() { return DurabilityLeft() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+		[
+			SNew(SOverlay)
+			+ SOverlay::Slot()
+			[
+				SNew(SImage).Image(FCoreStyle::Get().GetBrush("GenericWhiteBox")).ColorAndOpacity(FVoxelTheme::DurabilityTrack())
+			]
+			+ SOverlay::Slot().VAlign(VAlign_Top)
+			[
+				SNew(SVoxelProgressBar)
+				.Thickness(FVoxelTheme::DurabilityLinePixels)
+				.Done_Lambda([this]() { return DurabilityLeft().Get(1.f); })
+				.Color_Lambda([this]()
+				{
+					return FLinearColor::LerpUsingHSV(FVoxelTheme::DurabilityWorn(), FVoxelTheme::DurabilityNew(), DurabilityLeft().Get(1.f));
+				})
 			]
 		];
 }
@@ -152,7 +195,7 @@ FReply SVoxelItemSlot::OnMouseButtonUp(const FGeometry& MyGeometry, const FPoint
 		return FReply::Unhandled();
 	}
 	bPressed = false;
-	QuickMove();
+	Click();
 	return FReply::Handled();
 }
 
@@ -223,6 +266,24 @@ FText SVoxelItemSlot::CountText() const
 	return Stack && Stack->Count > 1 ? FText::AsNumber(Stack->Count) : FText::GetEmpty();
 }
 
+uint32 SVoxelItemSlot::CurrentWear() const
+{
+	const FItemStackType* Stack = CurrentStack();
+	return Stack ? Stack->Wear : 0;
+}
+
+TOptional<float> SVoxelItemSlot::DurabilityLeft() const
+{
+	// Most stacks are not worn: those never ask the definitions.
+	const FItemStackType* Stack = CurrentStack();
+	if (!Stack || Stack->Wear == 0)
+	{
+		return {};
+	}
+	const TOptional<FVoxelToolInfo> Tool = ToolOf(*Items, Stack->Item);
+	return Tool && Tool->Durability > 0 ? TOptional<float>(static_cast<float>(Tool->UsesLeft(Stack->Wear)) / Tool->Durability) : TOptional<float>();
+}
+
 EVisibility SVoxelItemSlot::EmptyLabelVisibility() const
 {
 	return CurrentItem().IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
@@ -241,14 +302,20 @@ bool SVoxelItemSlot::IsDragSource() const
 	return Drag && Drag->IsOfType<FVoxelItemDragOperation>() && StaticCastSharedPtr<FVoxelItemDragOperation>(Drag)->IsFrom(Container.Get(), Slot);
 }
 
-void SVoxelItemSlot::QuickMove() const
+void SVoxelItemSlot::Click() const
 {
 	const TOptional<uint64> Id = Container.Get();
 	UVoxelItemsSubsystem* ItemsSubsystem = Items.Get();
-	if (Id && ItemsSubsystem && CurrentStack())
+	if (!Id || !ItemsSubsystem || !CurrentStack())
 	{
-		ItemsSubsystem->QuickMove(*Id, Slot);
+		return;
 	}
+	if (OnClicked.IsBound())
+	{
+		OnClicked.Execute();
+		return;
+	}
+	ItemsSubsystem->QuickMove(*Id, Slot);
 }
 
 void SVoxelItemSlot::Split() const

@@ -4,6 +4,9 @@
 //! (`spacetimedb/src/items/`).
 
 mod item_type;
+mod stacking;
 
 pub(crate) use item_type::{block_item, check_fluid_containers, parse_item};
-pub use item_type::{BLOCK_STACK, HeldFluid, ItemType, LARGEST_STACK};
+pub use item_type::{HeldFluid, ItemType};
+pub(crate) use stacking::StackFile;
+pub use stacking::{FULL_STACK, LARGEST_STACK, Stacking, slot_limit};

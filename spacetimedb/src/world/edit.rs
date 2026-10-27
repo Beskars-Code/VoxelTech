@@ -8,40 +8,42 @@ use content::{BlockType, Variant, WorldType};
 use spacetimedb::{Identity, ReducerContext};
 
 use super::body::hitbox;
+use super::breaking::{check_break, forget_breaking_at, stop_breaking};
 use super::facing::{Facing, along};
 use super::fluids::wake_around;
-use super::footprint::{cells_of, put_whole, remove_whole, whole_at};
+use super::footprint::{Whole, cells_of, put_whole, remove_whole, whole_at};
 use super::hanging::break_hanging;
 use super::section::{block_at, is_generated};
 use super::world_type_of;
 use crate::block_palette::{number_of, variant_of};
 use crate::definitions::content;
-use crate::items::{give_items, hotbar_item, take_one_from_hotbar};
+use crate::items::{hotbar_item, take_one_from_hotbar};
+use crate::machines::{block_placed, block_removed};
 use crate::players::{GameMode, PlayerLocation, abilities_of, location_of, online_players};
 
 /// How far from a player's eyes they can reach a block's center, in blocks.
 /// The game aims at 5; the rest allows for its reported position lagging behind.
 const REACH: f64 = 6.0;
 
-/// Breaks the block one of whose cells is at (x, y, z): all its cells go, and in survival the caller gets one.
+/// Breaks the block one of whose cells is at (x, y, z): all its cells go. In survival the server decides with the
+/// tool in hotbar slot `hotbar_slot` (`breaking.rs`): the break must not come too soon, what the block drops falls
+/// where it was when the tool harvests it, and the tool wears. In creative it goes at once and drops nothing.
 #[spacetimedb::reducer]
-pub fn break_block(ctx: &ReducerContext, x: i64, y: i64, z: i64) -> Result<(), String> {
+pub fn break_block(ctx: &ReducerContext, x: i64, y: i64, z: i64, hotbar_slot: u32) -> Result<(), String> {
     let at = [x, y, z];
     let world_id = within_reach(ctx, at)?.world_id;
     let whole = whole_at(ctx, world_id, at).ok_or("there is no block there")?;
-    let block = whole.block;
-    if block.liquid() {
-        return Err(format!("{} cannot be broken", block.name));
+    if whole.block.liquid() {
+        return Err(format!("{} cannot be broken", whole.block.name));
     }
     let survival = abilities_of(ctx, ctx.sender()).game_mode == GameMode::Survival;
-    if survival {
-        if block.hardness.is_unbreakable() {
-            return Err(format!("{} cannot be broken", block.name));
-        }
-        give_items(ctx, ctx.sender(), whole.variant.id.as_str(), 1)?;
+    let harvest = survival.then(|| check_break(ctx, world_id, &whole, hotbar_slot)).transpose()?;
+    let gone = remove_block(ctx, world_id, &whole);
+    stop_breaking(ctx);
+    if let Some(harvest) = harvest {
+        harvest.finish(ctx, world_id, &whole);
     }
-    let gone = remove_whole(ctx, world_id, &whole);
-    let broken = break_hanging(ctx, world_id, gone.clone(), survival.then_some(ctx.sender()))?;
+    let broken = break_hanging(ctx, world_id, gone.clone(), survival);
     wake_around(ctx, world_id, &[gone, broken].concat());
     Ok(())
 }
@@ -74,7 +76,8 @@ pub fn place_block(ctx: &ReducerContext, x: i64, y: i64, z: i64, face: Facing, h
     // (sugar cane above the cane replaced) breaks unless the new block holds it.
     let gone = remove_overlapped(ctx, world_id, &cells);
     put_whole(ctx, world_id, at, number, block, facing);
-    let broken = break_hanging(ctx, world_id, gone.clone(), survival.then_some(ctx.sender()))?;
+    placed_here(ctx, world_id, at, number, &cells);
+    let broken = break_hanging(ctx, world_id, gone.clone(), survival);
     wake_around(ctx, world_id, &[cells, gone, broken].concat());
     Ok(())
 }
@@ -99,9 +102,10 @@ pub fn put_block(ctx: &ReducerContext, world_id: u32, at: [i64; 3], variant: Opt
     let mut gone = remove_overlapped(ctx, world_id, &cells);
     if let Some((number, block, _)) = placed {
         put_whole(ctx, world_id, at, number, block, facing);
+        placed_here(ctx, world_id, at, number, &cells);
     }
     gone.extend(cells);
-    let broken = break_hanging(ctx, world_id, gone.clone(), None)?;
+    let broken = break_hanging(ctx, world_id, gone.clone(), false);
     wake_around(ctx, world_id, &[gone, broken].concat());
     Ok(())
 }
@@ -109,7 +113,26 @@ pub fn put_block(ctx: &ReducerContext, world_id: u32, at: [i64; 3], variant: Opt
 /// Removes every block holding one of `cells`, whole, and gives where they were.
 fn remove_overlapped(ctx: &ReducerContext, world_id: u32, cells: &[[i64; 3]]) -> Vec<[i64; 3]> {
     let wholes: Vec<_> = cells.iter().filter_map(|&cell| whole_at(ctx, world_id, cell)).collect();
-    wholes.iter().flat_map(|whole| remove_whole(ctx, world_id, whole)).collect()
+    wholes.iter().flat_map(|whole| remove_block(ctx, world_id, whole)).collect()
+}
+
+/// Removes a placed block whole, and what it opens with it (its slots spill where it stood); gives the cells it
+/// emptied. Every way a block is broken or replaced by a block goes through here (fluids only wash plants away).
+/// Whoever was breaking it starts over on what comes next.
+pub(super) fn remove_block(ctx: &ReducerContext, world_id: u32, whole: &Whole) -> Vec<[i64; 3]> {
+    let gone = remove_whole(ctx, world_id, whole);
+    let cells: Vec<[i64; 3]> = whole.cells().into_iter().map(|(_, cell)| cell).collect();
+    forget_breaking_at(ctx, world_id, &cells);
+    block_removed(ctx, world_id, whole.origin);
+    gone
+}
+
+/// After a block of palette number `number` was placed at `at`, taking `cells`: nobody's earlier breaking there
+/// counts, and the machines hear of it.
+fn placed_here(ctx: &ReducerContext, world_id: u32, at: [i64; 3], number: u16, cells: &[[i64; 3]]) {
+    forget_breaking_at(ctx, world_id, cells);
+    let (variant, _) = block_of(ctx, number).expect("a variant just placed has a palette number");
+    block_placed(ctx, world_id, at, variant);
 }
 
 /// The palette number and block type of a variant an operator sets facing `facing`, once it may face that way.
@@ -187,6 +210,14 @@ pub fn standing_cell(ctx: &ReducerContext, at: [i64; 3]) -> Result<u32, String> 
         return Err("it needs solid ground to stand on".to_string());
     }
     Ok(world_id)
+}
+
+/// Refuses a block at `at` in a world unless it is in the caller's world and within their reach, as for breaking it.
+pub fn check_reach(ctx: &ReducerContext, world_id: u32, at: [i64; 3]) -> Result<(), String> {
+    if within_reach(ctx, at)?.world_id != world_id {
+        return Err("that block is in another world".to_string());
+    }
+    Ok(())
 }
 
 /// The caller's location, when the block is inside their world and within their reach.

@@ -1,0 +1,8 @@
+{
+  "id": "voxeltech:chest",
+  "station": "workbench",
+  "pattern": ["PPP", "P P", "PPP"],
+  "key": { "P": "#c:planks" },
+  "result": { "item": "voxeltech:chest", "count": 1 },
+  "seconds": 2
+}

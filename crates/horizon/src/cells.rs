@@ -51,7 +51,7 @@ impl Cells {
             for x in 0..SIDE {
                 let (cell_x, cell_z) = (west + (x as i64 - 1) * cell, north + (z as i64 - 1) * cell);
                 count += column.read(source, table, (cell_x, cell_z), sampling, chunks.as_mut())?;
-                column.store(table, cell, (x, z), &mut blocks, &mut insets);
+                column.write(table, cell, (x, z), &mut blocks, &mut insets);
                 detail_error = detail_error.max(column.detail_error_at(x, z));
             }
         }
@@ -189,12 +189,20 @@ impl Column {
         }
         let standing = if cell <= OWN_GROUND_CELLS { Standing::OnOwnGround } else { Standing::OnSampleGround };
         let runs = source.shapes_over((origin.0, origin.1, cell), sampling.sample_at(origin, 0), standing, table, &mut self.votes)?;
-        self.add(&runs, cell, source.height, table);
+        self.store(&runs, cell, source.height, table);
         Some(())
     }
 
+    /// Adds runs to the cells, their tops counting in the cell's height variation (`detail_error`).
     fn add(&mut self, runs: &[Run], cell: i64, height: i32, table: &BlockTable) {
         self.observe_runs(runs, table);
+        self.store(runs, cell, height, table);
+    }
+
+    /// Adds runs to the cells without counting their tops in the cell's height variation. Trees and rocks over a coarse
+    /// cell draw as their crowns, but a finer tile would not draw the gaps between crowns much truer, so they must not
+    /// make a forest's tiles finer: counted, every forest wanted the finest tiles out to several kilometers.
+    fn store(&mut self, runs: &[Run], cell: i64, height: i32, table: &BlockTable) {
         if cell == 1 { self.add_canonical(runs, height, table); return; }
         self.add_coarse(runs, cell, height, table);
     }
@@ -229,7 +237,7 @@ impl Column {
     }
 
     /// Writes the column into the padded `blocks` at padded `(x, z)`, and a liquid cell's inset into `insets`.
-    fn store(&self, table: &BlockTable, cell: i64, (x, z): (usize, usize), blocks: &mut [BlockKey], insets: &mut [u16]) {
+    fn write(&self, table: &BlockTable, cell: i64, (x, z): (usize, usize), blocks: &mut [BlockKey], insets: &mut [u16]) {
         for (row, &number) in self.numbers.iter().enumerate() {
             let index = (row + 1) * LAYER + z * SIDE + x;
             blocks[index] = number;

@@ -140,7 +140,10 @@ FReply SVoxelItemEntry::OnDragDetected(const FGeometry& MyGeometry, const FPoint
 	{
 		return FReply::Unhandled();
 	}
-	return FReply::Handled().BeginDragDrop(FVoxelItemDragOperation::New(*this, {}, Shown, ItemsSubsystem->ItemIcon(Shown), ItemsSubsystem->StackSize(Shown),
+	// Creative gives a full stack of the player's slots; the ghost shows as many.
+	const TOptional<uint64> Hotbar = ItemsSubsystem->FindContainer(EContainerKindType::Hotbar);
+	const int32 FullStack = Hotbar ? ItemsSubsystem->SlotLimit(Shown, *Hotbar) : 1;
+	return FReply::Handled().BeginDragDrop(FVoxelItemDragOperation::New(*this, {}, Shown, ItemsSubsystem->ItemIcon(Shown), FullStack,
 		MyGeometry, MouseEvent));
 }
 

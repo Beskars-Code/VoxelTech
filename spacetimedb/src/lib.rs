@@ -8,6 +8,7 @@ mod crafting;
 mod creatures;
 mod definitions;
 mod items;
+mod machines;
 mod players;
 mod server_owner;
 mod sky;

@@ -61,6 +61,10 @@
         ],
         "weight": 5
       }
+    ],
+    "drops": [
+      { "item": "voxeltech:raw_dodo", "count": [1, 2] },
+      { "item": "voxeltech:feather", "count": [1, 2] }
     ]
   }
 }

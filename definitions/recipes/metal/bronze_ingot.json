@@ -1,0 +1,10 @@
+{
+  "id": "voxeltech:bronze_ingot",
+  "station": "workbench",
+  "ingredients": [
+    { "item": "#c:ingots/copper", "count": 3 },
+    { "item": "#c:ingots/tin", "count": 1 }
+  ],
+  "result": { "item": "voxeltech:bronze_ingot", "count": 4 },
+  "seconds": 2
+}

@@ -27,6 +27,8 @@ struct FVoxelSkyWeather
 	uint32 Seed = 0;
 	/** The temperature where the camera is (the weather's scale: 0.3 is 0 C): the aurora shows over cold places. */
 	float Temperature = 0.5f;
+	/** The haze far land fades into, from the weather's fog (UVoxelFogAndCloudsComponent). */
+	FVoxelSkyHaze Haze;
 };
 
 /**

@@ -1,7 +1,7 @@
 // The voxel sky (Source/VoxelSkyRendering), drawn over Unreal's sky and fog and before the water, translucency and the
-// sun's light shafts: on sky pixels the stars, the aurora and the sun and moons as balls of cubes; then, over sky and
-// terrain alike, the blocky clouds between the camera and the scene. Returns what it adds in front and how much of
-// the scene still shows (the pass blends One, SourceAlpha).
+// sun's light shafts: on sky pixels the stars, the aurora and the sun and moons as balls of cubes; on land, the haze
+// far land fades into; then, over sky and land alike, the blocky clouds between the camera and the scene. Returns what
+// it adds in front and how much of the scene still shows (the pass blends One, SourceAlpha).
 
 #include "/Engine/Private/Common.ush"
 #include "/Engine/Private/DeferredShadingCommon.ush"
@@ -12,6 +12,7 @@
 #include "VoxelSkyStars.ush"
 #include "VoxelSkyAurora.ush"
 #include "VoxelSkyBodies.ush"
+#include "VoxelSkyHaze.ush"
 
 float Seconds;
 
@@ -27,13 +28,26 @@ void SkyPS(float4 SvPosition : SV_POSITION, out float4 OutColor : SV_Target0)
 	const float Jitter = InterleavedGradientNoise(SvPosition.xy, View.StateFrameIndexMod8);
 
 	float3 Behind = 0;
+	float Haze = 1;
 	if (bSky)
 	{
 		// How wide a pixel looks at the middle of the screen (radians).
 		const float PixelAngle = 2.0 / (View.ViewToClip[1][1] * View.ViewSizeAndInvSize.y);
 		Behind = StarLight(Way, PixelAngle, Seconds) + AuroraLight(Way, Seconds, Jitter) + BodiesLight(Way, Seconds);
+		const float Beyond = HazeBeyondReach();
+		if (Beyond > 0)
+		{
+			const FSkyAtmosphereSeen Air = SeeSkyAtmosphere(Way);
+			Haze = Air.bGround ? 1 - Beyond : 1;
+			Behind += Air.bGround ? Air.Light * Beyond : 0;
+		}
+	}
+	else
+	{
+		Haze = HazeTransmittance(SceneDistance);
+		Behind = Haze < 1 ? SeeSkyAtmosphere(Way).Light * (1 - Haze) : 0;
 	}
 	const FCloudSeen Clouds = MarchClouds(SkyBlockAxes(Way), SceneDistance, Jitter);
 	// Scene color is stored pre-exposed.
-	OutColor = float4((Behind * Clouds.Transmittance + Clouds.Light) * View.PreExposure, Clouds.Transmittance);
+	OutColor = float4((Behind * Clouds.Transmittance + Clouds.Light) * View.PreExposure, Haze * Clouds.Transmittance);
 }

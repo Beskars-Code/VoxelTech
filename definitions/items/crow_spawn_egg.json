@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:crow_spawn_egg",
   "name": "Crow Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:crow",
   "model": {
     "size": [

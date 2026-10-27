@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:burn_charcoal",
+  "machine": "voxeltech:furnace",
+  "inputs": [{ "item": "#c:logs", "count": 1 }],
+  "outputs": [{ "item": "voxeltech:charcoal", "count": 1 }],
+  "seconds": 10
+}

@@ -16,16 +16,19 @@ struct VOXELTECH_API FAttackCreatureArgs
     // NOTE: uint64 field not exposed to Blueprint due to non-blueprintable elements
     uint64 CreatureId = 0;
 
+    // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
+    uint32 HotbarSlot = 0;
+
     FAttackCreatureArgs() = default;
 
-    FAttackCreatureArgs(const uint64& InCreatureId)
-        : CreatureId(InCreatureId)
+    FAttackCreatureArgs(const uint64& InCreatureId, const uint32& InHotbarSlot)
+        : CreatureId(InCreatureId), HotbarSlot(InHotbarSlot)
     {}
 
 
     FORCEINLINE bool operator==(const FAttackCreatureArgs& Other) const
     {
-        return CreatureId == Other.CreatureId;
+        return CreatureId == Other.CreatureId && HotbarSlot == Other.HotbarSlot;
     }
     FORCEINLINE bool operator!=(const FAttackCreatureArgs& Other) const
     {
@@ -35,7 +38,7 @@ struct VOXELTECH_API FAttackCreatureArgs
 
 namespace UE::SpacetimeDB
 {
-    UE_SPACETIMEDB_STRUCT(FAttackCreatureArgs, CreatureId);
+    UE_SPACETIMEDB_STRUCT(FAttackCreatureArgs, CreatureId, HotbarSlot);
 }
 
 // Reducer class for internal dispatching
@@ -47,6 +50,8 @@ class VOXELTECH_API UAttackCreatureReducer : public UReducerBase
 public:
     // NOTE: uint64 field not exposed to Blueprint due to non-blueprintable elements
     uint64 CreatureId = 0;
+    // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
+    uint32 HotbarSlot = 0;
 
 };
 

@@ -46,11 +46,12 @@ namespace
 void SVoxelTab::Construct(const FArguments& InArgs)
 {
 	OnClicked = InArgs._OnClicked;
+	Usable = InArgs._Usable;
 	const TAttribute<bool> Selected = InArgs._Selected;
 	const TAttribute<bool> Danger = InArgs._Danger;
 	auto LookNow = [this, Selected, Danger]()
 	{
-		if (!IsEnabled())
+		if (!IsEnabled() || !Usable.Get())
 		{
 			return EVoxelButtonLook::Disabled;
 		}
@@ -82,7 +83,7 @@ void SVoxelTab::Construct(const FArguments& InArgs)
 			.TextStyle(&FVoxelTheme::BodyText())
 			.ColorAndOpacity_Lambda([this, Danger]()
 			{
-				if (!IsEnabled())
+				if (!IsEnabled() || !Usable.Get())
 				{
 					return FVoxelTheme::FaintText();
 				}
@@ -98,6 +99,10 @@ FReply SVoxelTab::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerE
 	if (MouseEvent.GetEffectingButton() != EKeys::LeftMouseButton)
 	{
 		return FReply::Unhandled();
+	}
+	if (!Usable.Get())
+	{
+		return FReply::Handled();
 	}
 	// Set first: the click may close the screen this button is on.
 	bHeld = true;

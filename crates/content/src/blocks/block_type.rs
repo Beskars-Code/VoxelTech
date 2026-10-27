@@ -12,7 +12,9 @@ use super::light::BlockLight;
 use super::placement::Placement;
 use super::rotation::BlockRotation;
 use super::surface::Surfaces;
+use super::uses::Opens;
 use crate::fluids::{Fluid, FluidState};
+use crate::harvest::{Harvest, ItemDrop};
 use crate::model::{DetailsDefinition, ModelDefinition};
 
 /// A namespaced block ID such as `voxeltech:log`. Both parts use only
@@ -175,4 +177,12 @@ pub struct Variant {
     pub surfaces: Surfaces,
     /// For a fluid's variant, the state of a cell holding it (a source, flowing 3); `None` for other blocks.
     pub fluid: Option<FluidState>,
+    /// The tool it wants (`harvest::break_time`, `harvests`): its own, else its block's; `None` when any tool does.
+    pub harvest: Option<Harvest>,
+    /// What breaking it gives when harvested: its own, else its block's, else one of itself. Fluids drop nothing.
+    pub drops: Vec<ItemDrop>,
+    /// Seconds its item burns as fuel: its own, else its block's.
+    pub(crate) fuel: Option<f32>,
+    /// What right click on it opens: its own, else its block's.
+    pub opens: Option<Opens>,
 }

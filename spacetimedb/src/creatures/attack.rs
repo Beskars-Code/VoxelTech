@@ -11,11 +11,12 @@ use super::senses::{Palette, WorldSenses};
 use super::think::{apply, living};
 use super::creature;
 use crate::definitions::content;
+use crate::items::held_tool;
 use crate::players::location_of;
 use crate::sky::utc;
 use crate::world::world_type_of;
 
-/// Health a bare hand takes per hit. Later a held item's damage.
+/// Health a bare hand (or an item that is not a tool) takes per hit; a tool takes its own `damage`, never less.
 const FIST_DAMAGE: f32 = 5.0;
 /// How far from a player's eyes a creature's hitbox may be to hit it, in blocks: a little past the
 /// game's reach, for the time the click takes to arrive.
@@ -23,9 +24,10 @@ const REACH: f64 = 5.5;
 /// How long a dead creature lies tipped over before it goes, in seconds.
 const DYING: f64 = 1.5;
 
-/// The caller hits creature `creature_id`.
+/// The caller hits creature `creature_id` with what is in hotbar slot `hotbar_slot`: a tool hits with its damage
+/// and wears by one use per hit that lands (in survival), anything else hits as a bare hand.
 #[spacetimedb::reducer]
-pub fn attack_creature(ctx: &ReducerContext, creature_id: u64) -> Result<(), String> {
+pub fn attack_creature(ctx: &ReducerContext, creature_id: u64, hotbar_slot: u32) -> Result<(), String> {
     let location = location_of(ctx, ctx.sender()).ok_or("the server does not know where you are yet")?;
     let creature = ctx.db.creature().id().find(creature_id).ok_or("that creature is gone")?;
     let route = ctx.db.creature_route().creature_id().find(creature_id).ok_or("that creature is gone")?;
@@ -53,7 +55,12 @@ pub fn attack_creature(ctx: &ReducerContext, creature_id: u64) -> Result<(), Str
     let attacker = behavior::Senses::players(&senses).iter().find(|player| player.id == player_id(ctx.sender())).copied().ok_or("you are not in this world")?;
     let brain = Creature { entity, life, physics: &world_type.physics, home: [creature.x, creature.y, creature.z], at, heading_to: route.end(), yaw: route.yaw, watching: route.watching.map(player_id) };
     let mut mind = row.mind();
-    let Some(hurt) = behavior::hurt(&senses, &brain, &mut mind, &attacker, FIST_DAMAGE, utc(now)) else { return Ok(()) };
+    let tool = held_tool(ctx, ctx.sender(), hotbar_slot)?;
+    let damage = tool.as_ref().map_or(FIST_DAMAGE, |held| held.tool.damage.max(FIST_DAMAGE));
+    let Some(hurt) = behavior::hurt(&senses, &brain, &mut mind, &attacker, damage, utc(now)) else { return Ok(()) };
+    if let Some(tool) = tool {
+        tool.use_once(ctx);
+    }
     let route = CreatureRoute { hurts: route.hurts.wrapping_add(1), dying: hurt.died, ..route };
     if hurt.died {
         mind.goal = "dying".to_string();

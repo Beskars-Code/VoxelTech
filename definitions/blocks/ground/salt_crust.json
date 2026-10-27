@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:salt_crust",
   "name": "Salt Crust",
+  "hardness": 0.75,
+  "harvest": { "tool": "shovel", "level": 0 },
   "blends_with": ["voxeltech:sand", "voxeltech:white_sand"],
   "surface": {
     "preset": "voxeltech:soil",

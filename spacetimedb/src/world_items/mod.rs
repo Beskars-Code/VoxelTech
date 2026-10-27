@@ -1,29 +1,31 @@
-//! Items lying in the world: dropped by a player (`drop_item`), and later a
-//! broken block's item, a creature's loot or a chest that spills. Each source
-//! makes one call to `spawn`, which lets the item fall onto the ground and
-//! joins it to the same item lying there. A player picks up what lies near
+//! Items lying in the world: dropped by a player (`drop_item`), what a broken
+//! block or a killed creature drops (`loot.rs`), and what a removed chest or
+//! furnace held. Each source makes one call to `spawn`, which lets the item
+//! fall onto the ground and joins it to the nearest pile of the same item
+//! lying near. A pile holds up to `u32::MAX`. A player picks up what lies near
 //! their feet as they move (`pickup.rs`), and what nobody picks up goes after
 //! five minutes (`despawn.rs`).
 
 mod despawn;
 mod drop;
+mod loot;
 mod pickup;
 
+pub use loot::spawn_loot;
 pub use pickup::pick_up_near;
 
 use std::time::Duration;
 
 use spacetimedb::{Identity, ReducerContext, Table, TimeDuration, Timestamp};
 
-use crate::definitions::content;
 use crate::world::resting_height;
 
 /// How long the player who threw an item waits before they can pick it back up; everyone else may at once.
 const THROWER_WAIT: Duration = Duration::from_secs(2);
 /// The side of the square cells items are found by, in blocks: wider than any reach around a point.
 const CELL: f64 = 4.0;
-/// How close a new item must land to the same item for the two to make one pile, in blocks.
-const MERGE: f64 = 1.0;
+/// How close a new item must land to a pile of the same item (at the same wear) to join it, in blocks.
+const MERGE: f64 = 3.0;
 
 /// Some items of one type lying on the ground of a world. `cell_x` and `cell_z` are the CELL-wide square it lies
 /// in, so what lies near a point is read from the squares around it alone.
@@ -51,48 +53,54 @@ pub struct WorldItem {
     /// The player who threw it, who cannot pick it back up before `thrower_waits_until`; `None` when nobody threw it.
     pub thrower: Option<Identity>,
     pub thrower_waits_until: Timestamp,
+    /// How many uses of a tool's durability are spent; 0 for anything else.
+    #[default(0)]
+    pub wear: u32,
 }
 
-/// Puts `count` of an item in a world at `at` (blocks), thrown by `thrower` if anyone: it falls straight down onto
-/// the first solid block below, or stays at `at` where that land is not stored. Landing within MERGE of the same
-/// item, it joins that pile when the two fit in one stack. Every source of items lying in the world calls this.
-pub fn spawn(ctx: &ReducerContext, world_id: u32, at: [f64; 3], item: &str, count: u32, thrower: Option<Identity>) {
+/// Puts `count` of an item at `wear` (0 unless it is a used tool) in a world at `at` (blocks), thrown by `thrower`
+/// if anyone: it falls straight down onto the first solid block below, or stays at `at` where that land is not
+/// stored. Landing within MERGE of a pile of the same item at the same wear that is not full, it joins the nearest,
+/// up to the most one pile counts (`u32::MAX`); the rest starts a new pile where it lands, so no item is lost. Every
+/// source of items lying in the world calls this.
+pub fn spawn(ctx: &ReducerContext, world_id: u32, at: [f64; 3], item: &str, count: u32, wear: u32, thrower: Option<Identity>) {
     let rest = [at[0], resting_height(ctx, world_id, at), at[2]];
     let thrower_waits_until = ctx.timestamp + TimeDuration::from(THROWER_WAIT);
-    match pile_to_join(ctx, world_id, rest, item, count) {
-        Some(pile) => {
-            let count = pile.count + count;
-            ctx.db.world_item().id().update(WorldItem { count, dropped_at: ctx.timestamp, thrower, thrower_waits_until, ..pile });
-        }
-        None => {
-            let [cell_x, cell_z] = cell_of(rest);
-            let [x, y, z] = rest;
-            let row = WorldItem {
-                id: 0,
-                world_id,
-                cell_x,
-                cell_z,
-                x,
-                y,
-                z,
-                item: item.to_string(),
-                count,
-                dropped_at: ctx.timestamp,
-                thrower,
-                thrower_waits_until,
-            };
-            ctx.db.world_item().insert(row);
-        }
+    let mut left = count;
+    if let Some(pile) = pile_to_join(ctx, world_id, rest, item, wear) {
+        let joined = left.min(u32::MAX - pile.count);
+        left -= joined;
+        ctx.db.world_item().id().update(WorldItem { count: pile.count + joined, dropped_at: ctx.timestamp, thrower, thrower_waits_until, ..pile });
+    }
+    if left > 0 {
+        let [cell_x, cell_z] = cell_of(rest);
+        let [x, y, z] = rest;
+        let row = WorldItem {
+            id: 0,
+            world_id,
+            cell_x,
+            cell_z,
+            x,
+            y,
+            z,
+            item: item.to_string(),
+            count: left,
+            dropped_at: ctx.timestamp,
+            thrower,
+            thrower_waits_until,
+            wear,
+        };
+        ctx.db.world_item().insert(row);
     }
     despawn::keep_running(ctx);
 }
 
-/// The same item lying within MERGE of `at` that `count` more still fit on, in one stack.
-fn pile_to_join(ctx: &ReducerContext, world_id: u32, at: [f64; 3], item: &str, count: u32) -> Option<WorldItem> {
-    let largest = content().item(item)?.stack;
+/// The nearest pile of the same item at the same wear lying within MERGE of `at` with room left.
+fn pile_to_join(ctx: &ReducerContext, world_id: u32, at: [f64; 3], item: &str, wear: u32) -> Option<WorldItem> {
     lying_near(ctx, world_id, at)
         .into_iter()
-        .find(|pile| pile.item == item && pile.count + count <= largest && distance_squared(pile, at) <= MERGE * MERGE)
+        .filter(|pile| pile.item == item && pile.wear == wear && pile.count < u32::MAX && distance_squared(pile, at) <= MERGE * MERGE)
+        .min_by(|one, other| distance_squared(one, at).total_cmp(&distance_squared(other, at)))
 }
 
 /// The items lying in the 3 by 3 cells around `at`: every item within CELL of it, and some farther.

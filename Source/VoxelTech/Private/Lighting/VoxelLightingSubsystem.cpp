@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "Entity/VoxelCreatureMeshComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Horizon/VoxelHorizonSubsystem.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Terrain/VoxelTerrainSubsystem.h"
 #include "UObject/UObjectIterator.h"
@@ -14,11 +15,11 @@ namespace
 	constexpr int32 Side = FVoxelTerrainCore::SectionBlocks;
 	/** Bodies within this many centimeters of the camera cast shadows (the voxel lighting's caster grid reaches 48 blocks). */
 	constexpr double CasterReach = 4800.0;
-	/** The voxel lighting reads the terrain's loaded sections and column surfaces. */
+	/** The voxel lighting reads the terrain's loaded sections and column surfaces, and far terrain's drawn tiles. */
 	class FTerrainLightSource final : public IVoxelLightSource
 	{
 	public:
-		explicit FTerrainLightSource(const UVoxelTerrainSubsystem& InTerrain) : Terrain(InTerrain) {}
+		FTerrainLightSource(const UVoxelTerrainSubsystem& InTerrain, const UVoxelHorizonSubsystem* InHorizon) : Terrain(InTerrain), Horizon(InHorizon) {}
 
 		virtual bool ReadSection(const FIntVector& Key, TArray<uint16>& OutBlocks) const override
 		{
@@ -38,6 +39,15 @@ namespace
 			return true;
 		}
 
+		virtual void ReadFarTops(const FIntRect& Blocks, TFunctionRef<void(const FVoxelLightFarPatch&)> Visit) const override
+		{
+			if (!Horizon) { return; }
+			Horizon->ReadDrawnTops(Blocks, [&Visit](const FVoxelHorizonTileKey& Key, TConstArrayView<uint16> Tops)
+			{
+				Visit(FVoxelLightFarPatch{Key.Blocks().Min, 1 << Key.Level, FVoxelHorizonTileKey::Cells, Tops});
+			});
+		}
+
 	private:
 		/** Where the sky stops shining straight down (the top solid block, leaves too, or liquid) and the ground under it. */
 		static FVoxelLightTops TopsOf(const FVoxelColumnSurface& Surface)
@@ -47,6 +57,7 @@ namespace
 		}
 
 		const UVoxelTerrainSubsystem& Terrain;
+		const UVoxelHorizonSubsystem* Horizon;
 	};
 
 	bool IsNearbyBody(const UVoxelCreatureMeshComponent& Body, const UWorld* World, const FVector& Camera)
@@ -167,5 +178,12 @@ void UVoxelLightingSubsystem::Tick(float DeltaTime)
 	const TOptional<FVector> Camera = CameraLocation();
 	if (!Light || !Found || !Found->GetCore() || !Camera) { return; }
 	GatherCasters(*Camera);
-	Light->Update(*Camera, FTerrainLightSource(*Found));
+	UVoxelHorizonSubsystem* Horizon = GetWorld()->GetSubsystem<UVoxelHorizonSubsystem>();
+	if (Horizon)
+	{
+		for (const FIntRect& Changed : Horizon->TakeDrawnChanges()) { Light->MarkFarChanged(Changed); }
+		const FVector2D Planet = Horizon->GetPlanet();
+		Light->SetPlanet(static_cast<float>(Planet.X), static_cast<float>(Planet.Y));
+	}
+	Light->Update(*Camera, FTerrainLightSource(*Found, Horizon));
 }

@@ -111,7 +111,7 @@ fn flow_in_world(ctx: &ReducerContext, world_id: u32, cells: &[[i64; 3]], palett
     }
     grid.save();
     // What stood on a plant the fluid washed away (sugar cane above its lowest cane) breaks too.
-    let broken = break_hanging(ctx, world_id, washed_away, None)?;
+    let broken = break_hanging(ctx, world_id, washed_away, false);
     wake_around(ctx, world_id, &broken);
     Ok(())
 }

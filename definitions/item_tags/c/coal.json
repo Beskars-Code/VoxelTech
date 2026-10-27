@@ -1,0 +1,5 @@
+{
+  "id": "c:coal",
+  "name": "Coal",
+  "values": ["voxeltech:coal", "voxeltech:charcoal"]
+}
