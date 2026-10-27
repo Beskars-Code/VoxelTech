@@ -65,7 +65,7 @@ TSharedRef<SWidget> SVoxelWorldStrip::MakeValue(FValue& Value, const FText& Name
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
-			SNew(STextBlock).TextStyle(&FVoxelTheme::SmallText()).Text_Lambda([&Value]() { return Value.Text; })
+			SNew(STextBlock).TextStyle(&FVoxelTheme::LabelText()).Text_Lambda([&Value]() { return Value.Text; })
 		];
 }
 
@@ -85,7 +85,7 @@ TSharedRef<SWidget> SVoxelWorldStrip::MakeWeather()
 TSharedRef<SWidget> SVoxelWorldStrip::MakeBiome()
 {
 	return SNew(STextBlock)
-		.TextStyle(&FVoxelTheme::SmallText())
+		.TextStyle(&FVoxelTheme::LabelText())
 		.Visibility_Lambda([this]() { return BiomeName.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
 		.Text_Lambda([this]() { return BiomeName; })
 		.ToolTip(SNew(SVoxelTooltip).Text(LOCTEXT("Biome", "Biome")));

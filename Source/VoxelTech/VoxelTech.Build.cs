@@ -32,5 +32,10 @@ public class VoxelTech : ModuleRules
 		PublicAdditionalLibraries.Add(Path.Combine(Crates, "target", "release", "voxeltech_bridge.lib"));
 		// Windows libraries the Rust standard library needs (from `cargo rustc -- --print native-static-libs`).
 		PublicSystemLibraries.AddRange(new string[] { "ntdll.lib", "userenv.lib", "ws2_32.lib", "dbghelp.lib" });
+
+		// The UI's two pixel fonts (Fonts/, SIL Open Font License), which FVoxelTheme loads by file path: not Unreal
+		// assets, so they are staged with the game here.
+		RuntimeDependencies.Add("$(ProjectDir)/Fonts/Silkscreen-Regular.ttf");
+		RuntimeDependencies.Add("$(ProjectDir)/Fonts/DotGothic16-Regular.ttf");
 	}
 }

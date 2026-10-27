@@ -29,7 +29,7 @@ void SVoxelChatBox::Construct(const FArguments& InArgs)
 	{
 		Inside->AddSlot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)[InArgs._Input.Widget];
 	}
-	// The newest line fades last, so the glass fades with it.
+	// The newest line fades last, so the plate fades with it.
 	ChildSlot
 	[
 		SNew(SBox)
@@ -38,10 +38,11 @@ void SVoxelChatBox::Construct(const FArguments& InArgs)
 		[
 			SNew(SVoxelBevel)
 			.Visibility_Lambda([this]() { return Opacity(0) > 0.f ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
-			.Style(EVoxelBevel::Flat)
+			.Style(EVoxelBevel::Raised)
 			.Blur(true)
 			.Opacity_Lambda([this]() { return Opacity(0); })
-			.Padding(FMargin(Gap))
+			// Inside the plate's own edge.
+			.Padding(FMargin(Gap + FVoxelTheme::Px(FVoxelTheme::EdgePixels)))
 			[
 				Inside
 			]

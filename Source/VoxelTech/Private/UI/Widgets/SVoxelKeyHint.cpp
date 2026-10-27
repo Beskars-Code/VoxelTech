@@ -14,16 +14,15 @@ void SVoxelKeyHint::Construct(const FArguments& InArgs)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
 			SNew(SVoxelBevel)
-			.Style(EVoxelBevel::Flat)
-			.Fill(FVoxelTheme::KeyFill())
+			.Style(EVoxelBevel::Key)
 			.Padding(FMargin(Padding * 2.f, 0.f))
 			[
-				SNew(STextBlock).Text(InArgs._Key).TextStyle(&FVoxelTheme::SmallText())
+				SNew(STextBlock).Text(InArgs._Key).TextStyle(&FVoxelTheme::LabelText())
 			]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(Padding * 2.f, 0.f, 0.f, 0.f)
 		[
-			SNew(STextBlock).Text(InArgs._Action).TextStyle(&FVoxelTheme::SmallText())
+			SNew(STextBlock).Text(InArgs._Action).TextStyle(&FVoxelTheme::BodyText()).ColorAndOpacity(FVoxelTheme::FaintText())
 		]
 	];
 }

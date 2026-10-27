@@ -78,7 +78,7 @@ void SVoxelLookPanel::Construct(const FArguments& InArgs)
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SNew(STextBlock)
-					.TextStyle(&FVoxelTheme::SmallText())
+					.TextStyle(&FVoxelTheme::BodyText())
 					.Text_Lambda([this]() { return Lines; })
 					.Visibility_Lambda([this]() { return Lines.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
 				]

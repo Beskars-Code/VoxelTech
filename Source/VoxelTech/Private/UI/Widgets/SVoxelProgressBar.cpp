@@ -5,6 +5,7 @@
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
 
 void SVoxelProgressBar::Construct(const FArguments& InArgs)
 {
@@ -36,9 +37,18 @@ void SVoxelProgressBar::Construct(const FArguments& InArgs)
 		SNew(SBox)
 		.HeightOverride(Thickness)
 		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(Filled)[Fill]
-			+ SHorizontalBox::Slot().FillWidth(Left)
+			SNew(SOverlay)
+			// The track, so the part not done yet still reads over any background.
+			+ SOverlay::Slot()
+			[
+				SNew(SImage).Image(FCoreStyle::Get().GetBrush("GenericWhiteBox")).ColorAndOpacity(FVoxelTheme::Outline().CopyWithNewOpacity(0.75f))
+			]
+			+ SOverlay::Slot()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(Filled)[Fill]
+				+ SHorizontalBox::Slot().FillWidth(Left)
+			]
 		]
 	];
 }

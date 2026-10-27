@@ -1,5 +1,6 @@
 #include "UI/Widgets/Items/SVoxelItemEntry.h"
 
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Items/VoxelItemsSubsystem.h"
 #include "Styling/CoreStyle.h"
 #include "UI/VoxelTheme.h"
@@ -10,6 +11,17 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
+
+namespace
+{
+	/** The refusal-colored frame of an ingredient the player does not carry enough of, drawn over the slot's edge. */
+	const FSlateBrush* MissingFrameBrush()
+	{
+		static const FSlateRoundedBoxBrush Brush(FLinearColor::Transparent, FVector4(0.f, 0.f, 0.f, 0.f), FVoxelTheme::RefusalText(),
+			FVoxelTheme::Px(FVoxelTheme::EdgePixels));
+		return &Brush;
+	}
+}
 
 void SVoxelItemEntry::Construct(const FArguments& InArgs)
 {
@@ -28,6 +40,8 @@ void SVoxelItemEntry::Construct(const FArguments& InArgs)
 	const float Side = FVoxelTheme::Px(InArgs._Big ? FVoxelTheme::OutputSlotPixels : FVoxelTheme::SlotPixels);
 	const float IconSide = FVoxelTheme::Px(InArgs._Big ? FVoxelTheme::OutputIconPixels : FVoxelTheme::IconPixels);
 	const TAttribute<int32> Count = InArgs._Count;
+	const TAttribute<EVisibility> MissingVisibility = TAttribute<EVisibility>::CreateLambda(
+		[Missing = InArgs._Missing]() { return Missing.Get() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; });
 	ChildSlot
 	[
 		SNew(SBox)
@@ -38,12 +52,20 @@ void SVoxelItemEntry::Construct(const FArguments& InArgs)
 			.Style(EVoxelBevel::Inset)
 			[
 				SNew(SOverlay)
+				// What lights the entry sits under the item, so the icon and its count stay clear.
+				+ SOverlay::Slot()
+				[
+					SNew(SImage)
+					.Image(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
+					.ColorAndOpacity(FVoxelTheme::HoverFill())
+					.Visibility_Lambda([this]() { return IsHovered() && !Item.Get().IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				]
 				+ SOverlay::Slot()
 				[
 					SNew(SImage)
 					.Image(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
 					.ColorAndOpacity(FVoxelTheme::MissingOverlay())
-					.Visibility_Lambda([Missing = InArgs._Missing]() { return Missing.Get() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+					.Visibility(MissingVisibility)
 				]
 				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 				[
@@ -52,23 +74,22 @@ void SVoxelItemEntry::Construct(const FArguments& InArgs)
 				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom)
 				[
 					SNew(STextBlock)
-					.TextStyle(&FVoxelTheme::BodyText())
+					.TextStyle(&FVoxelTheme::LabelText())
 					.ColorAndOpacity(FVoxelTheme::CountText())
 					.Text_Lambda([Count]() { return Count.Get() > 1 ? FText::AsNumber(Count.Get()) : FText::GetEmpty(); })
 				]
 				+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
 				[
 					SNew(STextBlock)
-					.TextStyle(&FVoxelTheme::SmallText())
+					.TextStyle(&FVoxelTheme::BodyText())
 					.Text(FText::FromString(TEXT("★")))
 					.Visibility(InArgs._Starred ? EVisibility::HitTestInvisible : EVisibility::Collapsed)
 				]
 				+ SOverlay::Slot()
 				[
 					SNew(SImage)
-					.Image(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
-					.ColorAndOpacity(FVoxelTheme::HoverOverlay())
-					.Visibility_Lambda([this]() { return IsHovered() && !Item.Get().IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+					.Image(MissingFrameBrush())
+					.Visibility(MissingVisibility)
 				]
 			]
 		]

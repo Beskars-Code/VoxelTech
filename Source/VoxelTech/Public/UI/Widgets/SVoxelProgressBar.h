@@ -5,7 +5,7 @@
 
 /**
  * A thin bar filling as something gets done, such as a craft, in the theme's progress color by default: from the
- * left, or standing (Orient_Vertical) from the bottom, such as a machine's fuel.
+ * left over a dark track, or standing (Orient_Vertical) from the bottom, such as a machine's fuel in its well.
  */
 class VOXELTECH_API SVoxelProgressBar : public SCompoundWidget
 {

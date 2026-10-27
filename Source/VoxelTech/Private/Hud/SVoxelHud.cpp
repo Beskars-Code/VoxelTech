@@ -1,6 +1,5 @@
 #include "Hud/SVoxelHud.h"
 
-#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Building/VoxelBuildingComponent.h"
 #include "Chat/SVoxelChatBox.h"
 #include "Crafting/SVoxelCraftQueue.h"
@@ -19,7 +18,6 @@
 #include "UI/Widgets/SVoxelBevel.h"
 #include "UI/Widgets/Items/SVoxelItemSlot.h"
 #include "Widgets/Images/SImage.h"
-#include "Widgets/Layout/SBackgroundBlur.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
@@ -36,6 +34,12 @@ namespace
 	const FSlateBrush* White()
 	{
 		return FCoreStyle::Get().GetBrush("GenericWhiteBox");
+	}
+
+	/** One of the aiming ring's four lines. */
+	TSharedRef<SWidget> RingLine()
+	{
+		return SNew(SImage).Image(White()).ColorAndOpacity(FVoxelTheme::Crosshair());
 	}
 }
 
@@ -82,7 +86,7 @@ void SVoxelHud::Construct(const FArguments& InArgs)
 				SNew(SVoxelStatBars).World(World)
 			]
 		]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(Margin)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(Corner)
 		[
 			SNew(SVoxelChatBox).World(World).Player(Player).Visibility(UnlessHidden())
 		]
@@ -106,14 +110,18 @@ void SVoxelHud::Construct(const FArguments& InArgs)
 TSharedRef<SWidget> SVoxelHud::BuildCrosshair() const
 {
 	const float Size = FVoxelTheme::Px(FVoxelTheme::CrosshairPixels);
-	// A box rounded into a circle, drawn as its outline only.
-	static const FSlateRoundedBoxBrush Ring(FLinearColor::Transparent, Size / 2.f, FVoxelTheme::Crosshair(), FVoxelTheme::Px(FVoxelTheme::CrosshairLinePixels), FVector2f(Size));
+	const float Pixel = FVoxelTheme::Px(1.f);
+	// Four lines of three GUI pixels, one on each side of the 5 by 5 box; the padding places each in it.
 	return SNew(SBox)
 		.WidthOverride(Size)
 		.HeightOverride(Size)
 		.Visibility(WhileAiming())
 		[
-			SNew(SImage).Image(&Ring)
+			SNew(SOverlay)
+			+ SOverlay::Slot().Padding(Pixel, 0.f, Pixel, 4.f * Pixel)[RingLine()]
+			+ SOverlay::Slot().Padding(Pixel, 4.f * Pixel, Pixel, 0.f)[RingLine()]
+			+ SOverlay::Slot().Padding(0.f, Pixel, 4.f * Pixel, Pixel)[RingLine()]
+			+ SOverlay::Slot().Padding(4.f * Pixel, Pixel, 0.f, Pixel)[RingLine()]
 		];
 }
 
@@ -151,7 +159,7 @@ TSharedRef<SWidget> SVoxelHud::BuildWorldCorner() const
 		[
 			SNew(SVoxelMinimap).World(World).Player(Player)
 		]
-		// No glass: the values' shadows keep them readable over the world.
+		// No plate: the values' shadows keep them readable over the world.
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Gap, 0.f, 0.f)
 		[
 			SNew(SVoxelWorldStrip).World(World).Columns(WorldColumns)
@@ -171,7 +179,7 @@ TSharedRef<SWidget> SVoxelHud::BuildWaitingMessage() const
 	};
 	return SNew(SVoxelBevel)
 		.Visibility_Lambda([WaitedSeconds]() { return WaitedSeconds() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-		.Style(EVoxelBevel::Flat)
+		.Style(EVoxelBevel::Raised)
 		.Blur(true)
 		.Padding(FMargin(FVoxelTheme::Px(FVoxelTheme::GapPixels)))
 		[
@@ -195,33 +203,27 @@ TSharedRef<SWidget> SVoxelHud::BuildHotbar() const
 	{
 		return WeakItems.IsValid() ? WeakItems->FindContainer(EContainerKindType::Hotbar) : TOptional<uint64>();
 	});
-	const float Frame = FVoxelTheme::Px(FVoxelTheme::SelectedFramePixels);
 	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
 	for (int32 Slot = 0; Slot < HotbarSlots; ++Slot)
 	{
 		const TWeakObjectPtr<UVoxelBuildingComponent> WeakBuilding = Building;
-		Row->AddSlot().AutoWidth()
+		// The slot in hand frames and lights itself; one GUI pixel between slots.
+		Row->AddSlot().AutoWidth().Padding(Slot > 0 ? FVoxelTheme::Px(1.f) : 0.f, 0.f, 0.f, 0.f)
 		[
-			SNew(SOverlay)
-			+ SOverlay::Slot()
-			[
-				SNew(SImage)
-				.Image(White())
-				.ColorAndOpacity(FVoxelTheme::SelectedFrame())
-				.Visibility_Lambda([WeakBuilding, Slot]()
-				{
-					return WeakBuilding.IsValid() && WeakBuilding->GetSelectedSlot() == Slot ? EVisibility::HitTestInvisible : EVisibility::Hidden;
-				})
-			]
-			+ SOverlay::Slot().Padding(Frame)
-			[
-				SNew(SVoxelItemSlot).Items(WeakItems).Container(Hotbar).Slot(static_cast<uint32>(Slot))
-			]
+			SNew(SVoxelItemSlot)
+			.Items(WeakItems)
+			.Container(Hotbar)
+			.Slot(static_cast<uint32>(Slot))
+			.Selected_Lambda([WeakBuilding, Slot]() { return WeakBuilding.IsValid() && WeakBuilding->GetSelectedSlot() == Slot; })
 		];
 	}
-	return SNew(SOverlay)
-		+ SOverlay::Slot()[SNew(SBackgroundBlur).BlurStrength(FVoxelTheme::BlurStrength)]
-		+ SOverlay::Slot()[Row];
+	return SNew(SVoxelBevel)
+		.Style(EVoxelBevel::Raised)
+		.Blur(true)
+		.Padding(FMargin(FVoxelTheme::Px(3.f)))
+		[
+			Row
+		];
 }
 
 TAttribute<EVisibility> SVoxelHud::UnlessCovered() const

@@ -9,6 +9,7 @@
 #include "History/VoxelHistorySubsystem.h"
 #include "Player/VoxelAbilitiesSubsystem.h"
 #include "UI/VoxelTheme.h"
+#include "UI/Widgets/SVoxelBevel.h"
 #include "UI/Widgets/Controls/SVoxelTab.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBox.h"
@@ -33,10 +34,14 @@ void SVoxelItemList::Construct(const FArguments& InArgs)
 		SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Gap)
 		[
-			SNew(SEditableTextBox)
-			.Style(&FVoxelTheme::InputStyle())
-			.HintText(LOCTEXT("Search", "Search... @blocks @items #tag"))
-			.OnTextChanged_Lambda([this](const FText& Text) { Search(Text.ToString()); })
+			SNew(SVoxelBevel)
+			.Style(EVoxelBevel::Inset)
+			[
+				SNew(SEditableTextBox)
+				.Style(&FVoxelTheme::InputStyle())
+				.HintText(LOCTEXT("Search", "Search... @blocks @items #tag"))
+				.OnTextChanged_Lambda([this](const FText& Text) { Search(Text.ToString()); })
+			]
 		]
 		// The entries take the height left, as many rows as fit (see Tick).
 		+ SVerticalBox::Slot().FillHeight(1.f)
@@ -55,7 +60,7 @@ void SVoxelItemList::Construct(const FArguments& InArgs)
 				[
 					SAssignNew(Empty, STextBlock)
 					.Visibility(EVisibility::HitTestInvisible)
-					.TextStyle(&FVoxelTheme::SmallText())
+					.TextStyle(&FVoxelTheme::BodyText())
 					.ColorAndOpacity(FVoxelTheme::FaintText())
 					.AutoWrapText(true)
 				]
@@ -114,7 +119,7 @@ TSharedRef<SWidget> SVoxelItemList::MakePager()
 		+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
 			SNew(STextBlock)
-			.TextStyle(&FVoxelTheme::BodyText())
+			.TextStyle(&FVoxelTheme::LabelText())
 			.Text_Lambda([this]() { return FText::Format(LOCTEXT("Page", "{0} / {1}"), Page + 1, Pages); })
 		]
 		+ SHorizontalBox::Slot().AutoWidth()

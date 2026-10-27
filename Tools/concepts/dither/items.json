@@ -1,0 +1,10 @@
+[
+  "voxeltech:grass_block", "voxeltech:dirt", "voxeltech:stone", "voxeltech:log/oak", "voxeltech:planks/oak",
+  "voxeltech:torch", "voxeltech:sand", "voxeltech:stick", "voxeltech:water_bucket", "voxeltech:flannel_shirt",
+  "voxeltech:jeans", "voxeltech:work_boots", "voxeltech:pig_spawn_egg", "voxeltech:pumpkin", "voxeltech:lamp",
+  "voxeltech:granite", "voxeltech:ice", "voxeltech:cactus", "voxeltech:mossy_stone", "voxeltech:bucket",
+  "voxeltech:lava_bucket", "voxeltech:snow", "voxeltech:ore/iron", "voxeltech:ore/copper", "voxeltech:ore/diamond",
+  "voxeltech:ore/coal", "voxeltech:log/birch", "voxeltech:gravel", "voxeltech:calcite", "voxeltech:basalt",
+  "voxeltech:magma", "voxeltech:packed_ice", "voxeltech:flower/poppy", "voxeltech:sheep_spawn_egg",
+  "voxeltech:cow_spawn_egg", "voxeltech:flower/lavender", "voxeltech:planks/spruce"
+]

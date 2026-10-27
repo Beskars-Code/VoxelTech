@@ -5,9 +5,10 @@
 #include "Fonts/SlateFontInfo.h"
 
 /**
- * Every color, size and font of the game's screens: tinted glass over a blur of
- * the world, with ModularUI 2 style bevels (docs/design.md). Sizes are in GUI pixels:
- * one GUI pixel is Scale screen pixels, so an 18-pixel slot is 54 on screen.
+ * Every color, size and font of the game's screens (docs/design.md): plates of paper over a blur of the
+ * world, shaded by dithering between neighboring tones only (UI/Dither/), with an edge of dots that follows
+ * the light; flat wells for what is read at a glance; two pixel fonts. Sizes are in GUI pixels: one GUI pixel
+ * is Scale screen pixels, so an 18-pixel slot is 54 on screen, and one dither cell is one GUI pixel.
  */
 struct VOXELTECH_API FVoxelTheme
 {
@@ -21,7 +22,7 @@ struct VOXELTECH_API FVoxelTheme
 	/** Animated item icons (a torch's flame) loop through this many frames, this many a second. */
 	static constexpr int32 IconFrames = 12;
 	static constexpr float IconFramesPerSecond = 10.f;
-	/** Thickness of a raised or inset edge. */
+	/** Thickness of a well's, a button's or a plate's edge. */
 	static constexpr float EdgePixels = 1.f;
 	/** Space inside a panel and between its rows. */
 	static constexpr float GapPixels = 4.f;
@@ -29,14 +30,16 @@ struct VOXELTECH_API FVoxelTheme
 	static constexpr float GroupGapPixels = 8.f;
 	/** Space between a screen placed at the side and the window's edge. */
 	static constexpr float SideMarginPixels = 27.f;
-	/** Space between the HUD's right corners (the minimap, the stat bars) and the window's edge: close, never touching. */
+	/** Space between the HUD's corners (the minimap, the stat bars, the chat) and the window's edge: close, never touching. */
 	static constexpr float HudCornerPixels = 6.f;
-	/** How far text casts its shadow, so it reads over any background. */
-	static constexpr float TextShadowPixels = 0.5f;
-	/** How thick the outline of outlined text is. */
-	static constexpr float TextOutlinePixels = 0.67f;
-	/** How strongly glass blurs the world behind it. */
+	/** How far text casts its hard shadow, so it reads over any background. */
+	static constexpr float TextShadowPixels = 0.67f;
+	/** How strongly a plate blurs the world behind it. */
 	static constexpr float BlurStrength = 8.f;
+	/** A plate over the blurred world lets this much of it through (popups, with nothing behind to blur, are solid). */
+	static constexpr float PlateOpacity = 0.72f;
+	/** A well (a slot, a field) over its plate. */
+	static constexpr float WellOpacity = 0.85f;
 	/** The chat's rectangle in the bottom-left corner. */
 	static constexpr float ChatBoxWidthPixels = 200.f;
 	static constexpr float ChatBoxHeightPixels = 120.f;
@@ -52,11 +55,9 @@ struct VOXELTECH_API FVoxelTheme
 	static constexpr float PreviewWidthPixels = 90.f;
 	/** Rows of slots the inventory's equipment panel keeps room for, so it does not grow as wearables are added. */
 	static constexpr int32 EquipmentRows = 2;
-	/** A stat bar's height, with room for its icon inside (the stat icons are 11 pixels), and the space between two bars. */
-	static constexpr float StatBarPixels = 15.f;
+	/** A stat bar's height (the stat icons are 11 pixels, with room above and below), and the space between two bars. */
+	static constexpr float StatBarPixels = 19.f;
 	static constexpr float StatRowGapPixels = 2.f;
-	/** Space around a stat's icon inside its dark cell at the bar's left end. */
-	static constexpr float StatIconInsetPixels = 1.f;
 	/** The item list's entries per row; its rows fill the panel's height. */
 	static constexpr int32 ItemListColumns = 9;
 	/** Slots per row of the backpack and the belt. */
@@ -74,9 +75,9 @@ struct VOXELTECH_API FVoxelTheme
 	static constexpr float WaitingHintSeconds = 10.f;
 	/** Chat lines shown during play. */
 	static constexpr int32 ChatFeedLines = 8;
-	/** Width of the aiming ring at the screen's middle. */
+	/** Width of the aiming ring at the screen's middle: four lines of three GUI pixels. */
 	static constexpr float CrosshairPixels = 5.f;
-	/** Thickness of the aiming ring; the break progress bar under it is twice as thick. */
+	/** Thickness of the break progress bar under the aiming ring. */
 	static constexpr float CrosshairLinePixels = 0.67f;
 	/** Width of the HUD's stat bars in the bottom-right corner. */
 	static constexpr float HudStatsWidthPixels = 90.f;
@@ -126,29 +127,42 @@ struct VOXELTECH_API FVoxelTheme
 	static constexpr float SliderHandleHeightPixels = 6.f;
 	static constexpr float SliderValuePixels = 22.f;
 
-	static FLinearColor PanelFill();
-	static FLinearColor PanelLight();
-	static FLinearColor PanelShadow();
-	static FLinearColor SlotFill();
-	static FLinearColor SlotShadow();
-	static FLinearColor SlotLight();
+	/**
+	 * The paper tones, darkest first: outlines, wells, plates, a plate's lit top and raised controls, hovered
+	 * controls, lifts on lit controls. Dither only ever shades between two neighbors.
+	 */
+	static FLinearColor Outline();
+	static FLinearColor PaperDeep();
+	static FLinearColor Paper();
+	static FLinearColor PaperLight();
+	static FLinearColor PaperLit();
+	static FLinearColor PaperBright();
+	/** Where light catches an edge: a plate's dots, a well's lit side, a button's top-left. */
+	static FLinearColor Rim();
 	static FLinearColor Text();
-	/** Text that stands in for something missing, such as an empty slot's name. */
+	/** Text that stands in for something missing, such as an empty slot's name, and secondary lines. */
 	static FLinearColor FaintText();
+	/** The one accent: names in the chat, the warmth of the slot in hand. */
+	static FLinearColor Accent();
 	static FLinearColor RefusalText();
-	static FLinearColor HoverOverlay();
+	/** A button that throws something away, once armed ("Click again: new world"), and its label. */
+	static FLinearColor DangerFill();
+	static FLinearColor DangerText();
+	/** The empty part of a stat bar. */
+	static FLinearColor EmptyBar();
+	/** Under the item of the slot under the pointer, and of the slot in hand. */
+	static FLinearColor HoverFill();
+	static FLinearColor SelectedFill();
+	/** Under an ingredient the player does not carry enough of. */
+	static FLinearColor MissingOverlay();
 	/** A stack's count, over its icon. */
 	static FLinearColor CountText();
 	static FLinearColor TextShadow();
 	static FLinearColor ChatText();
 	/** A speaker's name before their chat line. */
 	static FLinearColor ChatName();
-	/** Over an ingredient the player does not carry enough of. */
-	static FLinearColor MissingOverlay();
-	/** Behind the text typed into a box. */
-	static FLinearColor InputFill();
 	static FLinearColor ChatRefusalText();
-	/** The aiming cross, the selected hotbar slot's frame and the break progress. */
+	/** The aiming ring, the selected hotbar slot's frame and the break progress. */
 	static FLinearColor Crosshair();
 	static FLinearColor SelectedFrame();
 	static FLinearColor ProgressBar();
@@ -163,36 +177,36 @@ struct VOXELTECH_API FVoxelTheme
 	/** Behind the loading screen, while the world is still empty. */
 	static FLinearColor LoadingBackdrop();
 	static FLinearColor ProgressFill();
-	/** Behind a tooltip: it draws in its own window, with no world behind to blur, so it is less see-through than a panel. */
-	static FLinearColor TooltipFill();
-	/** The cell at a stat bar's left end behind its icon, so an icon in the bar's own color still reads. */
-	static FLinearColor StatIconWell();
-	/** Behind a key's name in a hint, such as R in "R Recipes". */
-	static FLinearColor KeyFill();
-	/** The minimap's glass, which shows where no land is loaded. */
+	/** The minimap's well, which shows where no land is loaded. */
 	static FLinearColor MinimapUnknown();
 	/** The local player's arrow on the minimap, and its outline. */
 	static FLinearColor MinimapArrow();
 	static FLinearColor MinimapArrowOutline();
 
-	static FSlateFontInfo Font(int32 Size);
-	static FSlateFontInfo TitleFont() { return Font(16); }
-	static FSlateFontInfo BodyFont() { return Font(12); }
-	static FSlateFontInfo SmallFont() { return Font(9); }
+	/** Words (DotGothic16, drawn on its 16-pixel grid): chat, tooltips, menus, names. */
+	static FSlateFontInfo WordsFont();
+	/** Labels, keys and numbers (Silkscreen, capitals on an 8-pixel grid), Grid screen pixels per font pixel at 1080p. */
+	static FSlateFontInfo LabelFont(int32 Grid);
 
 	/** The text shadow's offset, in Slate units. */
 	static FVector2D ShadowOffset() { return FVector2D(Px(TextShadowPixels)); }
 
-	/** Text on glass: white with a soft shadow, so it reads over any background. Override the color for faint or refusal text. */
+	/**
+	 * Text with a hard dark shadow, so it reads over any background; every screen takes it from here, never by hand.
+	 * BodyText: words. LabelText: numbers, keys and short capitals (counts, tabs, the biome's name). TitleText: a
+	 * screen's title. TinyText: what fits in a slot's corner (belt keys, an empty slot's name). Override the color
+	 * for faint or refusal text.
+	 */
 	static const FTextBlockStyle& TitleText();
 	static const FTextBlockStyle& BodyText();
-	static const FTextBlockStyle& SmallText();
-	/** Small text with a dark outline, for text over colors that change under it (the minimap's N). */
-	static const FTextBlockStyle& OutlinedSmallText();
+	static const FTextBlockStyle& LabelText();
+	static const FTextBlockStyle& TinyText();
+	/** LabelText with a dark outline, for text over colors that change under it (the minimap's N). */
+	static const FTextBlockStyle& OutlinedLabelText();
 
-	/** A text box on glass: a dark field sunk into the panel, white text. */
+	/** A text box's text, with no background of its own: put it in an inset SVoxelBevel, the well a field sits in. */
 	static const FEditableTextBoxStyle& InputStyle();
 
-	/** A slider on glass: a faint bar and a white handle. */
+	/** A slider: a lifted bar and a light handle. */
 	static const FSliderStyle& SliderStyle();
 };

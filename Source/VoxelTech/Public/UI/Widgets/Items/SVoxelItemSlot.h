@@ -24,9 +24,9 @@ public:
 		SLATE_ARGUMENT(uint32, Slot)
 		/** Shown in the slot while it is empty, such as "Shirt". */
 		SLATE_ARGUMENT(FText, EmptyLabel)
-		/** Shown small and faint in the top-left corner, such as a belt slot's key. */
+		/** Shown tiny and faint in the top-left corner, such as a belt slot's key. */
 		SLATE_ARGUMENT(FText, CornerLabel)
-		/** Framed in white, such as the belt slot in the player's hand. */
+		/** Framed in white and lit from under the item, such as the belt slot in the player's hand. */
 		SLATE_ATTRIBUTE(bool, Selected)
 		/** The pointer came over the slot, such as for keys to act on its stack. */
 		SLATE_EVENT(FSimpleDelegate, OnHovered)

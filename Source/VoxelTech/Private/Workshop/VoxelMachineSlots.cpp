@@ -121,7 +121,8 @@ TSharedRef<SWidget> FVoxelMachineSlots::BuildArrow() const
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 		[
-			SNew(STextBlock).TextStyle(&FVoxelTheme::TitleText()).Text(FText::FromString(TEXT("→")))
+			// The words font: the title font (Silkscreen) has no arrow.
+			SNew(STextBlock).TextStyle(&FVoxelTheme::BodyText()).Text(FText::FromString(TEXT("→")))
 		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
