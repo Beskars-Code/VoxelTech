@@ -30,3 +30,8 @@ FVoxelLookInfo FVoxelLookFriendly::Describe(UWorld& World, const FVoxelLookCreat
 {
 	return FVoxelLookInfo::OfCreature(World, Creature);
 }
+
+FVoxelLookInfo FVoxelLookFriendly::Describe(UWorld& World, const FVoxelLookPile& Pile) const
+{
+	return FVoxelLookInfo::OfPile(World, Pile);
+}

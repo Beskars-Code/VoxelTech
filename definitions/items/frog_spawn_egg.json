@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:frog_spawn_egg",
   "name": "Frog Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:frog",
   "model": {
     "size": [

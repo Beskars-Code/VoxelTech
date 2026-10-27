@@ -1,0 +1,19 @@
+{
+  "id": "voxeltech:rabbit_hide",
+  "name": "Rabbit Hide",
+  "stack": 64,
+  "model": {
+    "size": [9, 2, 9],
+    "colors": { "hide_dark": "#a08a72", "hide": "#bba68c", "hide_light": "#d3c2a8" },
+    "steps": [
+      { "box": { "from": [1, 0, 1], "to": [7, 1, 6], "color": "hide" } },
+      { "box": { "from": [0, 0, 2], "to": [8, 1, 5], "color": "hide" } },
+      { "box": { "from": [0, 0, 0], "to": [1, 1, 1], "color": "hide" } },
+      { "box": { "from": [7, 0, 0], "to": [8, 1, 1], "color": "hide" } },
+      { "box": { "from": [0, 0, 6], "to": [1, 1, 7], "color": "hide" } },
+      { "box": { "from": [7, 0, 6], "to": [8, 1, 7], "color": "hide" } },
+      { "box": { "from": [3, 0, 7], "to": [5, 1, 8], "color": "hide" } },
+      { "noise": { "colors": ["hide_dark", "hide", "hide", "hide_light"], "scale": 1.2, "seed": 8501, "only": ["hide"] } }
+    ]
+  }
+}

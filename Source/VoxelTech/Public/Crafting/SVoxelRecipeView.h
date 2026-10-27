@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Gameplay/VoxelGameplayCore.h"
+#include "Misc/TVariant.h"
 #include "UI/Widgets/Items/SVoxelItemEntry.h"
 #include "Widgets/SCompoundWidget.h"
 
@@ -21,9 +22,10 @@ enum class EVoxelRecipeView : uint8
 /**
  * An item's recipes or uses, one at a time like JEI: a header (Back, the item, how many recipes and uses it
  * has), the recipe's 3x3 pattern (red where the player is short; a slot taking any item of a tag shows its items
- * in turn) and what it makes, how it is made, buttons
- * that put its ingredients in the crafting grid (Shift: as many as the player carries) and bookmark it, and
- * pages. Its items are pointed at and clicked like the item list's.
+ * in turn) and what it makes, how it is made (by hand or at a workbench), buttons
+ * that put its ingredients in the crafting grid (Shift: as many as the player carries; a workbench recipe only at a
+ * workbench) and bookmark it, and pages. Machine recipes (a furnace's smelting) come after the grid's: what one run
+ * takes, what it makes, the machine and how long. Its items are pointed at and clicked like the item list's.
  */
 class VOXELTECH_API SVoxelRecipeView : public SCompoundWidget
 {
@@ -48,18 +50,24 @@ private:
 	TSharedRef<SWidget> MakeHeader();
 	TSharedRef<SWidget> MakeModeChip(EVoxelRecipeView Shown, const FText& Label);
 	TSharedRef<SWidget> MakePager();
-	TSharedRef<SWidget> MakeCard(const FVoxelRecipe& Recipe) const;
+	/** A recipe the view lists: one the crafting grid makes, or one a machine runs. */
+	using FListed = TVariant<FVoxelRecipe, FVoxelMachineRecipe>;
+	TSharedRef<SWidget> MakeCard(const FListed& Recipe) const;
+	TSharedRef<SWidget> MakeCardOf(const FVoxelRecipe& Recipe) const;
+	TSharedRef<SWidget> MakeCardOf(const FVoxelMachineRecipe& Recipe) const;
 	TSharedRef<SWidget> MakePattern(const FVoxelRecipe& Recipe) const;
+	/** A machine recipe's inputs, one slot each with its count, red where the player carries too few. */
+	TSharedRef<SWidget> MakeInputs(const FVoxelMachineRecipe& Recipe) const;
 	TSharedRef<SWidget> MakeActions(const FVoxelRecipe& Recipe) const;
-	/** A cell of the pattern: its item, or a tag's items (Choices) in turn. */
-	TSharedRef<SWidget> MakeIngredient(const FString& Ingredient, const TArray<FString>& Choices, TAttribute<bool> Short) const;
+	/** A cell of the pattern or a machine's input: its item, or a tag's items (Choices) in turn, and how many. */
+	TSharedRef<SWidget> MakeIngredient(const FString& Ingredient, const TArray<FString>& Choices, int32 Count, TAttribute<bool> Short) const;
 	/** AnyOf: the item tag the slot takes any item of, which its tooltip says; empty for one item. */
 	TSharedRef<SWidget> MakeEntry(TAttribute<FString> Shown, int32 Count, TAttribute<bool> Missing, bool bBig, const FString& AnyOf = FString()) const;
 	TSharedRef<SWidget> MakeNone() const;
 	/** Shows that mode's recipes, starting at the recipe with that ID if it is one of them. */
 	void Show(EVoxelRecipeView NewMode, const FString& Recipe);
 	void Turn(int32 By);
-	TArray<FVoxelRecipe> Listed(EVoxelRecipeView Shown) const;
+	TArray<FListed> Listed(EVoxelRecipeView Shown) const;
 
 	TWeakObjectPtr<UWorld> World;
 	TWeakObjectPtr<UVoxelItemsSubsystem> Items;
@@ -71,6 +79,6 @@ private:
 	FSimpleDelegate OnUnhovered;
 	TSharedPtr<SBox> Card;
 	/** The recipes of the mode shown, and the one on screen. */
-	TArray<FVoxelRecipe> Recipes;
+	TArray<FListed> Recipes;
 	int32 Index = 0;
 };

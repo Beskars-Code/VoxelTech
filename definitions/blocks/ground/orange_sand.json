@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:orange_sand",
   "name": "Orange Sand",
+  "hardness": 0.75,
+  "harvest": { "tool": "shovel", "level": 0 },
   "random_rotation": true,
   "blends_with": ["voxeltech:sand", "voxeltech:red_sand"],
   "surface": "voxeltech:sand",

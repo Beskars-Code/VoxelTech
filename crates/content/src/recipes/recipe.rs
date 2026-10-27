@@ -1,23 +1,28 @@
 //! A recipe, from `definitions/recipes/*.json`: some items in the crafting
-//! grid, one item out, made at a station in some seconds.
+//! grid, one item out, made at a station in some seconds. A file with
+//! `machine` is a machine's recipe instead (`machine_recipe.rs`).
 
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use super::machine_recipe::{MachineRecipe, parse_machine_recipe};
 use super::shape::{RecipeShape, parse_shape};
 use crate::Content;
 use crate::content_id::ContentId;
+use crate::items::{LARGEST_STACK, slot_limit};
 
 /// The longest one craft can take, in seconds.
-const LONGEST_CRAFT_SECONDS: f32 = 600.0;
+pub(super) const LONGEST_CRAFT_SECONDS: f32 = 600.0;
 
-/// Where a recipe is made. A workbench or a furnace is a new variant here.
+/// Where a grid recipe is made. A new place to craft is a new variant here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Station {
-    /// In the player's hands, from what they carry.
+    /// In the player's hands, from what they carry: in the inventory's grid, and at a workbench.
     Hand,
+    /// Only in a workbench's grid.
+    Workbench,
 }
 
 /// Some number of one item.
@@ -55,8 +60,35 @@ struct RecipeFile {
     seconds: f32,
 }
 
-pub(crate) fn parse_recipe(text: &str, content: &Content) -> Result<Recipe, String> {
-    let file: RecipeFile = serde_json::from_str(text).map_err(|err| err.to_string())?;
+/// A recipe file: a grid recipe, or a machine's recipe when it names a `machine`.
+pub(crate) enum RecipeOfFile {
+    Grid(Recipe),
+    Machine(MachineRecipe),
+}
+
+pub(crate) fn parse_recipe(text: &str, content: &Content) -> Result<RecipeOfFile, String> {
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|err| err.to_string())?;
+    if value.get("machine").is_some() {
+        return parse_machine_recipe(value, content).map(RecipeOfFile::Machine);
+    }
+    let file: RecipeFile = serde_json::from_value(value).map_err(|err| err.to_string())?;
+    build(file, content).map(RecipeOfFile::Grid)
+}
+
+/// A shaped grid recipe made from something other than a recipe file (a material's tool form).
+pub(crate) fn make_shaped(
+    id: ContentId,
+    station: Station,
+    pattern: Vec<String>,
+    key: BTreeMap<char, String>,
+    result: ItemCount,
+    seconds: f32,
+    content: &Content,
+) -> Result<Recipe, String> {
+    build(RecipeFile { id, station, pattern: Some(pattern), key: Some(key), ingredients: None, result, seconds }, content)
+}
+
+fn build(file: RecipeFile, content: &Content) -> Result<Recipe, String> {
     let shape = parse_shape(file.pattern, file.key, file.ingredients, content)?;
     check_count(&file.result, content).map_err(|message| format!("'result': {message}"))?;
     if !(0.0..=LONGEST_CRAFT_SECONDS).contains(&file.seconds) {
@@ -82,13 +114,12 @@ pub(crate) fn check_hidden_recipes(content: &Content) -> Result<(), String> {
     Ok(())
 }
 
-fn check_count(entry: &ItemCount, content: &Content) -> Result<(), String> {
+/// An item and a count from 1 to the most one slot of it can hold.
+pub(super) fn check_count(entry: &ItemCount, content: &Content) -> Result<(), String> {
     let item = content.item(&entry.item).ok_or_else(|| format!("there is no item '{}'", entry.item))?;
-    if !(1..=item.stack).contains(&entry.count) {
-        return Err(format!(
-            "'count' must be from 1 to {} (what one slot of '{}' holds), found {}",
-            item.stack, entry.item, entry.count
-        ));
+    let most = slot_limit(item.stacking, LARGEST_STACK);
+    if !(1..=most).contains(&entry.count) {
+        return Err(format!("'count' must be from 1 to {most} (what one slot of '{}' holds), found {}", entry.item, entry.count));
     }
     Ok(())
 }

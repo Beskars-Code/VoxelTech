@@ -38,6 +38,6 @@ The folders below `item_tags/` and `block_tags/` are only for order and may take
 
 ## Growing it
 
-- **A new material** (copper ingots, a new wood) adds its items to the shared tags with a file of its own, and gets its own `c:<kind>/<material>` tag when machines or recipes need it alone.
-- **Machines** will take tagged inputs the way recipes do: `content::Ingredient` (an item or a tag) in `crates/content/src/recipes/ingredient.rs` is the piece to reuse.
+- **A new material** (copper, tin) puts each of its forms' items in the tags its forms name (an ingot joins `c:ingots/copper` and `c:ingots`, [materials.md](materials.md)); a tag file with the same ID gives such a tag its `name`. A new wood adds its items to the shared tags with a file of its own.
+- **Machines** take tagged inputs the way recipes do (`content::Ingredient`, in `crates/content/src/recipes/ingredient.rs`).
 - **Other kinds** (creatures, biomes, fluids) are a new `TagKind` with its folder in `crates/content/src/tags/` and its members' check, like blocks and items.

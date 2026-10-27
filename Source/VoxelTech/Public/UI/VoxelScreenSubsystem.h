@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Containers/Ticker.h"
 #include "CoreMinimal.h"
 #include "InputCoreTypes.h"
 #include "Subsystems/LocalPlayerSubsystem.h"
@@ -11,7 +12,8 @@ class SWidget;
 /**
  * Opens and closes the local player's screens (one at a time). An open screen sits
  * centered over the running game with the pointer shown; Esc or the key that
- * opened it closes it and hands the controls back to the game.
+ * opened it closes it and hands the controls back to the game, and so does the
+ * screen itself once it may no longer stay open (FVoxelScreen::ShouldStayOpen).
  */
 UCLASS()
 class VOXELTECH_API UVoxelScreenSubsystem : public ULocalPlayerSubsystem
@@ -29,12 +31,16 @@ public:
 	void ToggleHud();
 	bool IsHudHidden() const;
 
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
 private:
+	/** Closes the open screen once it may no longer stay open. Runs every frame, outside Slate's drawing. */
+	bool Watch(float DeltaTime);
 	/** Takes the open screen's widgets off the viewport, cancelling a drag still in progress over them. */
 	void RemoveHost(ULocalPlayer* Player);
 
 	TSharedPtr<FVoxelScreen> Current;
 	TSharedPtr<SWidget> Host;
+	FTSTicker::FDelegateHandle WatchHandle;
 };

@@ -63,6 +63,9 @@
         ],
         "weight": 5
       }
+    ],
+    "drops": [
+      { "item": "voxeltech:leather", "count": [0, 2] }
     ]
   }
 }

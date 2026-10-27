@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:peat",
   "name": "Peat",
+  "hardness": 0.75,
+  "harvest": { "tool": "shovel", "level": 0 },
   "random_rotation": true,
   "blends_with": ["voxeltech:mud", "voxeltech:dirt", "voxeltech:grass_block"],
   "surface": "voxeltech:soil",

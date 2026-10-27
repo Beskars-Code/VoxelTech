@@ -23,6 +23,7 @@ void SVoxelCraftingPanel::Construct(const FArguments& InArgs)
 	ChildSlot
 	[
 		SNew(SVoxelPanel)
+		.Title(InArgs._Title)
 		[
 			SNew(SBox)
 			.HAlign(HAlign_Center)
@@ -57,6 +58,7 @@ TSharedRef<SWidget> SVoxelCraftingPanel::MakeOutput(const FArguments& InArgs)
 		.Big(true)
 		.Item_Lambda([this]() { const FVoxelRecipe* Recipe = Matched(); return Recipe ? Recipe->Result.Item : FString(); })
 		.Count_Lambda([this]() { const FVoxelRecipe* Recipe = Matched(); return Recipe ? Recipe->Result.Count : 0; })
+		.Missing_Lambda([this]() { const FVoxelRecipe* Recipe = Matched(); return Recipe && !Crafting()->CraftsHere(*Recipe); })
 		.OnClicked(FOnVoxelItemPicked::CreateLambda([this](const FString&) { Craft(); }))
 		.OnHovered(InArgs._OnOutputHovered)
 		.OnUnhovered(InArgs._OnOutputUnhovered);

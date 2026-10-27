@@ -29,9 +29,42 @@ namespace
 		return Taking;
 	}
 
-	bool Uses(const FVoxelRecipe& Recipe, const TSet<FString>& Taking)
+	bool Uses(const TArray<FVoxelItemCount>& Ingredients, const TSet<FString>& Taking)
 	{
-		return Recipe.Ingredients.ContainsByPredicate([&Taking](const FVoxelItemCount& Ingredient) { return Taking.Contains(Ingredient.Item); });
+		return Ingredients.ContainsByPredicate([&Taking](const FVoxelItemCount& Ingredient) { return Taking.Contains(Ingredient.Item); });
+	}
+
+	/** Whether the recipe makes the item (Recipes), or takes one of Taking (Uses). */
+	bool IsListed(const FVoxelRecipe& Recipe, EVoxelRecipeView Shown, const FString& Item, const TSet<FString>& Taking)
+	{
+		return Shown == EVoxelRecipeView::Recipes ? Recipe.Result.Item == Item : Uses(Recipe.Ingredients, Taking);
+	}
+
+	bool IsListed(const FVoxelMachineRecipe& Recipe, EVoxelRecipeView Shown, const FString& Item, const TSet<FString>& Taking)
+	{
+		if (Shown == EVoxelRecipeView::Uses)
+		{
+			return Uses(Recipe.Inputs, Taking);
+		}
+		return Recipe.Outputs.ContainsByPredicate([&Item](const FVoxelItemCount& Output) { return Output.Item == Item; });
+	}
+
+	/** Adds the recipes of one kind (the grid's or the machines') the view lists. */
+	template <typename TListed, typename TRecipe>
+	void AddListed(TArray<TListed>& Found, const TArray<TRecipe>& Recipes, EVoxelRecipeView Shown, const FString& Item, const TSet<FString>& Taking)
+	{
+		for (const TRecipe& Recipe : Recipes)
+		{
+			if (IsListed(Recipe, Shown, Item, Taking))
+			{
+				Found.Emplace(TInPlaceType<TRecipe>(), Recipe);
+			}
+		}
+	}
+
+	FText StationName(EVoxelStation Station)
+	{
+		return Station == EVoxelStation::Workbench ? LOCTEXT("Workbench", "Workbench") : LOCTEXT("ByHand", "By hand");
 	}
 
 	/** One of the items each second, every cycling slot in step like JEI's, as they all read the same clock. */
@@ -172,7 +205,10 @@ void SVoxelRecipeView::Show(EVoxelRecipeView NewMode, const FString& Recipe)
 {
 	Mode = NewMode;
 	Recipes = Listed(Mode);
-	Index = FMath::Max(0, Recipes.IndexOfByPredicate([&Recipe](const FVoxelRecipe& Each) { return Each.Id == Recipe; }));
+	Index = FMath::Max(0, Recipes.IndexOfByPredicate([&Recipe](const FListed& Each)
+	{
+		return Visit([&Recipe](const auto& Listed) { return Listed.Id == Recipe; }, Each);
+	}));
 	Card->SetContent(Recipes.IsEmpty() ? MakeNone() : MakeCard(Recipes[Index]));
 }
 
@@ -187,7 +223,7 @@ void SVoxelRecipeView::Turn(int32 By)
 	Card->SetContent(MakeCard(Recipes[Index]));
 }
 
-TArray<FVoxelRecipe> SVoxelRecipeView::Listed(EVoxelRecipeView Shown) const
+TArray<SVoxelRecipeView::FListed> SVoxelRecipeView::Listed(EVoxelRecipeView Shown) const
 {
 	const UVoxelCraftingSubsystem* Crafting = World.IsValid() ? World->GetSubsystem<UVoxelCraftingSubsystem>() : nullptr;
 	const FVoxelGameplayCore* Core = World.IsValid() ? World->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore() : nullptr;
@@ -195,13 +231,13 @@ TArray<FVoxelRecipe> SVoxelRecipeView::Listed(EVoxelRecipeView Shown) const
 	{
 		return {};
 	}
-	const FString& Wanted = Item;
 	// Uses include the recipes taking any item of a tag that holds it.
-	const TSet<FString> Taking = IngredientsTaking(*Core, Wanted);
-	return Crafting->GetRecipes().FilterByPredicate([Shown, &Wanted, &Taking](const FVoxelRecipe& Recipe)
-	{
-		return Shown == EVoxelRecipeView::Recipes ? Recipe.Result.Item == Wanted : Uses(Recipe, Taking);
-	});
+	const TSet<FString> Taking = IngredientsTaking(*Core, Item);
+	// The grid's recipes first, then the machines', like JEI's categories.
+	TArray<FListed> Found;
+	AddListed(Found, Crafting->GetRecipes(), Shown, Item, Taking);
+	AddListed(Found, Crafting->GetMachineRecipes(), Shown, Item, Taking);
+	return Found;
 }
 
 TSharedRef<SWidget> SVoxelRecipeView::MakeNone() const
@@ -210,7 +246,12 @@ TSharedRef<SWidget> SVoxelRecipeView::MakeNone() const
 	return SNew(STextBlock).TextStyle(&FVoxelTheme::BodyText()).ColorAndOpacity(FVoxelTheme::FaintText()).AutoWrapText(true).Text(None);
 }
 
-TSharedRef<SWidget> SVoxelRecipeView::MakeCard(const FVoxelRecipe& Recipe) const
+TSharedRef<SWidget> SVoxelRecipeView::MakeCard(const FListed& Recipe) const
+{
+	return Visit([this](const auto& Each) { return MakeCardOf(Each); }, Recipe);
+}
+
+TSharedRef<SWidget> SVoxelRecipeView::MakeCardOf(const FVoxelRecipe& Recipe) const
 {
 	const float Group = FVoxelTheme::Px(FVoxelTheme::GroupGapPixels);
 	const FText Shape = Recipe.bShaped ? LOCTEXT("Shaped", "shaped") : LOCTEXT("Shapeless", "any arrangement");
@@ -240,13 +281,75 @@ TSharedRef<SWidget> SVoxelRecipeView::MakeCard(const FVoxelRecipe& Recipe) const
 				SNew(STextBlock)
 				.TextStyle(&FVoxelTheme::SmallText())
 				.ColorAndOpacity(FVoxelTheme::FaintText())
-				.Text(FText::Format(LOCTEXT("ByHand", "By hand · {0} s · {1}"), FText::AsNumber(Recipe.Seconds), Shape))
+				.Text(FText::Format(LOCTEXT("HowMade", "{0} · {1} s · {2}"), StationName(Recipe.Station), FText::AsNumber(Recipe.Seconds), Shape))
 			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 			[
 				MakeActions(Recipe)
 			]
 		];
+}
+
+TSharedRef<SWidget> SVoxelRecipeView::MakeCardOf(const FVoxelMachineRecipe& Recipe) const
+{
+	const float Group = FVoxelTheme::Px(FVoxelTheme::GroupGapPixels);
+	const TSharedRef<SHorizontalBox> Outputs = SNew(SHorizontalBox);
+	for (const FVoxelItemCount& Output : Recipe.Outputs)
+	{
+		Outputs->AddSlot().AutoWidth()[MakeEntry(Output.Item, Output.Count, false, true)];
+	}
+	return SNew(SVoxelBevel)
+		.Style(EVoxelBevel::Inset)
+		.Padding(FMargin(Group))
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					MakeInputs(Recipe)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(Group, 0.f)
+				[
+					SNew(STextBlock).TextStyle(&FVoxelTheme::TitleText()).Text(FText::FromString(TEXT("→")))
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					Outputs
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, Group, 0.f, 0.f)
+			[
+				SNew(STextBlock)
+				.TextStyle(&FVoxelTheme::SmallText())
+				.ColorAndOpacity(FVoxelTheme::FaintText())
+				.Text(FText::Format(LOCTEXT("MachineMade", "{0} · {1} s"), FText::FromString(Recipe.MachineName), FText::AsNumber(Recipe.Seconds)))
+			]
+		];
+}
+
+TSharedRef<SWidget> SVoxelRecipeView::MakeInputs(const FVoxelMachineRecipe& Recipe) const
+{
+	const FVoxelGameplayCore* Core = World.IsValid() ? World->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore() : nullptr;
+	const TWeakObjectPtr<UVoxelItemsSubsystem> WeakItems = Items;
+	const TSharedRef<SHorizontalBox> Inputs = SNew(SHorizontalBox);
+	for (const FVoxelItemCount& Input : Recipe.Inputs)
+	{
+		const TArray<FString> Choices = Core ? Core->ItemsOf(Input.Item) : TArray<FString>();
+		// Red where the player carries fewer than one run takes, of all the items the input takes together.
+		const TAttribute<bool> Short = TAttribute<bool>::CreateLambda([WeakItems, Choices, Need = Input.Count]()
+		{
+			int32 Carried = 0;
+			for (const FString& Choice : Choices)
+			{
+				Carried += WeakItems.IsValid() ? WeakItems->CountCarried(Choice) : 0;
+			}
+			return Carried < Need;
+		});
+		Inputs->AddSlot().AutoWidth()[MakeIngredient(Input.Item, Choices, Input.Count, Short)];
+	}
+	return Inputs;
 }
 
 TSharedRef<SWidget> SVoxelRecipeView::MakePattern(const FVoxelRecipe& Recipe) const
@@ -268,31 +371,37 @@ TSharedRef<SWidget> SVoxelRecipeView::MakePattern(const FVoxelRecipe& Recipe) co
 		});
 		Pattern->AddSlot(Cell % FVoxelGameplayCore::GridWidth, Cell / FVoxelGameplayCore::GridWidth)
 		[
-			MakeIngredient(Ingredient, Choices, Short)
+			MakeIngredient(Ingredient, Choices, 0, Short)
 		];
 	}
 	return Pattern;
 }
 
-TSharedRef<SWidget> SVoxelRecipeView::MakeIngredient(const FString& Ingredient, const TArray<FString>& Choices, TAttribute<bool> Short) const
+TSharedRef<SWidget> SVoxelRecipeView::MakeIngredient(const FString& Ingredient, const TArray<FString>& Choices, int32 Count, TAttribute<bool> Short) const
 {
 	if (!FVoxelGameplayCore::IsTagIngredient(Ingredient))
 	{
-		return MakeEntry(Ingredient, 0, Short, false);
+		return MakeEntry(Ingredient, Count, Short, false);
 	}
 	// A tag's slot shows its items in turn, and its tooltip says it takes any of them.
-	return MakeEntry(Cycling(Choices), 0, Short, false, Ingredient.RightChop(1));
+	return MakeEntry(Cycling(Choices), Count, Short, false, Ingredient.RightChop(1));
 }
 
 TSharedRef<SWidget> SVoxelRecipeView::MakeActions(const FVoxelRecipe& Recipe) const
 {
 	const TWeakObjectPtr<UWorld> WeakWorld = World;
 	const FString Id = Recipe.Id;
+	// A workbench recipe goes in the grid only at a workbench, where it can be crafted.
+	const TAttribute<bool> CraftsHere = TAttribute<bool>::CreateLambda([WeakWorld, Recipe]()
+	{
+		return WeakWorld.IsValid() && WeakWorld->GetSubsystem<UVoxelCraftingSubsystem>()->CraftsHere(Recipe);
+	});
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
 			SNew(SVoxelTab)
-			.Label(LOCTEXT("PutInGrid", "+ Put in grid"))
+			.Label_Lambda([CraftsHere]() { return CraftsHere.Get() ? LOCTEXT("PutInGrid", "+ Put in grid") : LOCTEXT("NeedsWorkbench", "Needs a workbench"); })
+			.Usable(CraftsHere)
 			.OnClicked(FSimpleDelegate::CreateLambda([WeakWorld, Id]()
 			{
 				// Shift+click puts in as many sets as the player carries; what was in the grid goes back first.

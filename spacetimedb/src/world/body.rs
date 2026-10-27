@@ -36,6 +36,11 @@ pub fn resting_height(ctx: &ReducerContext, world_id: u32, [x, y, z]: [f64; 3]) 
     top.map_or(0.0, |level| (level + 1) as f64)
 }
 
+/// The middle of the cell at `at`, in blocks: where what a block gives or held falls from.
+pub fn center_of([x, y, z]: [i64; 3]) -> [f64; 3] {
+    [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5]
+}
+
 /// The height of the feet of a player standing on the highest solid block of the column
 /// (x, z), in a world `height` blocks tall; 0 where none is stored.
 pub(super) fn standing_height(ctx: &ReducerContext, world_id: u32, [x, z]: [i64; 2], height: u32) -> f64 {

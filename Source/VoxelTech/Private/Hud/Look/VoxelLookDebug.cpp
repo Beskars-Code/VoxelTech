@@ -7,6 +7,7 @@
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "ModuleBindings/Tables/CreatureRouteTable.g.h"
 #include "ModuleBindings/Tables/CreatureTable.g.h"
+#include "ModuleBindings/Tables/WorldItemTable.g.h"
 #include "Terrain/VoxelTerrainCore.h"
 #include "Terrain/VoxelTerrainSubsystem.h"
 #include "UI/VoxelTagText.h"
@@ -76,9 +77,21 @@ namespace
 		return Line(FString::Printf(TEXT("Biome %s"), Name.IsEmpty() ? TEXT("unknown") : *Name));
 	}
 
-	FText BreakLine(const FVoxelBlockInfo& Block)
+	FText BreakLine(const FVoxelGameplayCore& Core, uint16 Number)
 	{
-		return Block.Hardness < 0.f ? Line(TEXT("Never breaks")) : Line(FString::Printf(TEXT("Breaks in %s s by hand"), *FString::SanitizeFloat(Block.Hardness)));
+		const float Seconds = Core.BreakSeconds(Number, FString());
+		return Seconds < 0.f ? Line(TEXT("Never breaks")) : Line(FString::Printf(TEXT("Breaks in %s s by hand"), *FString::SanitizeFloat(Seconds)));
+	}
+
+	/** "Harvest pickaxe level 1", "Harvest axe level 0" (it only breaks faster) or "Harvest any tool". */
+	FText HarvestLine(const FVoxelGameplayCore& Core, uint16 Number)
+	{
+		const TOptional<FVoxelBlockUse> Use = Core.BlockUse(Number);
+		if (!Use || Use->HarvestTool.IsEmpty())
+		{
+			return Line(TEXT("Harvest any tool"));
+		}
+		return Line(FString::Printf(TEXT("Harvest %s level %d"), *Use->HarvestTool, Use->HarvestLevel));
 	}
 
 	FText EditedLine(bool bEdited)
@@ -105,7 +118,8 @@ FVoxelLookInfo FVoxelLookDebug::Describe(UWorld& World, const FVoxelLookBlock& T
 		// The light where the aim enters the block: the face's cell, or the block itself when the eye is inside it.
 		LightLine(Terrain->ReadLight(Target.Block + Target.Face)),
 		BiomeLine(World, *Core, Target.Block),
-		BreakLine(Core->Block(Target.Number)),
+		BreakLine(*Core, Target.Number),
+		HarvestLine(*Core, Target.Number),
 	};
 	if (State.bEdited)
 	{
@@ -151,6 +165,23 @@ FVoxelLookInfo FVoxelLookDebug::Describe(UWorld& World, const FVoxelLookCreature
 		Line(Doing.IsEmpty() ? TEXT("Then stands") : FString::Printf(TEXT("Then %s"), *FString::Join(Doing, TEXT(", ")))),
 		Line(FString::Printf(TEXT("Bit %u times, hurt %u times"), Route.Bites, Route.Hurts)),
 	};
+	return Info;
+}
+
+FVoxelLookInfo FVoxelLookDebug::Describe(UWorld& World, const FVoxelLookPile& Pile) const
+{
+	FVoxelLookInfo Info = FVoxelLookInfo::OfPile(World, Pile);
+	const UVoxelConnectionSubsystem* Connection = World.GetGameInstance()->GetSubsystem<UVoxelConnectionSubsystem>();
+	UDbConnection* Db = Connection ? Connection->GetConnection() : nullptr;
+	if (!Db)
+	{
+		return Info;
+	}
+	const FWorldItemType Row = Db->Db->WorldItem->Id->Find(Pile.Id);
+	Info.Lines.Append({
+		Line(FString::Printf(TEXT("Wear %u"), Row.Wear)),
+		Line(FString::Printf(TEXT("#%llu %s at %.2f %.2f %.2f"), Row.Id, *Row.Item, Row.X, Row.Y, Row.Z)),
+	});
 	return Info;
 }
 

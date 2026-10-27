@@ -1,0 +1,35 @@
+{
+  "id": "voxeltech:cobaltite",
+  "name": "Cobaltite",
+  "colors": { "dark": "#94405f", "base": "#c46588", "light": "#e59ab6" },
+  "ore": {
+    "harvest": 2,
+    "variant": {
+      "name": "Cobaltite Ore",
+      "colors": {
+        "cobaltite_dark": "#94405f",
+        "cobaltite": "#c46588",
+        "cobaltite_light": "#e59ab6",
+        "cobaltite_metal": "#d6d4dc"
+      },
+      "steps": [
+        { "spots": { "colors": ["cobaltite_dark", "cobaltite", "cobaltite_light"], "amount": 0.25, "scale": 2.5, "seed": 214 } },
+        { "spots": { "colors": ["cobaltite_metal"], "amount": 0.15, "scale": 1, "seed": 215, "only": ["cobaltite_dark", "cobaltite", "cobaltite_light"] } }
+      ],
+      "details": {
+        "steps": [
+          { "raise": { "colors": ["cobaltite_dark", "cobaltite", "cobaltite_light", "cobaltite_metal"], "height": [3, 5], "scale": 1.5, "seed": 1214 } }
+        ]
+      },
+      "glow": { "colors": ["cobaltite_dark", "cobaltite", "cobaltite_light", "cobaltite_metal"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "cobaltite_dark": "voxeltech:lustrous",
+          "cobaltite": "voxeltech:lustrous",
+          "cobaltite_light": "voxeltech:lustrous",
+          "cobaltite_metal": "voxeltech:metal_ore"
+        }
+      }
+    }
+  }
+}

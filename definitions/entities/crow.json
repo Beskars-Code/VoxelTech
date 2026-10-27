@@ -239,6 +239,9 @@
         ],
         "weight": 5
       }
+    ],
+    "drops": [
+      { "item": "voxeltech:feather", "count": 1, "chance": 0.5 }
     ]
   }
 }

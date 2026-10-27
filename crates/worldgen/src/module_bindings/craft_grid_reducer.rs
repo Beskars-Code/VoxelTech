@@ -8,11 +8,15 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct CraftGridArgs {
     pub all: bool,
+    pub bench: u64,
 }
 
 impl From<CraftGridArgs> for super::Reducer {
     fn from(args: CraftGridArgs) -> Self {
-        Self::CraftGrid { all: args.all }
+        Self::CraftGrid {
+            all: args.all,
+            bench: args.bench,
+        }
     }
 }
 
@@ -31,8 +35,8 @@ pub trait craft_grid {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`craft_grid:craft_grid_then`] to run a callback after the reducer completes.
-    fn craft_grid(&self, all: bool) -> __sdk::Result<()> {
-        self.craft_grid_then(all, |_, _| {})
+    fn craft_grid(&self, all: bool, bench: u64) -> __sdk::Result<()> {
+        self.craft_grid_then(all, bench, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `craft_grid` to run as soon as possible,
@@ -44,6 +48,7 @@ pub trait craft_grid {
     fn craft_grid_then(
         &self,
         all: bool,
+        bench: u64,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -55,12 +60,13 @@ impl craft_grid for super::RemoteReducers {
     fn craft_grid_then(
         &self,
         all: bool,
+        bench: u64,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
         self.imp
-            .invoke_reducer_with_callback(CraftGridArgs { all }, callback)
+            .invoke_reducer_with_callback(CraftGridArgs { all, bench }, callback)
     }
 }

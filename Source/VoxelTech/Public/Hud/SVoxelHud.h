@@ -28,7 +28,7 @@ public:
 private:
 	/** The aiming ring, exactly at the screen's middle. */
 	TSharedRef<SWidget> BuildCrosshair() const;
-	/** How far the block being broken is, as a bar growing under the aiming ring. */
+	/** How far the block being broken is, as a bar growing under the aiming ring, red when it will drop nothing. */
 	TSharedRef<SWidget> BuildBreakProgress() const;
 	/** "Loading the land here..." while the player waits for the ground under them, with a hint after a while. */
 	TSharedRef<SWidget> BuildWaitingMessage() const;

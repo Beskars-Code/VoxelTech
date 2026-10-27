@@ -2,38 +2,45 @@
 //! block) go when it does: once a block is broken or replaced by one that is not
 //! solid, whatever hung on it breaks too, and whatever hung on those (a stack of
 //! sugar cane from where it is cut). A block taking several cells hangs by the
-//! cell it was placed in, and breaks whole.
+//! cell it was placed in, and breaks whole. In survival each one drops what it
+//! drops where it stood, whatever the breaker holds.
 
 use content::Facing;
-use spacetimedb::{Identity, ReducerContext};
+use spacetimedb::ReducerContext;
 
-use super::edit::{is_same_block, is_solid};
+use super::body::center_of;
+use super::edit::{is_same_block, is_solid, remove_block};
 use super::facing::along;
-use super::footprint::{Whole, remove_whole, whole_at};
-use crate::items::give_what_fits;
-use crate::world_items;
+use super::footprint::{Whole, whole_at};
+use crate::world_items::spawn_loot;
 
-/// Breaks every block that hung on the blocks at `gone`, unless they are still solid, giving each to `finder`
-/// (the player who broke them, in survival); one that does not fit in their inventory drops where it stood.
-/// Returns the cells it emptied.
-pub(super) fn break_hanging(ctx: &ReducerContext, world_id: u32, mut gone: Vec<[i64; 3]>, finder: Option<Identity>) -> Result<Vec<[i64; 3]>, String> {
+/// Breaks every block that hung on the blocks at `gone`, unless they are still solid; with `drops` (a survival
+/// player broke them) each leaves its drops on the ground where it stood. Returns the cells it emptied.
+pub(super) fn break_hanging(ctx: &ReducerContext, world_id: u32, mut gone: Vec<[i64; 3]>, drops: bool) -> Vec<[i64; 3]> {
     let mut broken = Vec::new();
     while let Some(support) = gone.pop() {
         if is_solid(ctx, world_id, support) {
             continue;
         }
-        for facing in Facing::ALL {
-            if let Some(hanging) = hanging_on(ctx, world_id, support, facing)
-                && !(hanging.block.stacks() && is_same_block(ctx, world_id, support, hanging.block))
-            {
-                let emptied = remove_whole(ctx, world_id, &hanging);
-                broken.extend_from_slice(&emptied);
-                gone.extend(emptied);
-                give(ctx, world_id, finder, &hanging)?;
+        for hanging in going_with(ctx, world_id, support) {
+            let emptied = remove_block(ctx, world_id, &hanging);
+            broken.extend_from_slice(&emptied);
+            gone.extend(emptied);
+            if drops {
+                spawn_loot(ctx, world_id, center_of(hanging.origin), &hanging.variant.drops);
             }
         }
     }
-    Ok(broken)
+    broken
+}
+
+/// The blocks hanging on `support` that go with it, one facing at a time: a stacking block (sugar cane) on a block
+/// of its own kind stays.
+fn going_with(ctx: &ReducerContext, world_id: u32, support: [i64; 3]) -> impl Iterator<Item = Whole> {
+    Facing::ALL
+        .into_iter()
+        .filter_map(move |facing| hanging_on(ctx, world_id, support, facing))
+        .filter(move |hanging| !(hanging.block.stacks() && is_same_block(ctx, world_id, support, hanging.block)))
 }
 
 /// The block next to `support` along `facing` when it hangs on `support`: it faces that way and was placed there.
@@ -41,16 +48,4 @@ fn hanging_on(ctx: &ReducerContext, world_id: u32, support: [i64; 3], facing: Fa
     let at = along(support, facing, 1);
     let whole = whole_at(ctx, world_id, at)?;
     (whole.block.hangs() && whole.facing == facing && whole.origin == at).then_some(whole)
-}
-
-/// Gives a broken block to `finder`, or drops it where it stood when it does not fit, so a full inventory never
-/// stops a player digging the ground under grass.
-fn give(ctx: &ReducerContext, world_id: u32, finder: Option<Identity>, broken: &Whole) -> Result<(), String> {
-    let Some(player) = finder else { return Ok(()) };
-    let item = broken.variant.id.as_str();
-    if give_what_fits(ctx, player, item, 1)? > 0 {
-        let [x, y, z] = broken.origin;
-        world_items::spawn(ctx, world_id, [x as f64 + 0.5, y as f64, z as f64 + 0.5], item, 1, None);
-    }
-    Ok(())
 }

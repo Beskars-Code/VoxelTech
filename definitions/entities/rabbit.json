@@ -67,6 +67,10 @@
         ],
         "weight": 6
       }
+    ],
+    "drops": [
+      { "item": "voxeltech:raw_rabbit", "count": [0, 1] },
+      { "item": "voxeltech:rabbit_hide", "count": [0, 1] }
     ]
   }
 }

@@ -62,6 +62,10 @@
         ],
         "weight": 8
       }
+    ],
+    "drops": [
+      { "item": "voxeltech:raw_chicken", "count": 1 },
+      { "item": "voxeltech:feather", "count": [0, 2] }
     ]
   }
 }

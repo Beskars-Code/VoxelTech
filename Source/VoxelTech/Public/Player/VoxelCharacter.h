@@ -64,6 +64,9 @@ public:
 	EVoxelView GetView() const { return View; }
 	void SetView(EVoxelView NewView);
 
+	/** Whether the player crouches (Shift while not flying): right click then places against a block that opens something. */
+	bool IsCrouching() const;
+
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
@@ -102,7 +105,6 @@ private:
 	/** The player's local player, once a player controls the character. */
 	ULocalPlayer* FindLocalPlayer() const;
 	void ReportLocation();
-	bool IsCrouching() const;
 	bool ShouldStopFlying() const;
 	void ShowHud();
 

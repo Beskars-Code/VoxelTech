@@ -1,0 +1,32 @@
+{
+  "id": "voxeltech:diamond",
+  "name": "Diamond",
+  "colors": { "dark": "#2aa3b8", "base": "#6fdfea", "light": "#d2fbff" },
+  "ore": {
+    "harvest": 3,
+    "variant": {
+      "name": "Diamond Ore",
+      "colors": {
+        "diamond_dark": "#2aa3b8",
+        "diamond": "#6fdfea",
+        "diamond_light": "#d2fbff"
+      },
+      "steps": [
+        { "spots": { "colors": ["diamond_dark", "diamond", "diamond_light"], "amount": 0.2, "scale": 2, "seed": 203 } }
+      ],
+      "details": {
+        "steps": [
+          { "raise": { "colors": ["diamond_dark", "diamond", "diamond_light"], "height": [3, 5], "scale": 1.5, "seed": 1203 } }
+        ]
+      },
+      "glow": { "colors": ["diamond_dark", "diamond", "diamond_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "diamond_dark": "voxeltech:gem",
+          "diamond": "voxeltech:gem",
+          "diamond_light": "voxeltech:gem"
+        }
+      }
+    }
+  }
+}

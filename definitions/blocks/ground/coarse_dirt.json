@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:coarse_dirt",
   "name": "Coarse Dirt",
+  "hardness": 0.75,
+  "harvest": { "tool": "shovel", "level": 0 },
   "random_rotation": true,
   "surface": "voxeltech:soil",
   "model": {

@@ -1,0 +1,19 @@
+{
+  "id": "voxeltech:wool",
+  "name": "Wool",
+  "stack": 64,
+  "model": {
+    "size": [9, 7, 9],
+    "colors": { "wool_dark": "#d2d2cd", "wool": "#ebebe6", "wool_light": "#fbfbf7" },
+    "steps": [
+      { "box": { "from": [1, 1, 0], "to": [7, 4, 8], "color": "wool" } },
+      { "box": { "from": [1, 0, 1], "to": [7, 5, 7], "color": "wool" } },
+      { "box": { "from": [0, 1, 1], "to": [8, 4, 7], "color": "wool" } },
+      { "box": { "from": [1, 6, 1], "to": [4, 6, 4], "color": "wool" } },
+      { "box": { "from": [5, 6, 4], "to": [7, 6, 7], "color": "wool" } },
+      { "box": { "from": [3, 6, 5], "to": [4, 6, 6], "color": "wool" } },
+      { "box": { "from": [5, 5, 0], "to": [6, 5, 1], "color": "wool" } },
+      { "noise": { "colors": ["wool_dark", "wool", "wool", "wool_light", "wool_light"], "scale": 1.2, "seed": 8301, "only": ["wool"] } }
+    ]
+  }
+}

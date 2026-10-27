@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:pig_spawn_egg",
   "name": "Pig Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:pig",
   "model": {
     "size": [

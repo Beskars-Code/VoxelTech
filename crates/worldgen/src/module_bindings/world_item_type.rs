@@ -19,6 +19,7 @@ pub struct WorldItem {
     pub dropped_at: __sdk::Timestamp,
     pub thrower: Option<__sdk::Identity>,
     pub thrower_waits_until: __sdk::Timestamp,
+    pub wear: u32,
 }
 
 impl __sdk::InModule for WorldItem {
@@ -41,6 +42,7 @@ pub struct WorldItemCols {
     pub dropped_at: __sdk::__query_builder::Col<WorldItem, __sdk::Timestamp>,
     pub thrower: __sdk::__query_builder::Col<WorldItem, Option<__sdk::Identity>>,
     pub thrower_waits_until: __sdk::__query_builder::Col<WorldItem, __sdk::Timestamp>,
+    pub wear: __sdk::__query_builder::Col<WorldItem, u32>,
 }
 
 impl __sdk::__query_builder::HasCols for WorldItem {
@@ -62,6 +64,7 @@ impl __sdk::__query_builder::HasCols for WorldItem {
                 table_name,
                 "thrower_waits_until",
             ),
+            wear: __sdk::__query_builder::Col::new(table_name, "wear"),
         }
     }
 }

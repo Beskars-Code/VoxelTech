@@ -1,0 +1,33 @@
+{
+  "id": "voxeltech:graphite",
+  "name": "Graphite",
+  "colors": { "dark": "#2a2d33", "base": "#3e424a", "light": "#7d8592" },
+  "ore": {
+    "harvest": 2,
+    "variant": {
+      "name": "Graphite Ore",
+      "colors": {
+        "graphite_dark": "#2a2d33",
+        "graphite": "#3e424a",
+        "graphite_sheen": "#7d8592"
+      },
+      "steps": [
+        { "spots": { "colors": ["graphite_dark", "graphite", "graphite_dark"], "amount": 0.38, "scale": 2.5, "seed": 201 } },
+        { "spots": { "colors": ["graphite_sheen"], "amount": 0.14, "scale": 1, "seed": 202, "only": ["graphite_dark", "graphite"] } }
+      ],
+      "details": {
+        "steps": [
+          { "raise": { "colors": ["graphite_dark", "graphite", "graphite_sheen"], "height": [3, 5], "scale": 1.5, "seed": 1201 } }
+        ]
+      },
+      "glow": { "colors": ["graphite_sheen"], "strength": 0.3 },
+      "surface": {
+        "colors": {
+          "graphite_dark": "voxeltech:lustrous",
+          "graphite": "voxeltech:lustrous",
+          "graphite_sheen": "voxeltech:metallic_ore"
+        }
+      }
+    }
+  }
+}

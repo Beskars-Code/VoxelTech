@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:basalt",
   "name": "Basalt",
+  "hardness": 3,
+  "harvest": { "tool": "pickaxe", "level": 1 },
   "surface": "voxeltech:rock",
   "model": {
     "colors": {

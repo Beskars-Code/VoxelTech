@@ -1,0 +1,33 @@
+{
+  "id": "voxeltech:pyrite",
+  "name": "Pyrite",
+  "colors": { "dark": "#9a8c3a", "base": "#c4b456", "light": "#e4d987" },
+  "ore": {
+    "harvest": 2,
+    "variant": {
+      "name": "Pyrite Ore",
+      "colors": {
+        "pyrite_dark": "#9a8c3a",
+        "pyrite": "#c4b456",
+        "pyrite_light": "#e4d987"
+      },
+      "steps": [
+        { "spots": { "colors": ["pyrite_dark", "pyrite", "pyrite_light"], "amount": 0.25, "scale": 3, "seed": 209 } },
+        { "pattern": { "rows": [["pyrite_dark", "pyrite_light"], ["pyrite_light", "pyrite"]], "size": 2, "only": ["pyrite_dark", "pyrite", "pyrite_light"] } }
+      ],
+      "details": {
+        "steps": [
+          { "raise": { "colors": ["pyrite_dark", "pyrite", "pyrite_light"], "height": [3, 5], "scale": 1.5, "seed": 1209 } }
+        ]
+      },
+      "glow": { "colors": ["pyrite_dark", "pyrite", "pyrite_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "pyrite_dark": "voxeltech:metal_ore",
+          "pyrite": "voxeltech:metal_ore",
+          "pyrite_light": "voxeltech:metal_ore"
+        }
+      }
+    }
+  }
+}

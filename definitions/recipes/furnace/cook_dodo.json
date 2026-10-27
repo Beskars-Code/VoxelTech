@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:cook_dodo",
+  "machine": "voxeltech:furnace",
+  "inputs": [{ "item": "voxeltech:raw_dodo", "count": 1 }],
+  "outputs": [{ "item": "voxeltech:cooked_dodo", "count": 1 }],
+  "seconds": 8
+}

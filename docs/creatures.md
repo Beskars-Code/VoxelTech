@@ -37,6 +37,9 @@ A creature with a `life` section lives by itself; one without (the player) never
 | `category` | Optional, `animal` by default: which cap its natural spawns count against (`animal`, `monster`, `ambient` for birds and fireflies). |
 | `goals` | What it does when nothing troubles it (below). |
 | `spawns` | Optional: where it appears by itself (below). Without it, it comes only from its spawn egg (dogs, cats). |
+| `drops` | Optional, nothing by default: what it gives when killed, entries written like a block's `drops` (`item`, `count` as a number or `[min, max]`, `chance`; [blocks.md](blocks.md#harvest-drops-fuel-and-what-it-opens)). |
+
+Drops use the same entries as a block's: a cow's file has `"drops": [{ "item": "voxeltech:raw_beef", "count": [1, 3] }, { "item": "voxeltech:leather", "count": [0, 2] }]` (1 to 3 beef always, 0 to 2 leather), and a bird's `{ "item": "voxeltech:feather", "chance": 0.5 }` gives a feather half the time. Insects, cats, dogs, frogs and pandas drop nothing for now.
 
 Players in creative mode or god mode cannot be hurt, so creatures never hunt them, and a hit from one scares even a
 fighter off; invisible players go unnoticed (creative turns invisibility on). To see wolves and bears attack, play in

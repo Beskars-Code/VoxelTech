@@ -1,0 +1,35 @@
+{
+  "id": "voxeltech:bauxite",
+  "name": "Bauxite",
+  "colors": { "dark": "#8a3418", "base": "#b04e26", "light": "#cf7444" },
+  "ore": {
+    "harvest": 2,
+    "variant": {
+      "name": "Bauxite Ore",
+      "colors": {
+        "bauxite_dark": "#8a3418",
+        "bauxite": "#b04e26",
+        "bauxite_light": "#cf7444",
+        "bauxite_pea": "#e0a070"
+      },
+      "steps": [
+        { "spots": { "colors": ["bauxite_dark", "bauxite", "bauxite_light"], "amount": 0.35, "scale": 4, "seed": 218 } },
+        { "spots": { "colors": ["bauxite_pea"], "amount": 0.12, "scale": 1, "seed": 219, "only": ["bauxite_dark", "bauxite", "bauxite_light"] } }
+      ],
+      "details": {
+        "steps": [
+          { "raise": { "colors": ["bauxite_dark", "bauxite", "bauxite_light", "bauxite_pea"], "height": [3, 5], "scale": 1.5, "seed": 1218 } }
+        ]
+      },
+      "glow": { "colors": ["bauxite_dark", "bauxite", "bauxite_light", "bauxite_pea"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "bauxite_dark": "voxeltech:earthy_ore",
+          "bauxite": "voxeltech:earthy_ore",
+          "bauxite_light": "voxeltech:earthy_ore",
+          "bauxite_pea": "voxeltech:earthy_ore"
+        }
+      }
+    }
+  }
+}

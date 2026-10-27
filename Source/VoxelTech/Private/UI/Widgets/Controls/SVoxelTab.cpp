@@ -10,6 +10,7 @@
 void SVoxelTab::Construct(const FArguments& InArgs)
 {
 	OnClicked = InArgs._OnClicked;
+	Usable = InArgs._Usable;
 	const TAttribute<bool> Selected = InArgs._Selected;
 	ChildSlot
 	[
@@ -22,6 +23,7 @@ void SVoxelTab::Construct(const FArguments& InArgs)
 				SNew(STextBlock)
 				.Text(InArgs._Label)
 				.TextStyle(&FVoxelTheme::BodyText())
+				.ColorAndOpacity_Lambda([this]() { return FSlateColor(Usable.Get() ? FVoxelTheme::Text() : FVoxelTheme::FaintText()); })
 				.Margin(FMargin(FVoxelTheme::Px(FVoxelTheme::GapPixels), FVoxelTheme::Px(FVoxelTheme::TextPaddingPixels)))
 			]
 		]
@@ -31,7 +33,7 @@ void SVoxelTab::Construct(const FArguments& InArgs)
 			SNew(SImage)
 			.Image(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
 			.ColorAndOpacity(FVoxelTheme::HoverOverlay())
-			.Visibility_Lambda([this]() { return IsHovered() ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
+			.Visibility_Lambda([this]() { return IsHovered() && Usable.Get() ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
 		]
 	];
 }
@@ -42,7 +44,10 @@ FReply SVoxelTab::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerE
 	{
 		return FReply::Unhandled();
 	}
-	OnClicked.ExecuteIfBound();
+	if (Usable.Get())
+	{
+		OnClicked.ExecuteIfBound();
+	}
 	return FReply::Handled();
 }
 

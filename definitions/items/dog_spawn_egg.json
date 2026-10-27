@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:dog_spawn_egg",
   "name": "Dog Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:dog",
   "model": {
     "size": [

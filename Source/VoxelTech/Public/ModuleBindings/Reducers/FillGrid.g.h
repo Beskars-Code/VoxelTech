@@ -19,16 +19,19 @@ struct VOXELTECH_API FFillGridArgs
     UPROPERTY(BlueprintReadWrite, Category="SpacetimeDB")
     bool All = false;
 
+    // NOTE: uint64 field not exposed to Blueprint due to non-blueprintable elements
+    uint64 Bench = 0;
+
     FFillGridArgs() = default;
 
-    FFillGridArgs(const FString& InRecipe, const bool& InAll)
-        : Recipe(InRecipe), All(InAll)
+    FFillGridArgs(const FString& InRecipe, const bool& InAll, const uint64& InBench)
+        : Recipe(InRecipe), All(InAll), Bench(InBench)
     {}
 
 
     FORCEINLINE bool operator==(const FFillGridArgs& Other) const
     {
-        return Recipe == Other.Recipe && All == Other.All;
+        return Recipe == Other.Recipe && All == Other.All && Bench == Other.Bench;
     }
     FORCEINLINE bool operator!=(const FFillGridArgs& Other) const
     {
@@ -38,7 +41,7 @@ struct VOXELTECH_API FFillGridArgs
 
 namespace UE::SpacetimeDB
 {
-    UE_SPACETIMEDB_STRUCT(FFillGridArgs, Recipe, All);
+    UE_SPACETIMEDB_STRUCT(FFillGridArgs, Recipe, All, Bench);
 }
 
 // Reducer class for internal dispatching
@@ -52,6 +55,8 @@ public:
     FString Recipe;
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     bool All = false;
+    // NOTE: uint64 field not exposed to Blueprint due to non-blueprintable elements
+    uint64 Bench = 0;
 
 };
 

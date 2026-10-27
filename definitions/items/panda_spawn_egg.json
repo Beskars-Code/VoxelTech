@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:panda_spawn_egg",
   "name": "Panda Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:panda",
   "model": {
     "size": [

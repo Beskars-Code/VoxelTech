@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:mossy_stone",
   "name": "Mossy Stone",
+  "hardness": 2.5,
+  "harvest": { "tool": "pickaxe", "level": 1 },
   "surface": {
     "preset": "voxeltech:rock",
     "colors": {

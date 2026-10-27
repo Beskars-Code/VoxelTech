@@ -1,7 +1,8 @@
 {
   "id": "voxeltech:stick",
   "name": "Stick",
-  "stack": 64,
+  "stack": "full",
+  "fuel": 5,
   "model": {
     "size": [2, 14, 2],
     "colors": { "wood_dark": "#5a3d22", "wood": "#76522f", "wood_light": "#8f6a3f" },

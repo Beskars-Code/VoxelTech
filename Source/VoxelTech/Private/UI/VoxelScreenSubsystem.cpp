@@ -155,10 +155,26 @@ void UVoxelScreenSubsystem::RemoveHost(ULocalPlayer* Player)
 	Host.Reset();
 }
 
+void UVoxelScreenSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	WatchHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UVoxelScreenSubsystem::Watch));
+}
+
 void UVoxelScreenSubsystem::Deinitialize()
 {
+	FTSTicker::GetCoreTicker().RemoveTicker(WatchHandle);
 	Close();
 	Super::Deinitialize();
+}
+
+bool UVoxelScreenSubsystem::Watch(float DeltaTime)
+{
+	if (Current && !Current->ShouldStayOpen())
+	{
+		Close();
+	}
+	return true;
 }
 
 bool UVoxelScreenSubsystem::IsHudCovered() const

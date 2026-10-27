@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:magma",
   "name": "Magma",
+  "hardness": 2.5,
+  "harvest": { "tool": "pickaxe", "level": 1 },
   "light": { "level": 7, "color": "#ff7a2e", "glow": ["crack_edge", "crack", "crack_core"], "flicker": 0.06 },
   "blends_with": ["voxeltech:basalt"],
   "surface": {

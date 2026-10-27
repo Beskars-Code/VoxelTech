@@ -246,6 +246,10 @@
         ],
         "weight": 8
       }
+    ],
+    "drops": [
+      { "item": "voxeltech:raw_goat", "count": [1, 2] },
+      { "item": "voxeltech:leather", "count": [0, 1] }
     ]
   }
 }

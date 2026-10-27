@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:sheep_spawn_egg",
   "name": "Sheep Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:sheep",
   "model": {
     "size": [

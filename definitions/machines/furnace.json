@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:furnace",
+  "name": "Furnace",
+  "inputs": 1,
+  "outputs": 1,
+  "power": { "fuel": 1 }
+}

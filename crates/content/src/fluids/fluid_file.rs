@@ -81,6 +81,11 @@ pub(crate) fn read_fluid_file(text: &str, effects: &BTreeMap<ContentId, Effect>)
         effects: file.effects,
         placement: None,
         icon: None,
+        harvest: None,
+        // A fluid's cells are never broken: buckets take them up.
+        drops: Some(Vec::new()),
+        fuel: None,
+        opens: None,
         variants: BTreeMap::new(),
     };
     Ok((block, fluid))

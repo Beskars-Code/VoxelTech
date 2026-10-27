@@ -1,0 +1,34 @@
+{
+  "id": "voxeltech:magnetite",
+  "name": "Magnetite",
+  "colors": { "dark": "#16171c", "base": "#25272f", "light": "#5a6b86" },
+  "ore": {
+    "harvest": 2,
+    "smelts_into": "voxeltech:iron_ingot",
+    "variant": {
+      "name": "Magnetite Ore",
+      "colors": {
+        "magnetite_dark": "#16171c",
+        "magnetite": "#25272f",
+        "magnetite_glint": "#5a6b86"
+      },
+      "steps": [
+        { "spots": { "colors": ["magnetite_dark", "magnetite", "magnetite_dark"], "amount": 0.3, "scale": 3.5, "seed": 204 } },
+        { "spots": { "colors": ["magnetite_glint"], "amount": 0.18, "scale": 1, "seed": 205, "only": ["magnetite_dark", "magnetite"] } }
+      ],
+      "details": {
+        "steps": [
+          { "raise": { "colors": ["magnetite_dark", "magnetite", "magnetite_glint"], "height": [3, 5], "scale": 1.5, "seed": 1204 } }
+        ]
+      },
+      "glow": { "colors": ["magnetite_glint"], "strength": 0.3 },
+      "surface": {
+        "colors": {
+          "magnetite_dark": "voxeltech:metallic_ore",
+          "magnetite": "voxeltech:metallic_ore",
+          "magnetite_glint": "voxeltech:metal_ore"
+        }
+      }
+    }
+  }
+}

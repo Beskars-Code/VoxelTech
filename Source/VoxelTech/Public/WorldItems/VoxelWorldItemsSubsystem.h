@@ -26,6 +26,10 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 
+	/** The world_item row of the drawn pile a line from From along Direction (Unreal units) meets first within Reach
+	 *  (centimeters), on its drawn shape; unset for none. */
+	TOptional<uint64> FindAimed(const FVector& From, const FVector& Direction, double Reach) const;
+
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 

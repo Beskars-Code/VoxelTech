@@ -9,11 +9,16 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 pub mod add_bookmark_reducer;
 pub mod attack_creature_reducer;
 pub mod backfill_generated_columns_reducer;
+pub mod block_container_table;
+pub mod block_container_type;
+pub mod block_entity_table;
+pub mod block_entity_type;
 pub mod block_palette_table;
 pub mod block_palette_type;
 pub mod bookmark_kind_type;
 pub mod bookmark_type;
 pub mod break_block_reducer;
+pub mod breaking_type;
 pub mod cancel_craft_reducer;
 pub mod cell_facing_type;
 pub mod cell_part_type;
@@ -57,6 +62,9 @@ pub mod generated_section_type;
 pub mod item_stack_table;
 pub mod item_stack_type;
 pub mod last_report_type;
+pub mod machine_table;
+pub mod machine_timer_type;
+pub mod machine_type;
 pub mod mood_type;
 pub mod move_stack_reducer;
 pub mod my_bookmark_table;
@@ -82,6 +90,7 @@ pub mod player_name_type;
 pub mod player_stat_type;
 pub mod player_table;
 pub mod player_type;
+pub mod quick_move_into_reducer;
 pub mod quick_move_reducer;
 pub mod remove_bookmark_reducer;
 pub mod report_location_reducer;
@@ -93,9 +102,11 @@ pub mod send_chat_reducer;
 pub mod server_owner_type;
 pub mod set_spawn_reducer;
 pub mod set_world_seed_reducer;
+pub mod slot_role_type;
 pub mod spawn_creature_reducer;
 pub mod spawn_timer_type;
 pub mod split_stack_reducer;
+pub mod start_breaking_reducer;
 pub mod submit_columns_reducer;
 pub mod sync_content_reducer;
 pub mod think_timer_type;
@@ -114,11 +125,16 @@ pub mod world_type;
 pub use add_bookmark_reducer::add_bookmark;
 pub use attack_creature_reducer::attack_creature;
 pub use backfill_generated_columns_reducer::backfill_generated_columns;
+pub use block_container_table::*;
+pub use block_container_type::BlockContainer;
+pub use block_entity_table::*;
+pub use block_entity_type::BlockEntity;
 pub use block_palette_table::*;
 pub use block_palette_type::BlockPalette;
 pub use bookmark_kind_type::BookmarkKind;
 pub use bookmark_type::Bookmark;
 pub use break_block_reducer::break_block;
+pub use breaking_type::Breaking;
 pub use cancel_craft_reducer::cancel_craft;
 pub use cell_facing_type::CellFacing;
 pub use cell_part_type::CellPart;
@@ -162,6 +178,9 @@ pub use generated_section_type::GeneratedSection;
 pub use item_stack_table::*;
 pub use item_stack_type::ItemStack;
 pub use last_report_type::LastReport;
+pub use machine_table::*;
+pub use machine_timer_type::MachineTimer;
+pub use machine_type::Machine;
 pub use mood_type::Mood;
 pub use move_stack_reducer::move_stack;
 pub use my_bookmark_table::*;
@@ -187,6 +206,7 @@ pub use player_name_type::PlayerName;
 pub use player_stat_type::PlayerStat;
 pub use player_table::*;
 pub use player_type::Player;
+pub use quick_move_into_reducer::quick_move_into;
 pub use quick_move_reducer::quick_move;
 pub use remove_bookmark_reducer::remove_bookmark;
 pub use report_location_reducer::report_location;
@@ -198,9 +218,11 @@ pub use send_chat_reducer::send_chat;
 pub use server_owner_type::ServerOwner;
 pub use set_spawn_reducer::set_spawn;
 pub use set_world_seed_reducer::set_world_seed;
+pub use slot_role_type::SlotRole;
 pub use spawn_creature_reducer::spawn_creature;
 pub use spawn_timer_type::SpawnTimer;
 pub use split_stack_reducer::split_stack;
+pub use start_breaking_reducer::start_breaking;
 pub use submit_columns_reducer::submit_columns;
 pub use sync_content_reducer::sync_content;
 pub use think_timer_type::ThinkTimer;
@@ -230,6 +252,7 @@ pub enum Reducer {
     },
     AttackCreature {
         creature_id: u64,
+        hotbar_slot: u32,
     },
     BackfillGeneratedColumns {
         world_id: u32,
@@ -242,6 +265,7 @@ pub enum Reducer {
         x: i64,
         y: i64,
         z: i64,
+        hotbar_slot: u32,
     },
     CancelCraft {
         job: u64,
@@ -251,6 +275,7 @@ pub enum Reducer {
     },
     CraftGrid {
         all: bool,
+        bench: u64,
     },
     CreativeClear {
         container: u64,
@@ -275,6 +300,7 @@ pub enum Reducer {
     FillGrid {
         recipe: String,
         all: bool,
+        bench: u64,
     },
     MoveStack {
         from_container: u64,
@@ -298,6 +324,11 @@ pub enum Reducer {
     QuickMove {
         container: u64,
         slot: u32,
+    },
+    QuickMoveInto {
+        container: u64,
+        slot: u32,
+        into: u64,
     },
     RemoveBookmark {
         kind: BookmarkKind,
@@ -332,6 +363,11 @@ pub enum Reducer {
     SplitStack {
         container: u64,
         slot: u32,
+    },
+    StartBreaking {
+        x: i64,
+        y: i64,
+        z: i64,
     },
     SubmitColumns {
         world_id: u32,
@@ -371,6 +407,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::OrientGenerated { .. } => "orient_generated",
             Reducer::PlaceBlock { .. } => "place_block",
             Reducer::QuickMove { .. } => "quick_move",
+            Reducer::QuickMoveInto { .. } => "quick_move_into",
             Reducer::RemoveBookmark { .. } => "remove_bookmark",
             Reducer::ReportLocation { .. } => "report_location",
             Reducer::SendChat { .. } => "send_chat",
@@ -378,6 +415,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::SetWorldSeed { .. } => "set_world_seed",
             Reducer::SpawnCreature { .. } => "spawn_creature",
             Reducer::SplitStack { .. } => "split_stack",
+            Reducer::StartBreaking { .. } => "start_breaking",
             Reducer::SubmitColumns { .. } => "submit_columns",
             Reducer::SyncContent => "sync_content",
             Reducer::UseBucket { .. } => "use_bucket",
@@ -393,11 +431,13 @@ impl __sdk::Reducer for Reducer {
                     target: target.clone(),
                 })
             }
-            Reducer::AttackCreature { creature_id } => {
-                __sats::bsatn::to_vec(&attack_creature_reducer::AttackCreatureArgs {
-                    creature_id: creature_id.clone(),
-                })
-            }
+            Reducer::AttackCreature {
+                creature_id,
+                hotbar_slot,
+            } => __sats::bsatn::to_vec(&attack_creature_reducer::AttackCreatureArgs {
+                creature_id: creature_id.clone(),
+                hotbar_slot: hotbar_slot.clone(),
+            }),
             Reducer::BackfillGeneratedColumns {
                 world_id,
                 seed,
@@ -413,13 +453,17 @@ impl __sdk::Reducer for Reducer {
                     side: side.clone(),
                 },
             ),
-            Reducer::BreakBlock { x, y, z } => {
-                __sats::bsatn::to_vec(&break_block_reducer::BreakBlockArgs {
-                    x: x.clone(),
-                    y: y.clone(),
-                    z: z.clone(),
-                })
-            }
+            Reducer::BreakBlock {
+                x,
+                y,
+                z,
+                hotbar_slot,
+            } => __sats::bsatn::to_vec(&break_block_reducer::BreakBlockArgs {
+                x: x.clone(),
+                y: y.clone(),
+                z: z.clone(),
+                hotbar_slot: hotbar_slot.clone(),
+            }),
             Reducer::CancelCraft { job } => {
                 __sats::bsatn::to_vec(&cancel_craft_reducer::CancelCraftArgs { job: job.clone() })
             }
@@ -428,8 +472,11 @@ impl __sdk::Reducer for Reducer {
                     world_id: world_id.clone(),
                 })
             }
-            Reducer::CraftGrid { all } => {
-                __sats::bsatn::to_vec(&craft_grid_reducer::CraftGridArgs { all: all.clone() })
+            Reducer::CraftGrid { all, bench } => {
+                __sats::bsatn::to_vec(&craft_grid_reducer::CraftGridArgs {
+                    all: all.clone(),
+                    bench: bench.clone(),
+                })
             }
             Reducer::CreativeClear { container, slot } => {
                 __sats::bsatn::to_vec(&creative_clear_reducer::CreativeClearArgs {
@@ -464,10 +511,11 @@ impl __sdk::Reducer for Reducer {
                 yaw: yaw.clone(),
             }),
             Reducer::EmptyGrid => __sats::bsatn::to_vec(&empty_grid_reducer::EmptyGridArgs {}),
-            Reducer::FillGrid { recipe, all } => {
+            Reducer::FillGrid { recipe, all, bench } => {
                 __sats::bsatn::to_vec(&fill_grid_reducer::FillGridArgs {
                     recipe: recipe.clone(),
                     all: all.clone(),
+                    bench: bench.clone(),
                 })
             }
             Reducer::MoveStack {
@@ -511,6 +559,15 @@ impl __sdk::Reducer for Reducer {
                     slot: slot.clone(),
                 })
             }
+            Reducer::QuickMoveInto {
+                container,
+                slot,
+                into,
+            } => __sats::bsatn::to_vec(&quick_move_into_reducer::QuickMoveIntoArgs {
+                container: container.clone(),
+                slot: slot.clone(),
+                into: into.clone(),
+            }),
             Reducer::RemoveBookmark { kind, target } => {
                 __sats::bsatn::to_vec(&remove_bookmark_reducer::RemoveBookmarkArgs {
                     kind: kind.clone(),
@@ -567,6 +624,13 @@ impl __sdk::Reducer for Reducer {
                     slot: slot.clone(),
                 })
             }
+            Reducer::StartBreaking { x, y, z } => {
+                __sats::bsatn::to_vec(&start_breaking_reducer::StartBreakingArgs {
+                    x: x.clone(),
+                    y: y.clone(),
+                    z: z.clone(),
+                })
+            }
             Reducer::SubmitColumns {
                 world_id,
                 seed,
@@ -599,6 +663,8 @@ impl __sdk::Reducer for Reducer {
 #[allow(non_snake_case)]
 #[doc(hidden)]
 pub struct DbUpdate {
+    block_container: __sdk::TableUpdate<BlockContainer>,
+    block_entity: __sdk::TableUpdate<BlockEntity>,
     block_palette: __sdk::TableUpdate<BlockPalette>,
     chat_message: __sdk::TableUpdate<ChatMessage>,
     container: __sdk::TableUpdate<Container>,
@@ -608,6 +674,7 @@ pub struct DbUpdate {
     forced_weather: __sdk::TableUpdate<ForcedWeather>,
     generated_column: __sdk::TableUpdate<GeneratedColumn>,
     item_stack: __sdk::TableUpdate<ItemStack>,
+    machine: __sdk::TableUpdate<Machine>,
     my_bookmark: __sdk::TableUpdate<Bookmark>,
     my_chat_reply: __sdk::TableUpdate<ChatReply>,
     my_craft_job: __sdk::TableUpdate<CraftJob>,
@@ -632,6 +699,12 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_update in __sdk::transaction_update_iter_table_updates(raw) {
             match &table_update.table_name[..] {
+                "block_container" => db_update
+                    .block_container
+                    .append(block_container_table::parse_table_update(table_update)?),
+                "block_entity" => db_update
+                    .block_entity
+                    .append(block_entity_table::parse_table_update(table_update)?),
                 "block_palette" => db_update
                     .block_palette
                     .append(block_palette_table::parse_table_update(table_update)?),
@@ -659,6 +732,9 @@ impl TryFrom<__ws::v2::TransactionUpdate> for DbUpdate {
                 "item_stack" => db_update
                     .item_stack
                     .append(item_stack_table::parse_table_update(table_update)?),
+                "machine" => db_update
+                    .machine
+                    .append(machine_table::parse_table_update(table_update)?),
                 "my_bookmark" => db_update
                     .my_bookmark
                     .append(my_bookmark_table::parse_table_update(table_update)?),
@@ -733,6 +809,12 @@ impl __sdk::DbUpdate for DbUpdate {
     ) -> AppliedDiff<'_> {
         let mut diff = AppliedDiff::default();
 
+        diff.block_container = cache
+            .apply_diff_to_table::<BlockContainer>("block_container", &self.block_container)
+            .with_updates_by_pk(|row| &row.container);
+        diff.block_entity = cache
+            .apply_diff_to_table::<BlockEntity>("block_entity", &self.block_entity)
+            .with_updates_by_pk(|row| &row.id);
         diff.block_palette = cache
             .apply_diff_to_table::<BlockPalette>("block_palette", &self.block_palette)
             .with_updates_by_pk(|row| &row.number);
@@ -760,6 +842,9 @@ impl __sdk::DbUpdate for DbUpdate {
         diff.item_stack = cache
             .apply_diff_to_table::<ItemStack>("item_stack", &self.item_stack)
             .with_updates_by_pk(|row| &row.id);
+        diff.machine = cache
+            .apply_diff_to_table::<Machine>("machine", &self.machine)
+            .with_updates_by_pk(|row| &row.entity);
         diff.new_map = cache
             .apply_diff_to_table::<NewMap>("new_map", &self.new_map)
             .with_updates_by_pk(|row| &row.world_id);
@@ -809,6 +894,12 @@ impl __sdk::DbUpdate for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_rows in raw.tables {
             match &table_rows.table[..] {
+                "block_container" => db_update
+                    .block_container
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "block_entity" => db_update
+                    .block_entity
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "block_palette" => db_update
                     .block_palette
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
@@ -835,6 +926,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "item_stack" => db_update
                     .item_stack
+                    .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
+                "machine" => db_update
+                    .machine
                     .append(__sdk::parse_row_list_as_inserts(table_rows.rows)?),
                 "my_bookmark" => db_update
                     .my_bookmark
@@ -897,6 +991,12 @@ impl __sdk::DbUpdate for DbUpdate {
         let mut db_update = DbUpdate::default();
         for table_rows in raw.tables {
             match &table_rows.table[..] {
+                "block_container" => db_update
+                    .block_container
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "block_entity" => db_update
+                    .block_entity
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "block_palette" => db_update
                     .block_palette
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
@@ -923,6 +1023,9 @@ impl __sdk::DbUpdate for DbUpdate {
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "item_stack" => db_update
                     .item_stack
+                    .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
+                "machine" => db_update
+                    .machine
                     .append(__sdk::parse_row_list_as_deletes(table_rows.rows)?),
                 "my_bookmark" => db_update
                     .my_bookmark
@@ -987,6 +1090,8 @@ impl __sdk::DbUpdate for DbUpdate {
 #[allow(non_snake_case)]
 #[doc(hidden)]
 pub struct AppliedDiff<'r> {
+    block_container: __sdk::TableAppliedDiff<'r, BlockContainer>,
+    block_entity: __sdk::TableAppliedDiff<'r, BlockEntity>,
     block_palette: __sdk::TableAppliedDiff<'r, BlockPalette>,
     chat_message: __sdk::TableAppliedDiff<'r, ChatMessage>,
     container: __sdk::TableAppliedDiff<'r, Container>,
@@ -996,6 +1101,7 @@ pub struct AppliedDiff<'r> {
     forced_weather: __sdk::TableAppliedDiff<'r, ForcedWeather>,
     generated_column: __sdk::TableAppliedDiff<'r, GeneratedColumn>,
     item_stack: __sdk::TableAppliedDiff<'r, ItemStack>,
+    machine: __sdk::TableAppliedDiff<'r, Machine>,
     my_bookmark: __sdk::TableAppliedDiff<'r, Bookmark>,
     my_chat_reply: __sdk::TableAppliedDiff<'r, ChatReply>,
     my_craft_job: __sdk::TableAppliedDiff<'r, CraftJob>,
@@ -1025,6 +1131,16 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
         event: &EventContext,
         callbacks: &mut __sdk::DbCallbacks<RemoteModule>,
     ) {
+        callbacks.invoke_table_row_callbacks::<BlockContainer>(
+            "block_container",
+            &self.block_container,
+            event,
+        );
+        callbacks.invoke_table_row_callbacks::<BlockEntity>(
+            "block_entity",
+            &self.block_entity,
+            event,
+        );
         callbacks.invoke_table_row_callbacks::<BlockPalette>(
             "block_palette",
             &self.block_palette,
@@ -1058,6 +1174,7 @@ impl<'r> __sdk::AppliedDiff<'r> for AppliedDiff<'r> {
             event,
         );
         callbacks.invoke_table_row_callbacks::<ItemStack>("item_stack", &self.item_stack, event);
+        callbacks.invoke_table_row_callbacks::<Machine>("machine", &self.machine, event);
         callbacks.invoke_table_row_callbacks::<Bookmark>("my_bookmark", &self.my_bookmark, event);
         callbacks.invoke_table_row_callbacks::<ChatReply>(
             "my_chat_reply",
@@ -1750,6 +1867,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
     type QueryBuilder = __sdk::QueryBuilder;
 
     fn register_tables(client_cache: &mut __sdk::ClientCache<Self>) {
+        block_container_table::register_table(client_cache);
+        block_entity_table::register_table(client_cache);
         block_palette_table::register_table(client_cache);
         chat_message_table::register_table(client_cache);
         container_table::register_table(client_cache);
@@ -1759,6 +1878,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         forced_weather_table::register_table(client_cache);
         generated_column_table::register_table(client_cache);
         item_stack_table::register_table(client_cache);
+        machine_table::register_table(client_cache);
         my_bookmark_table::register_table(client_cache);
         my_chat_reply_table::register_table(client_cache);
         my_craft_job_table::register_table(client_cache);
@@ -1777,6 +1897,8 @@ impl __sdk::SpacetimeModule for RemoteModule {
         world_spawn_table::register_table(client_cache);
     }
     const ALL_TABLE_NAMES: &'static [&'static str] = &[
+        "block_container",
+        "block_entity",
         "block_palette",
         "chat_message",
         "container",
@@ -1786,6 +1908,7 @@ impl __sdk::SpacetimeModule for RemoteModule {
         "forced_weather",
         "generated_column",
         "item_stack",
+        "machine",
         "my_bookmark",
         "my_chat_reply",
         "my_craft_job",

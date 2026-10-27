@@ -8,7 +8,7 @@ Preview output is grouped under `Saved/Previews/`: `Blocks`, `Creatures`, `Effec
 
 ## The loop
 
-1. If the new block is the same as an existing one plus a layer (a new ore, a new kind of wood), add a variant to that block instead. Otherwise, copy the closest existing block into its concern folder under `definitions/blocks/`, such as `definitions/blocks/ground/sand.json`.
+1. If the new block is the same as an existing one plus a layer (a new kind of wood), add a variant to that block instead. A new ore is a material file ([materials.md](materials.md)), which adds its variant to `voxeltech:ore`. Otherwise, copy the closest existing block into its concern folder under `definitions/blocks/`, such as `definitions/blocks/ground/sand.json`.
 2. Give it a new `id` and `name`, then change its colors and steps.
 3. Check it, and render a preview (from the repository root):
 
@@ -51,7 +51,11 @@ A broken file stops loading with the file name and the reason, for example `step
 | `name` | The name players see. |
 | `opaque` | Optional, `true` by default. Set `false` for see-through blocks such as leaves or glass, so the blocks behind them still draw their faces. It also decides what stops light: see [Light](#light). |
 | `connects` | Optional, `false` by default; see-through terrain blocks only. Extends the model's carved relief into touching variants of the same block, including across section borders. Leaves use this to join their canopy while exposed edges and foliage holes remain. The edge band comes from the model's largest declared `relief.depth`, including inherited and variant steps. |
-| `hardness` | Optional: seconds to break by hand in survival (plants 0, other blocks 1 by default), or `"unbreakable"` (bedrock). Creative breaks any block at once. |
+| `hardness` | Optional: seconds to break by hand in survival (plants 0, other blocks 1 by default), or `"unbreakable"` (bedrock). Creative breaks any block at once. A tool changes it: see [Harvest](#harvest-drops-fuel-and-what-it-opens). |
+| `harvest` | Optional: the tool it wants, `{ "tool": "pickaxe", "level": 1 }`. See [Harvest](#harvest-drops-fuel-and-what-it-opens). |
+| `drops` | Optional: what breaking it gives; one of itself when left out. |
+| `fuel` | Optional: seconds its item burns in a furnace. |
+| `opens` | Optional: what right click on it opens: `"workbench"`, `{ "storage": 27 }` or `{ "machine": "voxeltech:furnace" }`. |
 | `plant` | Optional, `false` by default. Set `true` for plants such as grass, flowers or bamboo: the game draws the block as its own voxel model (many copies at once, swaying in the wind) instead of block faces, and it never hides the blocks behind it. Leave most of the cube empty and let stems touch `y = 0`, since the plant stands on the block below. Biomes place plants with `ground_cover`. |
 | `passable` | Plants only. Optional, `true` by default: you walk through the plant. Set `false` for a plant that blocks you, such as cactus. |
 | `size` | Plants only for now. Optional, `[1, 1, 1]` by default: how many cells the block takes along x, y and z (1 to 8 each), facing north. Its model is that many blocks big (`[1, 2, 1]` is 31 by 62 by 31 voxels, coordinates up to `[30, 61, 30]`), drawn from the cell it was placed in. See [Blocks taking several cells](#blocks-taking-several-cells). |
@@ -74,7 +78,7 @@ Unknown fields are errors, so a typo never gets silently ignored.
 
 ## Variants
 
-When blocks differ only by a layer, write one block with variants instead of several copies: one `log` with `oak`, `birch` and `spruce`, or one `ore` (based on stone) with `iron`, `copper`, `tin` and `coal`. Each variant is its own item, such as `voxeltech:log/birch`, and recipes name the variant they use (`docs/crafting.md`).
+When blocks differ only by a layer, write one block with variants instead of several copies: one `log` with `oak`, `birch` and `spruce`, or one `ore` (based on stone) with `iron`, `copper`, `tin` and `coal`. Each variant is its own item, such as `voxeltech:log/birch`, and recipes name the variant they use (`docs/crafting.md`). The ore's variants come from material files, one per ore ([materials.md](materials.md)): `ore.json` keeps only the stone base and the pickaxe they share.
 
 ```json
 "variants": {
@@ -90,7 +94,8 @@ When blocks differ only by a layer, write one block with variants instead of sev
 ```
 
 - Each variant runs the shared model's steps first, then its own. Its colors add to the shared ones, and the names must not repeat.
-- A variant may also have its own `details` (steps that run after the block's, with colors added to the details colors) and its own `glow` (naming its own or the shared colors). Ores use both: see `definitions/blocks/rocks/ore.json`.
+- A variant may also have its own `details` (steps that run after the block's, with colors added to the details colors) and its own `glow` (naming its own or the shared colors). Ores use both: see a material's `ore.variant`, such as `definitions/materials/copper.json`.
+- A variant's own `harvest`, `drops`, `fuel` and `opens` each replace its block's.
 - Variant names use lowercase letters, digits and underscores. The variant's ID is `block_id/name`, such as `voxeltech:log/birch`.
 - The world places and saves variants. A block without `variants` has one variant whose ID is the block ID.
 - A useful pattern: the shared model paints regions with neutral marker colors (`bark`, `wood`), and each variant recolors them with `only`. See `definitions/blocks/wood/log.json`.
@@ -337,6 +342,22 @@ Only plants take several cells for now: solid blocks are drawn as one cube's fac
 
 One limit: a block that hangs on a block in the next section (across a chunk or level border) does not keep that section from being regenerated, so after `worldgen --rebuild` it can float if the new land has air there.
 
+## Harvest, drops, fuel and what it opens
+
+```json
+"harvest": { "tool": "pickaxe", "level": 1 },
+"drops": [ { "item": "voxeltech:cobblestone" }, { "item": "voxeltech:flint", "count": [1, 2], "chance": 0.2 } ],
+"fuel": 15,
+"opens": "workbench"
+```
+
+- **`harvest`.** Left out, any tool (or a bare hand) breaks it in its `hardness` and it always drops. `tool` is a tool kind some tool form makes (`pickaxe`, `axe`, `shovel`, `sword`: [materials.md](materials.md#forms-definitionsforms)). With `level` 0 (the default), that kind only breaks it faster. With `level` 1 or more, only that kind at that harvest level or higher makes it drop; anything else breaks it in three times its hardness and it drops nothing. The right tool breaks it in its hardness divided by the tool's `speed`. The server and the game share these rules (`content::break_time`, `content::harvests`; the bridge's `vt_break_seconds`, `vt_harvests`).
+- **`drops`.** Left out: one of the variant itself. `[]`: nothing. Each entry is rolled on its own: `item` (an item's ID), `count` (a number, or `[min, max]`; 1 by default) and `chance` (above 0, at most 1; 1 by default). A creature's `life.drops` is written the same way ([creatures.md](creatures.md)).
+- **`fuel`.** Seconds the block's item burns in a furnace.
+- **`opens`.** What right click on the placed block opens: `"workbench"` (a 3x3 grid that crafts workbench recipes as well as hand ones), `{ "storage": 27 }` (that many slots, 1 to 81) or `{ "machine": "<id>" }` (a machine from `definitions/machines/`).
+
+A block's item stacks to a full stack of the container it is in (64 in a player's backpack and hotbar).
+
 ## Icon
 
 Each variant's item shows its model in slots, the hotbar, the item list and recipes, drawn like a Minecraft block: seen from above, the top brightest, the left side darker and the right side darkest. The icon is framed on the model's voxels, so a thin torch or flower fills the slot as a whole block does, and a thin dark outline keeps it readable on any slot. Colors that glow (`light.glow`, and `glow` on solid blocks such as ores) draw at full brightness on every face. Raised details are not drawn.
@@ -366,6 +387,6 @@ Players aim at a plant (a block drawn as its own model: grass, flowers, a torch)
 ## Recipes
 
 - **Stone-like:** full box, a `noise` with 4 or 5 grays, `details` with `bumps` of height 2.
-- **Ores:** no new block. Add a variant to `definitions/blocks/rocks/ore.json` with a `spots` step in the ore's colors, a `raise` detail step on those colors (height `[3, 5]`), a `glow` on them (strength about 0.12; a dark ore glows only on a lighter glint, about 0.3), and a `surface` naming a preset for each of them (`voxeltech:metal_ore`, `metallic_ore`, `lustrous`, `crystal`, `gem` or `earthy_ore`), so they glint in the stone's rock.
+- **Ores:** no new block. Write a material file in `definitions/materials/` ([materials.md](materials.md)) whose `ore.variant` has a `spots` step in the ore's colors, a `raise` detail step on those colors (height `[3, 5]`), a `glow` on them (strength about 0.12; a dark ore glows only on a lighter glint, about 0.3), and a `surface` naming a preset for each of them (`voxeltech:metal_ore`, `metallic_ore`, `lustrous`, `crystal`, `gem` or `earthy_ore`), so they glint in the stone's rock.
 - **Two materials on top of each other** (grass over dirt): full box of the bottom material, `noise` on it, `coat` from `top` with the top material, then `noise` with `only` set to the top color, so the top layer gets its own shades.
 - **Rough natural blocks:** taller `bumps` with a small `scale`, plus `patches` (moss, pebbles, tufts). Machines and smooth surfaces: no `details`.

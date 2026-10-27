@@ -26,8 +26,8 @@ pub fn drop_item(ctx: &ReducerContext, container: u64, slot: u32, whole_stack: b
     if is_getting_new_map(ctx, location.world_id) {
         return Err("your world is getting a new map: wait until it is ready".to_string());
     }
-    let (item, count) = take_from_slot(ctx, container, slot, whole_stack)?;
-    spawn(ctx, location.world_id, landing_point(ctx, &location, yaw), &item, count, Some(ctx.sender()));
+    let taken = take_from_slot(ctx, container, slot, whole_stack)?;
+    spawn(ctx, location.world_id, landing_point(ctx, &location, yaw), &taken.item, taken.count, taken.wear, Some(ctx.sender()));
     Ok(())
 }
 

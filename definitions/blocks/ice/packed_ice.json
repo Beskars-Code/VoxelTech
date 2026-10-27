@@ -1,6 +1,9 @@
 {
   "id": "voxeltech:packed_ice",
   "name": "Packed Ice",
+  "hardness": 1.5,
+  "harvest": { "tool": "pickaxe", "level": 0 },
+  "drops": [],
   "surface": {
     "preset": "voxeltech:packed_ice",
     "colors": {

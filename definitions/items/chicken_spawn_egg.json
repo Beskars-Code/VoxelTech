@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:chicken_spawn_egg",
   "name": "Chicken Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:chicken",
   "model": {
     "size": [

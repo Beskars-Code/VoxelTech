@@ -116,11 +116,43 @@ struct FVoxelPartMesh
 	TArray<FColor> Colors;
 };
 
+/** What a tool does: its kind (what blocks name in their harvest) and its material's numbers. */
+struct FVoxelToolInfo
+{
+	/** Such as "pickaxe". */
+	FString Kind;
+	/** The highest harvest level it reaches. */
+	int32 Harvest = 0;
+	/** How many times faster than a hand it breaks blocks of its kind. */
+	float Speed = 1.f;
+	/** How many uses it lasts; a stack's wear counts the uses spent. */
+	int32 Durability = 0;
+	/** Health one hit takes from a creature. */
+	float Damage = 0.f;
+
+	/** The uses left in a stack with that wear. */
+	int32 UsesLeft(uint32 Wear) const { return FMath::Max(0, Durability - static_cast<int32>(Wear)); }
+};
+
+/** How many of an item share a slot: the bridge's VT_STACK_* values. FVoxelGameplayCore::SlotLimit gives the number for a container. */
+enum class EVoxelStacking : uint8
+{
+	/** One per slot: tools, worn items, full buckets. */
+	Single = 0,
+	/** Up to the item's own number, or the container's full stack when that is smaller (a bucket's 16). */
+	Limited = 1,
+	/** A full stack of the container it is in (block items, ingots, sticks). */
+	Full = 2,
+};
+
 struct FVoxelItemInfo
 {
 	FString Name;
-	/** How many fit in one slot. */
-	int32 Stack = 1;
+	EVoxelStacking Stacking = EVoxelStacking::Single;
+	/** Set for a tool. */
+	TOptional<FVoxelToolInfo> Tool;
+	/** Seconds it burns as fuel in a furnace; 0 when it does not burn. */
+	float FuelSeconds = 0.f;
 	/** The creature and equipment slot it is worn in, or INDEX_NONE for both. */
 	int32 WornEntity = INDEX_NONE;
 	int32 WornSlot = INDEX_NONE;
@@ -134,15 +166,37 @@ struct FVoxelItemInfo
 	bool bTakesFluid = false;
 };
 
-/** What aiming and breaking need to know about a block. */
+/** What aiming needs to know about a block. How long it takes to break is FVoxelGameplayCore::BreakSeconds. */
 struct FVoxelBlockInfo
 {
 	/** Something you can aim at: not air, not a liquid. */
 	bool bTargetable = false;
-	/** Seconds to break by hand in survival; below 0 when it never breaks. */
-	float Hardness = 0.f;
 	/** A fluid's still source, which an empty bucket takes up. */
 	bool bFluidSource = false;
+};
+
+/** What right click on a placed block opens: the bridge's VT_OPENS_* values. */
+enum class EVoxelOpens : uint8
+{
+	Nothing = 0,
+	/** A 3x3 grid that crafts workbench recipes as well as hand ones. */
+	Workbench = 1,
+	/** Slots to keep items in: a chest. */
+	Storage = 2,
+	/** A machine's input, fuel and output slots: a furnace. */
+	Machine = 3,
+};
+
+/** What a placed block needs and does (definitions' harvest and opens). */
+struct FVoxelBlockUse
+{
+	/** The tool kind it wants, such as "pickaxe"; empty when any tool does. */
+	FString HarvestTool;
+	/** The harvest level that tool needs for the block to drop; 0 when the tool only breaks it faster. */
+	int32 HarvestLevel = 0;
+	EVoxelOpens Opens = EVoxelOpens::Nothing;
+	/** The machine it opens, such as "Furnace"; empty unless it opens a machine. */
+	FString MachineName;
 };
 
 /** What a creature wants to do for one movement step. */
@@ -212,6 +266,15 @@ struct FVoxelItemCount
 	int32 Count = 0;
 };
 
+/** Where a grid recipe is made. */
+enum class EVoxelStation : uint8
+{
+	/** In the player's own grid anywhere, and at a workbench. */
+	Hand,
+	/** Only in a workbench's grid. */
+	Workbench,
+};
+
 /**
  * A recipe from definitions/recipes: what one craft uses and makes, where, how long it takes, and how its items lie in
  * the 3x3 crafting grid (one item per cell per craft).
@@ -219,8 +282,7 @@ struct FVoxelItemCount
 struct FVoxelRecipe
 {
 	FString Id;
-	/** Where it is made, such as "hand". */
-	FString Station;
+	EVoxelStation Station = EVoxelStation::Hand;
 	float Seconds = 0.f;
 	FVoxelItemCount Result;
 	/** What one craft uses, for both shapes: each item once, with how many grid cells hold it. */
@@ -232,6 +294,22 @@ struct FVoxelRecipe
 	int32 Height = 0;
 	/** Shaped only: the drawing's cells row by row from the top left, Width * Height of them; an empty string for an empty cell. */
 	TArray<FString> Cells;
+};
+
+/**
+ * A machine's recipe (a furnace smelting an ore): what one run takes from the machine's input slots and makes in its
+ * output slots, and how long it takes. The server runs machines; the game shows their recipes.
+ */
+struct FVoxelMachineRecipe
+{
+	FString Id;
+	/** The machine that runs it, such as "Furnace". */
+	FString MachineName;
+	float Seconds = 0.f;
+	/** Each in its own input slot: an item, or "#" and an item tag's ID for any of its items, and how many. */
+	TArray<FVoxelItemCount> Inputs;
+	/** Each in its own output slot. */
+	TArray<FVoxelItemCount> Outputs;
 };
 
 /** Which recipe the crafting grid makes, and how many crafts it allows. */
@@ -309,13 +387,25 @@ public:
 	float Animate(FVoxelAnimator& Animator, uint32 Entity, float Seconds, const FVoxelCreatureState& State, TArray<FTransform>& OutParts) const;
 
 	TOptional<FVoxelItemInfo> Item(const FString& Id) const;
+	/** How many of an item one slot holds in a container whose full stack is FullStack (its container row's StackLimit):
+	 *  the rule the server checks with. 0 for an unknown item. */
+	int32 SlotLimit(const FString& Item, uint32 FullStack) const;
 	/** Every item ID (files and placeable blocks), in ID order. */
 	TArray<FString> ItemIds() const;
 	FVoxelBlockInfo Block(uint16 Number) const;
+	/** What the block at a palette number needs to drop and opens on right click; unset for air. */
+	TOptional<FVoxelBlockUse> BlockUse(uint16 Number) const;
+	/** Seconds breaking the block at a palette number takes in survival holding HeldItem (empty for an empty hand): the
+	 *  rule the server checks with. Below 0 when it never breaks. */
+	float BreakSeconds(uint16 Number, const FString& HeldItem) const;
+	/** Whether breaking the block holding HeldItem gives its drops: false when it needs a better tool. */
+	bool Harvests(uint16 Number, const FString& HeldItem) const;
 	/** The block variant a palette number stands for, such as "voxeltech:log/oak", which is also its item's ID; empty for air or an unknown number. */
 	FString Variant(uint16 Number) const { return Variants.FindRef(Number); }
 	/** Every recipe, in ID order. The server crafts them; the game shows them and asks. */
 	TArray<FVoxelRecipe> Recipes() const;
+	/** Every machine recipe, in ID order. */
+	TArray<FVoxelMachineRecipe> MachineRecipes() const;
 	/** The recipe the crafting grid makes, as the server matches it. NineCells: row by row from the top left, an empty Item for an empty cell. */
 	FVoxelGridMatch MatchGrid(const TArray<FVoxelItemCount>& NineCells) const;
 

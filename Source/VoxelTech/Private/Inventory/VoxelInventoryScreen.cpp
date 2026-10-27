@@ -1,29 +1,25 @@
 #include "Inventory/VoxelInventoryScreen.h"
 
-#include "Bookmarks/VoxelBookmarksSubsystem.h"
-#include "Building/VoxelBuildingComponent.h"
 #include "Crafting/SVoxelCraftingPanel.h"
 #include "Crafting/SVoxelQueueColumn.h"
 #include "Crafting/VoxelCraftingSubsystem.h"
 #include "Engine/World.h"
-#include "Framework/Application/SlateApplication.h"
 #include "Gameplay/VoxelGameplayCore.h"
 #include "Gameplay/VoxelGameplaySubsystem.h"
-#include "History/VoxelHistorySubsystem.h"
-#include "Inventory/SVoxelItemBrowser.h"
+#include "Inventory/SVoxelCarried.h"
 #include "Inventory/SVoxelWorldStrip.h"
+#include "Inventory/VoxelItemKeys.h"
 #include "Items/VoxelItemsSubsystem.h"
 #include "Player/SVoxelStatBars.h"
-#include "Player/VoxelAbilitiesSubsystem.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/Items/SVoxelItemSlot.h"
+#include "UI/Widgets/Items/SVoxelRefusal.h"
 #include "UI/Widgets/SVoxelPanel.h"
 #include "UI/Widgets/SVoxelPlayerPreview.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
-#include "Widgets/Text/STextBlock.h"
 
 #define LOCTEXT_NAMESPACE "VoxelInventory"
 
@@ -34,30 +30,22 @@ namespace
 	{
 		return FText::FromString(Slot.Left(1).ToUpper() + Slot.RightChop(1).Replace(TEXT("_"), TEXT(" ")));
 	}
-
-	/** The belt slot a number key moves a stack to (1 is the first), or INDEX_NONE for any other key. */
-	int32 BeltSlotOfKey(const FKey& Key)
-	{
-		static const FKey Numbers[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
-		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Numbers); ++Index)
-		{
-			if (Key == Numbers[Index])
-			{
-				return Index;
-			}
-		}
-		return INDEX_NONE;
-	}
 }
 
-FVoxelInventoryScreen::FVoxelInventoryScreen(UWorld& InWorld, TWeakObjectPtr<UVoxelBuildingComponent> InBuilding)
-	: World(&InWorld), Items(InWorld.GetSubsystem<UVoxelItemsSubsystem>()), Building(InBuilding)
+FVoxelInventoryScreen::FVoxelInventoryScreen(UWorld& InWorld, TWeakObjectPtr<UVoxelBuildingComponent> InBuilding, const TOptional<FVoxelOpenBlock>& InBench)
+	: World(&InWorld), Items(InWorld.GetSubsystem<UVoxelItemsSubsystem>()), Building(InBuilding), Bench(InBench),
+	Keys(MakeShared<FVoxelItemKeys>(InWorld, InBuilding))
 {
 }
 
 FText FVoxelInventoryScreen::GetTitle() const
 {
-	return LOCTEXT("Title", "Inventory");
+	return Bench ? LOCTEXT("Workbench", "Workbench") : LOCTEXT("Title", "Inventory");
+}
+
+bool FVoxelInventoryScreen::ShouldStayOpen() const
+{
+	return !Bench || (World.IsValid() && Bench->IsInReach(*World));
 }
 
 TSharedRef<SWidget> FVoxelInventoryScreen::BuildContent()
@@ -86,7 +74,7 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildContent()
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().FillHeight(1.f).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, Gap)
 				[
-					BuildRefusal()
+					SNew(SVoxelRefusal).Items(Items)
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
@@ -107,7 +95,7 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildContent()
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Fill)
 		[
-			BuildBrowser()
+			Keys->BuildBrowser()
 		];
 }
 
@@ -161,7 +149,7 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildEquipment()
 			.Slot(static_cast<uint32>(Slot))
 			.EmptyLabel(SlotLabel(Core->EquipmentSlot(Core->PlayerEntity(), Slot)))
 			.OnHovered(FSimpleDelegate::CreateSP(this, &FVoxelInventoryScreen::PointAtWorn, static_cast<uint32>(Slot)))
-			.OnUnhovered(FSimpleDelegate::CreateSP(this, &FVoxelInventoryScreen::Leave))
+			.OnUnhovered(FSimpleDelegate::CreateSP(Keys, &FVoxelItemKeys::Leave))
 		];
 	}
 	// Keeps room for a few rows of slots, so the panel does not grow as wearables are added.
@@ -175,24 +163,11 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildEquipment()
 		];
 }
 
-TSharedRef<SWidget> FVoxelInventoryScreen::BuildRefusal()
-{
-	const TWeakObjectPtr<UVoxelItemsSubsystem> WeakItems = Items;
-	// Takes no width of its own, so a long refusal wraps instead of widening the middle.
-	return SNew(SBox)
-		.WidthOverride(0.f)
-		[
-			SNew(STextBlock)
-			.Text_Lambda([WeakItems]() { return WeakItems.IsValid() ? WeakItems->GetLastRefusal() : FText::GetEmpty(); })
-			.TextStyle(&FVoxelTheme::BodyText())
-			.ColorAndOpacity(FVoxelTheme::RefusalText())
-			.AutoWrapText(true)
-		];
-}
-
 TSharedRef<SWidget> FVoxelInventoryScreen::BuildMiddle()
 {
 	const TOptional<uint64> Grid = Items.IsValid() ? Items->FindContainer(EContainerKindType::CraftingGrid) : TOptional<uint64>();
+	// At a workbench the panel says so: its grid crafts more than the player's own.
+	const TAttribute<FText> Title = Bench ? TAttribute<FText>(GetTitle()) : TAttribute<FText>();
 	return SNew(SVerticalBox)
 		// As wide as what it holds, centered over the backpack.
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, FVoxelTheme::Px(FVoxelTheme::GapPixels))
@@ -200,46 +175,22 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildMiddle()
 			SNew(SVoxelCraftingPanel)
 			.World(World)
 			.Items(Items)
-			.OnSlotHovered(FOnVoxelSlotHovered::CreateSP(this, &FVoxelInventoryScreen::PointAtSlot, Grid))
-			.OnSlotUnhovered(FOnVoxelSlotHovered::CreateSP(this, &FVoxelInventoryScreen::LeaveSlot))
-			.OnOutputHovered(FOnVoxelItemPicked::CreateSP(this, &FVoxelInventoryScreen::PointAtItem))
-			.OnOutputUnhovered(FSimpleDelegate::CreateSP(this, &FVoxelInventoryScreen::Leave))
+			.Title(Title)
+			.OnSlotHovered(FOnVoxelSlotHovered::CreateSP(Keys, &FVoxelItemKeys::PointAtSlot, Grid))
+			.OnSlotUnhovered(FOnVoxelSlotHovered::CreateSP(Keys, &FVoxelItemKeys::LeaveSlot))
+			.OnOutputHovered(FOnVoxelItemPicked::CreateSP(Keys, &FVoxelItemKeys::PointAtItem))
+			.OnOutputUnhovered(FSimpleDelegate::CreateSP(Keys, &FVoxelItemKeys::Leave))
 		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(SVoxelPanel)
 			[
-				BuildCarried()
+				SNew(SVoxelCarried)
+				.Items(Items)
+				.Building(Building)
+				.OnSlotHovered(FOnVoxelCarriedSlot::CreateSP(Keys, &FVoxelItemKeys::PointAtCarried))
+				.OnSlotUnhovered(FSimpleDelegate::CreateSP(Keys, &FVoxelItemKeys::Leave))
 			]
-		];
-}
-
-TSharedRef<SWidget> FVoxelInventoryScreen::BuildCarried()
-{
-	const TOptional<uint64> Backpack = Items.IsValid() ? Items->FindContainer(EContainerKindType::Backpack) : TOptional<uint64>();
-	const TOptional<uint64> Hotbar = Belt();
-	const TWeakObjectPtr<UVoxelBuildingComponent> WeakBuilding = Building;
-	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()
-		[
-			SNew(SVoxelSlotGrid)
-			.Items(Items)
-			.Container(Backpack)
-			.Columns(FVoxelTheme::CarryColumns)
-			.OnSlotHovered(FOnVoxelSlotHovered::CreateSP(this, &FVoxelInventoryScreen::PointAtSlot, Backpack))
-			.OnSlotUnhovered(FOnVoxelSlotHovered::CreateSP(this, &FVoxelInventoryScreen::LeaveSlot))
-		]
-		// The belt sits a little apart under the backpack.
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, FVoxelTheme::Px(FVoxelTheme::GroupGapPixels), 0.f, 0.f)
-		[
-			SNew(SVoxelSlotGrid)
-			.Items(Items)
-			.Container(Hotbar)
-			.Columns(FVoxelTheme::CarryColumns)
-			.Numbered(true)
-			.Selected_Lambda([WeakBuilding]() { return WeakBuilding.IsValid() ? WeakBuilding->GetSelectedSlot() : INDEX_NONE; })
-			.OnSlotHovered(FOnVoxelSlotHovered::CreateSP(this, &FVoxelInventoryScreen::PointAtSlot, Hotbar))
-			.OnSlotUnhovered(FOnVoxelSlotHovered::CreateSP(this, &FVoxelInventoryScreen::LeaveSlot))
 		];
 }
 
@@ -258,143 +209,24 @@ TSharedRef<SWidget> FVoxelInventoryScreen::BuildQueue(const TSharedRef<SWidget>&
 			SNew(SVoxelQueueColumn)
 			.World(World)
 			.Items(Items)
-			.OnHovered(FOnVoxelItemPicked::CreateSP(this, &FVoxelInventoryScreen::PointAtItem))
-			.OnUnhovered(FSimpleDelegate::CreateSP(this, &FVoxelInventoryScreen::Leave))
+			.OnHovered(FOnVoxelItemPicked::CreateSP(Keys, &FVoxelItemKeys::PointAtItem))
+			.OnUnhovered(FSimpleDelegate::CreateSP(Keys, &FVoxelItemKeys::Leave))
 		];
-}
-
-TSharedRef<SWidget> FVoxelInventoryScreen::BuildBrowser()
-{
-	return SAssignNew(Browser, SVoxelItemBrowser)
-		.World(World)
-		.Items(Items)
-		.OnClicked(FOnVoxelItemPicked::CreateSP(this, &FVoxelInventoryScreen::Pick))
-		.OnHovered(FOnVoxelItemPicked::CreateSP(this, &FVoxelInventoryScreen::PointAtItem))
-		.OnUnhovered(FSimpleDelegate::CreateSP(this, &FVoxelInventoryScreen::Leave));
 }
 
 void FVoxelInventoryScreen::ShowRecipes(const FString& Item)
 {
-	if (Browser)
-	{
-		Browser->ShowRecipes(Item, EVoxelRecipeView::Recipes);
-	}
+	Keys->ShowRecipes(Item);
 }
 
 bool FVoxelInventoryScreen::HandleKey(const FKey& Key)
 {
-	// Showing recipes or moving stacks would rebuild or change the slots under a stack being dragged.
-	if (FSlateApplication::Get().IsDragDropping())
-	{
-		return false;
-	}
-	if (Key == EKeys::A)
-	{
-		ToggleBookmark();
-		return true;
-	}
-	const int32 BeltSlot = BeltSlotOfKey(Key);
-	if (BeltSlot != INDEX_NONE)
-	{
-		MoveToBelt(static_cast<uint32>(BeltSlot));
-		return true;
-	}
-	return ShowRecipesOf(Key);
-}
-
-bool FVoxelInventoryScreen::ShowRecipesOf(const FKey& Key)
-{
-	const FString Item = PointedItem();
-	const bool bRecipes = Key == EKeys::R;
-	if (Item.IsEmpty() || !(bRecipes || Key == EKeys::U))
-	{
-		return false;
-	}
-	LookUp(Item, bRecipes ? EVoxelRecipeView::Recipes : EVoxelRecipeView::Uses);
-	return true;
-}
-
-void FVoxelInventoryScreen::LookUp(const FString& Item, EVoxelRecipeView Mode)
-{
-	if (UVoxelHistorySubsystem* History = UVoxelHistorySubsystem::Of(World.Get()))
-	{
-		History->Remember(Item);
-	}
-	Browser->ShowRecipes(Item, Mode);
-}
-
-void FVoxelInventoryScreen::PointAtSlot(uint32 Slot, TOptional<uint64> Container)
-{
-	UnderPointer = FPointed{FString(), Container, Slot};
+	return Keys->HandleKey(Key);
 }
 
 void FVoxelInventoryScreen::PointAtWorn(uint32 Slot)
 {
-	PointAtSlot(Slot, Items.IsValid() ? Items->FindContainer(EContainerKindType::Equipment) : TOptional<uint64>());
-}
-
-void FVoxelInventoryScreen::PointAtItem(const FString& Item)
-{
-	UnderPointer = FPointed{Item};
-}
-
-void FVoxelInventoryScreen::LeaveSlot(uint32 Slot)
-{
-	Leave();
-}
-
-void FVoxelInventoryScreen::Leave()
-{
-	UnderPointer.Reset();
-}
-
-FString FVoxelInventoryScreen::PointedItem() const
-{
-	if (!UnderPointer || !UnderPointer->Container)
-	{
-		return UnderPointer ? UnderPointer->Item : FString();
-	}
-	const FItemStackType* Stack = Items.IsValid() ? Items->StackAt(*UnderPointer->Container, UnderPointer->Slot) : nullptr;
-	return Stack ? Stack->Item : FString();
-}
-
-TOptional<uint64> FVoxelInventoryScreen::Belt() const
-{
-	return Items.IsValid() ? Items->FindContainer(EContainerKindType::Hotbar) : TOptional<uint64>();
-}
-
-void FVoxelInventoryScreen::MoveToBelt(uint32 BeltSlot)
-{
-	const FPointed From = UnderPointer.Get(FPointed());
-	const TOptional<uint64> Hotbar = Belt();
-	const bool bAlreadyThere = From.Container == Hotbar && From.Slot == BeltSlot;
-	if (From.Container && Hotbar && !bAlreadyThere && Items->StackAt(*From.Container, From.Slot))
-	{
-		Items->MoveStack(*From.Container, From.Slot, *Hotbar, BeltSlot);
-	}
-}
-
-void FVoxelInventoryScreen::Pick(const FString& Item)
-{
-	const bool bCreative = World.IsValid() && World->GetSubsystem<UVoxelAbilitiesSubsystem>()->IsCreative();
-	if (!bCreative)
-	{
-		LookUp(Item, EVoxelRecipeView::Recipes);
-		return;
-	}
-	if (Items.IsValid())
-	{
-		Items->CreativeTake(Item, static_cast<uint32>(Building.IsValid() ? Building->GetSelectedSlot() : 0));
-	}
-}
-
-void FVoxelInventoryScreen::ToggleBookmark()
-{
-	const FString Item = PointedItem();
-	if (World.IsValid() && !Item.IsEmpty())
-	{
-		World->GetSubsystem<UVoxelBookmarksSubsystem>()->Toggle(EBookmarkKindType::Item, Item);
-	}
+	Keys->PointAtSlot(Slot, Items.IsValid() ? Items->FindContainer(EContainerKindType::Equipment) : TOptional<uint64>());
 }
 
 void FVoxelInventoryScreen::OnOpened(APlayerController& Player)
@@ -403,6 +235,11 @@ void FVoxelInventoryScreen::OnOpened(APlayerController& Player)
 	{
 		ItemsSubsystem->ClearRefusal();
 	}
+	// Crafting and filling the grid name the workbench while its screen is open.
+	if (UVoxelCraftingSubsystem* Crafting = World.IsValid() ? World->GetSubsystem<UVoxelCraftingSubsystem>() : nullptr)
+	{
+		Crafting->SetBench(Bench ? TOptional<uint64>(Bench->Entity) : TOptional<uint64>());
+	}
 }
 
 void FVoxelInventoryScreen::OnClosed(APlayerController& Player)
@@ -410,12 +247,10 @@ void FVoxelInventoryScreen::OnClosed(APlayerController& Player)
 	// What is left in the crafting grid goes back to the backpack; what does not fit stays in the grid.
 	if (UVoxelCraftingSubsystem* Crafting = World.IsValid() ? World->GetSubsystem<UVoxelCraftingSubsystem>() : nullptr)
 	{
+		Crafting->SetBench({});
 		Crafting->EmptyGrid();
 	}
-	if (UVoxelHistorySubsystem* History = UVoxelHistorySubsystem::Of(World.Get()))
-	{
-		History->Save();
-	}
+	Keys->SaveHistory();
 }
 
 #undef LOCTEXT_NAMESPACE

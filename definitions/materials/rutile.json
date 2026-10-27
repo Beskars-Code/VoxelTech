@@ -1,0 +1,32 @@
+{
+  "id": "voxeltech:rutile",
+  "name": "Rutile",
+  "colors": { "dark": "#5e140c", "base": "#962816", "light": "#d4602a" },
+  "ore": {
+    "harvest": 3,
+    "variant": {
+      "name": "Rutile Ore",
+      "colors": {
+        "rutile_dark": "#5e140c",
+        "rutile": "#962816",
+        "rutile_light": "#d4602a"
+      },
+      "steps": [
+        { "spots": { "colors": ["rutile_dark", "rutile", "rutile_light"], "amount": 0.14, "scale": 1, "seed": 221 } }
+      ],
+      "details": {
+        "steps": [
+          { "raise": { "colors": ["rutile_dark", "rutile", "rutile_light"], "height": [3, 5], "scale": 1.5, "seed": 1221 } }
+        ]
+      },
+      "glow": { "colors": ["rutile_dark", "rutile", "rutile_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "rutile_dark": "voxeltech:crystal",
+          "rutile": "voxeltech:crystal",
+          "rutile_light": "voxeltech:crystal"
+        }
+      }
+    }
+  }
+}

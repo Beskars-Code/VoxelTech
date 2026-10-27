@@ -1,0 +1,19 @@
+{
+  "id": "voxeltech:fried_egg",
+  "name": "Fried Egg",
+  "stack": 64,
+  "model": {
+    "size": [11, 3, 11],
+    "colors": { "white_dark": "#e4e0d4", "white": "#f7f4ea", "white_light": "#ffffff", "crisp": "#b5792e", "yolk_dark": "#e09a10", "yolk": "#f5b81c", "yolk_light": "#ffd95a" },
+    "steps": [
+      { "box": { "from": [2, 0, 0], "to": [8, 0, 10], "color": "white" } },
+      { "box": { "from": [0, 0, 2], "to": [10, 0, 8], "color": "white" } },
+      { "box": { "from": [1, 0, 1], "to": [9, 0, 9], "color": "white" } },
+      { "box": { "from": [4, 1, 4], "to": [6, 1, 6], "color": "yolk" } },
+      { "box": { "from": [5, 2, 5], "to": [5, 2, 5], "color": "yolk_light" } },
+      { "noise": { "colors": ["white_dark", "white", "white", "white_light"], "scale": 1.5, "seed": 7901, "only": ["white"] } },
+      { "spots": { "colors": ["crisp"], "amount": 0.16, "scale": 1, "seed": 7902, "only": ["white_dark", "white", "white_light"] } },
+      { "noise": { "colors": ["yolk_dark", "yolk", "yolk_light"], "scale": 1, "seed": 7903, "only": ["yolk"] } }
+    ]
+  }
+}

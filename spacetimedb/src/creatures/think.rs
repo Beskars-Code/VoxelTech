@@ -20,6 +20,7 @@ use crate::definitions::content;
 use crate::players::hurt_player;
 use crate::sky::utc;
 use crate::world::{is_getting_new_map, world_type_of};
+use crate::world_items::spawn_loot;
 
 /// How often the timer runs, and the most creatures that think in one run.
 const EVERY: Duration = Duration::from_millis(200);
@@ -77,8 +78,9 @@ fn live(ctx: &ReducerContext, senses: &WorldSenses, row: CreatureMind, now: Time
         forget(ctx, id);
         return;
     };
-    // It died a moment ago and has fallen over: now it goes. (Its drops will fall here.)
+    // It died a moment ago and has fallen over: now it goes, and its drops fall where it lies.
     if route.dying {
+        leave_drops(ctx, creature.world_id, &creature.entity, &route, now);
         forget(ctx, id);
         return;
     }
@@ -112,6 +114,13 @@ fn live(ctx: &ReducerContext, senses: &WorldSenses, row: CreatureMind, now: Time
     let mut mind = row.mind();
     let thought = behavior::think(senses, &brain, &mut mind, utc(now), dice);
     apply(ctx, row, route, &mind, thought, now, dead);
+}
+
+/// Rolls what a dead creature's kind drops (its `life.drops`) and lets it fall where the creature lies.
+fn leave_drops(ctx: &ReducerContext, world_id: u32, kind: &str, route: &CreatureRoute, now: Timestamp) {
+    let (Some((entity, life)), Ok(world_type)) = (living(kind), world_type_of(ctx, world_id)) else { return };
+    let at = route.sample(entity, &world_type.physics, now).position;
+    spawn_loot(ctx, world_id, at, &life.drops);
 }
 
 /// Stores what a creature decided: its new route, the bite it gave (unless that player died earlier in this call,

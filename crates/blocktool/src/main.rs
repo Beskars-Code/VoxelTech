@@ -81,7 +81,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
 
 fn print_counts(content: &Content) {
     println!(
-        "OK: {} block types ({} variants), {} fluids, {} fluid reactions, {} surface presets, {} veins, {} features, {} landforms, {} biomes, {} precipitation kinds, {} weather types, {} weather effects, {} world types, {} animations, {} entities, {} wearables, {} items, {} item tags, {} block tags, {} recipes, {} effects, {} icons",
+        "OK: {} block types ({} variants), {} fluids, {} fluid reactions, {} surface presets, {} veins, {} features, {} landforms, {} biomes, {} precipitation kinds, {} weather types, {} weather effects, {} world types, {} animations, {} entities, {} wearables, {} items, {} item tags, {} block tags, {} recipes, {} machine recipes, {} materials, {} forms, {} machines, {} effects, {} icons",
         content.blocks().count(),
         content.variants().count(),
         content.fluids().count(),
@@ -102,6 +102,10 @@ fn print_counts(content: &Content) {
         content.tags().all(TagKind::Item).count(),
         content.tags().all(TagKind::Block).count(),
         content.recipes().count(),
+        content.machine_recipes().count(),
+        content.materials().count(),
+        content.forms().count(),
+        content.machines().count(),
         content.effects().count(),
         content.icons().count()
     );

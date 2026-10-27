@@ -1,0 +1,32 @@
+{
+  "id": "voxeltech:pentlandite",
+  "name": "Pentlandite",
+  "colors": { "dark": "#6e5a3a", "base": "#bfa25a", "light": "#dcc47c" },
+  "ore": {
+    "harvest": 2,
+    "variant": {
+      "name": "Pentlandite Ore",
+      "colors": {
+        "pentlandite_rust": "#6e5a3a",
+        "pentlandite": "#bfa25a",
+        "pentlandite_light": "#dcc47c"
+      },
+      "steps": [
+        { "spots": { "colors": ["pentlandite_rust", "pentlandite", "pentlandite_light", "pentlandite_rust"], "amount": 0.3, "scale": 2.5, "seed": 213 } }
+      ],
+      "details": {
+        "steps": [
+          { "raise": { "colors": ["pentlandite_rust", "pentlandite", "pentlandite_light"], "height": [3, 5], "scale": 1.5, "seed": 1213 } }
+        ]
+      },
+      "glow": { "colors": ["pentlandite_rust", "pentlandite", "pentlandite_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "pentlandite": "voxeltech:metallic_ore",
+          "pentlandite_light": "voxeltech:metallic_ore",
+          "pentlandite_rust": "voxeltech:earthy_ore"
+        }
+      }
+    }
+  }
+}

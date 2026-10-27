@@ -1,0 +1,8 @@
+{
+  "id": "voxeltech:workbench",
+  "station": "hand",
+  "pattern": ["PP", "PP"],
+  "key": { "P": "#c:planks" },
+  "result": { "item": "voxeltech:workbench", "count": 1 },
+  "seconds": 2
+}

@@ -6,6 +6,17 @@
 #include "Widgets/Layout/SUniformGridPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
+namespace
+{
+	/** A slot's click: the grid's OnSlotClicked for that slot, or unbound for the server's quick move. */
+	FSimpleDelegate ClickOf(const FOnVoxelSlotClicked& OnSlotClicked, int32 Slot)
+	{
+		return OnSlotClicked.IsBound()
+			? FSimpleDelegate::CreateLambda([OnSlotClicked, Slot]() { OnSlotClicked.Execute(static_cast<uint32>(Slot)); })
+			: FSimpleDelegate();
+	}
+}
+
 void SVoxelSlotGrid::Construct(const FArguments& InArgs)
 {
 	const UVoxelItemsSubsystem* Items = InArgs._Items.Get();
@@ -33,6 +44,8 @@ void SVoxelSlotGrid::Construct(const FArguments& InArgs)
 			.Items(InArgs._Items)
 			.Container(InArgs._Container)
 			.Slot(static_cast<uint32>(Slot))
+			.EmptyLabel(InArgs._EmptyLabel)
+			.OnClicked(ClickOf(InArgs._OnSlotClicked, Slot))
 			.CornerLabel(InArgs._Numbered ? FText::AsNumber(Slot + 1) : FText::GetEmpty())
 			.Selected_Lambda([Selected, Slot]() { return Selected.Get() == Slot; })
 			.OnHovered(FSimpleDelegate::CreateLambda([OnSlotHovered = InArgs._OnSlotHovered, Slot]() { OnSlotHovered.ExecuteIfBound(static_cast<uint32>(Slot)); }))

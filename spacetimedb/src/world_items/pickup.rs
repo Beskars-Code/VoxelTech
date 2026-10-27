@@ -24,7 +24,7 @@ fn can_pick_up(ctx: &ReducerContext, player: Identity, feet: [f64; 3], item: &Wo
 
 /// Gives what fits of one item lying in the world. An item type removed since it was dropped stays until it despawns.
 fn pick_up(ctx: &ReducerContext, player: Identity, item: WorldItem) {
-    let Ok(left) = give_what_fits(ctx, player, &item.item, item.count) else {
+    let Ok(left) = give_what_fits(ctx, player, &item.item, item.count, item.wear) else {
         return;
     };
     if left == 0 {

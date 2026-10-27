@@ -1,6 +1,7 @@
 //! Worlds and the sections of blocks they are made of.
 
 mod body;
+mod breaking;
 mod columns;
 mod edit;
 mod facing;
@@ -11,8 +12,8 @@ mod new_map;
 mod orientation;
 mod section;
 
-pub use body::{body_fits, resting_height};
-pub use edit::{is_solid, put_block, standing_cell};
+pub use body::{body_fits, center_of, resting_height};
+pub use edit::{check_reach, is_solid, put_block, standing_cell};
 pub use new_map::{is_getting_new_map, replace_map};
 pub use section::{locate, section_blocks, start_packing};
 
