@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:calcite",
   "name": "Calcite",
+  "hardness": 2,
+  "harvest": { "tool": "pickaxe", "level": 1 },
   "blends_with": ["voxeltech:stone"],
   "surface": "voxeltech:lustrous",
   "model": {

@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:leaves",
   "name": "Leaves",
+  "hardness": 0.3,
+  "drops": [ { "item": "voxeltech:stick", "chance": 0.2 } ],
   "opaque": false,
   "connects": true,
   "effects": { "ambient": ["voxeltech:falling_leaves"] },

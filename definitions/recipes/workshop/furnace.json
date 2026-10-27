@@ -1,0 +1,8 @@
+{
+  "id": "voxeltech:furnace",
+  "station": "workbench",
+  "pattern": ["CCC", "C C", "CCC"],
+  "key": { "C": "#c:cobblestones" },
+  "result": { "item": "voxeltech:furnace", "count": 1 },
+  "seconds": 2
+}

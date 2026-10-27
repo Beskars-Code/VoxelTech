@@ -1,0 +1,19 @@
+{
+  "id": "voxeltech:bone",
+  "name": "Bone",
+  "stack": 64,
+  "model": {
+    "size": [5, 4, 15],
+    "colors": { "bone_dark": "#cfc4a8", "bone": "#ece4d2", "bone_light": "#f8f2e4" },
+    "steps": [
+      { "box": { "from": [0, 0, 0], "to": [1, 3, 2], "color": "bone" } },
+      { "box": { "from": [3, 0, 0], "to": [4, 3, 2], "color": "bone" } },
+      { "box": { "from": [1, 0, 2], "to": [3, 3, 2], "color": "bone" } },
+      { "box": { "from": [0, 0, 12], "to": [1, 3, 14], "color": "bone" } },
+      { "box": { "from": [3, 0, 12], "to": [4, 3, 14], "color": "bone" } },
+      { "box": { "from": [1, 0, 12], "to": [3, 3, 12], "color": "bone" } },
+      { "box": { "from": [1, 0, 2], "to": [3, 2, 12], "color": "bone" } },
+      { "noise": { "colors": ["bone_dark", "bone", "bone", "bone_light"], "scale": 1.5, "seed": 8101, "only": ["bone"] } }
+    ]
+  }
+}

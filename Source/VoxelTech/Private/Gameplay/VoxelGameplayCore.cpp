@@ -239,7 +239,13 @@ TOptional<FVoxelItemInfo> FVoxelGameplayCore::Item(const FString& Id) const
 	}
 	FVoxelItemInfo Info;
 	Info.Name = ToFString(Raw.name);
-	Info.Stack = static_cast<int32>(Raw.stack);
+	Info.Stacking = static_cast<EVoxelStacking>(Raw.stacking);
+	if (Raw.tool)
+	{
+		Info.Tool = FVoxelToolInfo{ToFString(Raw.tool_kind), static_cast<int32>(Raw.tool_harvest), Raw.tool_speed,
+			static_cast<int32>(Raw.tool_durability), Raw.tool_damage};
+	}
+	Info.FuelSeconds = Raw.fuel;
 	Info.WornEntity = Raw.worn_entity;
 	Info.WornSlot = Raw.worn_slot;
 	Info.bBlock = Raw.block;
@@ -247,6 +253,15 @@ TOptional<FVoxelItemInfo> FVoxelGameplayCore::Item(const FString& Id) const
 	Info.bPoursFluid = Raw.pours_fluid;
 	Info.bTakesFluid = Raw.takes_fluid;
 	return Info;
+}
+
+static_assert(static_cast<uint8>(EVoxelStacking::Single) == VT_STACK_SINGLE && static_cast<uint8>(EVoxelStacking::Limited) == VT_STACK_LIMITED
+	&& static_cast<uint8>(EVoxelStacking::Full) == VT_STACK_FULL, "EVoxelStacking must match the bridge's stackings");
+
+int32 FVoxelGameplayCore::SlotLimit(const FString& Item, uint32 FullStack) const
+{
+	FVoxelBridgeStrings Strings;
+	return static_cast<int32>(vt_slot_limit(Gameplay, Strings.Add(Item), FullStack));
 }
 
 TArray<FString> FVoxelGameplayCore::ItemIds() const
@@ -265,9 +280,39 @@ FVoxelBlockInfo FVoxelGameplayCore::Block(uint16 Number) const
 	const VtBlock Raw = vt_block(Gameplay, Number);
 	FVoxelBlockInfo Info;
 	Info.bTargetable = Raw.targetable;
-	Info.Hardness = Raw.hardness;
 	Info.bFluidSource = Raw.fluid_source;
 	return Info;
+}
+
+static_assert(static_cast<uint8>(EVoxelOpens::Nothing) == VT_OPENS_NOTHING && static_cast<uint8>(EVoxelOpens::Workbench) == VT_OPENS_WORKBENCH
+	&& static_cast<uint8>(EVoxelOpens::Storage) == VT_OPENS_STORAGE && static_cast<uint8>(EVoxelOpens::Machine) == VT_OPENS_MACHINE,
+	"EVoxelOpens must match the bridge's VT_OPENS values");
+
+TOptional<FVoxelBlockUse> FVoxelGameplayCore::BlockUse(uint16 Number) const
+{
+	VtBlockUse Raw;
+	if (!vt_block_use(Gameplay, Number, &Raw))
+	{
+		return {};
+	}
+	FVoxelBlockUse Use;
+	Use.HarvestTool = ToFString(Raw.harvest_tool);
+	Use.HarvestLevel = static_cast<int32>(Raw.harvest_level);
+	Use.Opens = static_cast<EVoxelOpens>(Raw.opens);
+	Use.MachineName = ToFString(Raw.machine_name);
+	return Use;
+}
+
+float FVoxelGameplayCore::BreakSeconds(uint16 Number, const FString& HeldItem) const
+{
+	FVoxelBridgeStrings Strings;
+	return vt_break_seconds(Gameplay, Number, Strings.Add(HeldItem));
+}
+
+bool FVoxelGameplayCore::Harvests(uint16 Number, const FString& HeldItem) const
+{
+	FVoxelBridgeStrings Strings;
+	return vt_harvests(Gameplay, Number, Strings.Add(HeldItem));
 }
 
 namespace
@@ -298,9 +343,22 @@ namespace
 	}
 }
 
+namespace
+{
+	FVoxelItemCount ToCount(const VtItemCount& Count)
+	{
+		return FVoxelItemCount{ToFString(Count.item), static_cast<int32>(Count.count)};
+	}
+
+	/** The bridge names stations "hand" and "workbench". */
+	EVoxelStation ToStation(const VtText& Station)
+	{
+		return ToFString(Station) == TEXT("workbench") ? EVoxelStation::Workbench : EVoxelStation::Hand;
+	}
+}
+
 TArray<FVoxelRecipe> FVoxelGameplayCore::Recipes() const
 {
-	auto ToCount = [](const VtItemCount& Count) { return FVoxelItemCount{ToFString(Count.item), static_cast<int32>(Count.count)}; };
 	TArray<FVoxelRecipe> Recipes;
 	for (uint32 Index = 0; Index < vt_recipe_count(Gameplay); ++Index)
 	{
@@ -308,7 +366,7 @@ TArray<FVoxelRecipe> FVoxelGameplayCore::Recipes() const
 		vt_recipe(Gameplay, Index, &Raw);
 		FVoxelRecipe& Recipe = Recipes.AddDefaulted_GetRef();
 		Recipe.Id = ToFString(Raw.id);
-		Recipe.Station = ToFString(Raw.station);
+		Recipe.Station = ToStation(Raw.station);
 		Recipe.Seconds = Raw.seconds;
 		Recipe.Result = ToCount(Raw.result);
 		for (uint32 Ingredient = 0; Ingredient < Raw.ingredient_count; ++Ingredient)
@@ -321,6 +379,29 @@ TArray<FVoxelRecipe> FVoxelGameplayCore::Recipes() const
 		for (uint32 Cell = 0; Cell < Raw.width * Raw.height; ++Cell)
 		{
 			Recipe.Cells.Add(ToFString(vt_recipe_cell(Gameplay, Index, Cell)));
+		}
+	}
+	return Recipes;
+}
+
+TArray<FVoxelMachineRecipe> FVoxelGameplayCore::MachineRecipes() const
+{
+	TArray<FVoxelMachineRecipe> Recipes;
+	for (uint32 Index = 0; Index < vt_machine_recipe_count(Gameplay); ++Index)
+	{
+		VtMachineRecipe Raw;
+		vt_machine_recipe(Gameplay, Index, &Raw);
+		FVoxelMachineRecipe& Recipe = Recipes.AddDefaulted_GetRef();
+		Recipe.Id = ToFString(Raw.id);
+		Recipe.MachineName = ToFString(Raw.machine_name);
+		Recipe.Seconds = Raw.seconds;
+		for (uint32 Input = 0; Input < Raw.input_count; ++Input)
+		{
+			Recipe.Inputs.Add(ToCount(vt_machine_recipe_input(Gameplay, Index, Input)));
+		}
+		for (uint32 Output = 0; Output < Raw.output_count; ++Output)
+		{
+			Recipe.Outputs.Add(ToCount(vt_machine_recipe_output(Gameplay, Index, Output)));
 		}
 	}
 	return Recipes;

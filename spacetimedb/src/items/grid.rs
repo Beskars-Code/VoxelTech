@@ -5,12 +5,13 @@
 use content::{GRID_CELLS, GridItems, crafts_allowed};
 use spacetimedb::{Identity, ReducerContext, Table};
 
-use super::container::{ContainerKind, ItemStack, container_of_kind, item_stack};
+use super::container::{Container, ContainerKind, ItemStack, container_of_kind, item_stack};
 use super::hands::{store_items, store_what_fits, take_from};
 use crate::definitions::content;
 
 /// The stack in each cell of a player's crafting grid, row by row from the top left.
 pub struct CraftingGrid {
+    container: Container,
     cells: [Option<ItemStack>; GRID_CELLS],
 }
 
@@ -23,7 +24,12 @@ impl CraftingGrid {
             let slot = stack.slot as usize;
             cells[slot] = Some(stack);
         }
-        Ok(Self { cells })
+        Ok(Self { container: grid, cells })
+    }
+
+    /// How many of an item one of its cells holds; `None` for an item no longer in the definitions.
+    pub fn slot_limit(&self, item: &str) -> Option<u32> {
+        self.container.slot_limit(item)
     }
 
     /// Each cell's item, to find the recipe it makes.
@@ -49,7 +55,7 @@ impl CraftingGrid {
 /// removed from the definitions stays in the grid.
 pub fn return_grid(ctx: &ReducerContext, player: Identity) -> Result<(), String> {
     for stack in known_stacks(ctx, player)? {
-        store_items(ctx, player, &stack.item, stack.count).map_err(|reason| format!("no room to empty the crafting grid: {reason}"))?;
+        store_items(ctx, player, &stack.item, stack.count, stack.wear).map_err(|reason| format!("no room to empty the crafting grid: {reason}"))?;
         ctx.db.item_stack().id().delete(stack.id);
     }
     Ok(())
@@ -59,7 +65,7 @@ pub fn return_grid(ctx: &ReducerContext, player: Identity) -> Result<(), String>
 /// their hotbar; the rest stays in the grid, as does an item removed from the definitions.
 pub fn return_what_fits(ctx: &ReducerContext, player: Identity) -> Result<(), String> {
     for stack in known_stacks(ctx, player)? {
-        let left = store_what_fits(ctx, player, &stack.item, stack.count)?;
+        let left = store_what_fits(ctx, player, &stack.item, stack.count, stack.wear)?;
         if left == 0 {
             ctx.db.item_stack().id().delete(stack.id);
         } else {
@@ -79,7 +85,7 @@ pub fn put_in_grid(ctx: &ReducerContext, player: Identity, layout: &GridItems, c
     }
     for (slot, item) in layout.iter().enumerate() {
         if let Some(item) = item {
-            ctx.db.item_stack().insert(ItemStack { id: 0, container: grid.id, slot: slot as u32, item: item.to_string(), count });
+            ctx.db.item_stack().insert(ItemStack { id: 0, container: grid.id, slot: slot as u32, item: item.to_string(), count, wear: 0 });
         }
     }
     Ok(())

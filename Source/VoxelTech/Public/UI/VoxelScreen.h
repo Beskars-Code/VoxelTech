@@ -48,6 +48,9 @@ public:
 	/** A key pressed while the screen has the keyboard (not while typing in a text box); true when it used the key. */
 	virtual bool HandleKey(const FKey& Key) { return false; }
 
+	/** Asked every frame while it is open: a block's screen (a chest) closes by itself once the block is gone or the player walked away. */
+	virtual bool ShouldStayOpen() const { return true; }
+
 	virtual void OnOpened(APlayerController& Player) {}
 	virtual void OnClosed(APlayerController& Player) {}
 };

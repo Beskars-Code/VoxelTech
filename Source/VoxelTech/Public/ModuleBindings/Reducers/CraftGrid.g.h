@@ -16,16 +16,19 @@ struct VOXELTECH_API FCraftGridArgs
     UPROPERTY(BlueprintReadWrite, Category="SpacetimeDB")
     bool All = false;
 
+    // NOTE: uint64 field not exposed to Blueprint due to non-blueprintable elements
+    uint64 Bench = 0;
+
     FCraftGridArgs() = default;
 
-    FCraftGridArgs(const bool& InAll)
-        : All(InAll)
+    FCraftGridArgs(const bool& InAll, const uint64& InBench)
+        : All(InAll), Bench(InBench)
     {}
 
 
     FORCEINLINE bool operator==(const FCraftGridArgs& Other) const
     {
-        return All == Other.All;
+        return All == Other.All && Bench == Other.Bench;
     }
     FORCEINLINE bool operator!=(const FCraftGridArgs& Other) const
     {
@@ -35,7 +38,7 @@ struct VOXELTECH_API FCraftGridArgs
 
 namespace UE::SpacetimeDB
 {
-    UE_SPACETIMEDB_STRUCT(FCraftGridArgs, All);
+    UE_SPACETIMEDB_STRUCT(FCraftGridArgs, All, Bench);
 }
 
 // Reducer class for internal dispatching
@@ -47,6 +50,8 @@ class VOXELTECH_API UCraftGridReducer : public UReducerBase
 public:
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     bool All = false;
+    // NOTE: uint64 field not exposed to Blueprint due to non-blueprintable elements
+    uint64 Bench = 0;
 
 };
 

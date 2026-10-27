@@ -570,17 +570,34 @@ void vt_entity_picture(const VtGameplay* gameplay, uint32_t entity, const VtText
 typedef struct VtItem
 {
 	VtText name;
-	uint32_t stack;       /* how many fit in one slot */
+	uint32_t stack;       /* how many fit in one slot of a player's containers (vt_slot_limit for any container) */
 	int32_t worn_entity;  /* the creature and equipment slot it is worn in, or -1 for both */
 	int32_t worn_slot;
 	bool block;           /* whether it places a block */
 	int32_t spawns;       /* the creature it spawns (a spawn egg), or -1 */
 	bool pours_fluid;     /* whether it holds a fluid it pours (a water bucket) */
 	bool takes_fluid;     /* whether it is an empty container a fluid fills (a bucket) */
+	bool tool;            /* whether it is a tool; the tool fields are zero (and the kind empty) when not */
+	VtText tool_kind;     /* such as "pickaxe" */
+	uint32_t tool_harvest;    /* the highest harvest level it reaches */
+	float tool_speed;         /* how many times faster than a hand it breaks blocks of its kind */
+	uint32_t tool_durability; /* how many uses it lasts */
+	float tool_damage;        /* health one hit takes from a creature */
+	float fuel;           /* seconds it burns as fuel; 0 when it does not burn */
+	uint8_t stacking;     /* VT_STACK_SINGLE, VT_STACK_LIMITED (up to stack_limit) or VT_STACK_FULL */
+	uint32_t stack_limit; /* the most a slot holds for limited stacking, 1 for single, 0 for full */
 } VtItem;
 
-/* Returns false for an unknown item ID. The name lives as long as the gameplay. */
+#define VT_STACK_SINGLE 0
+#define VT_STACK_LIMITED 1
+#define VT_STACK_FULL 2
+
+/* Returns false for an unknown item ID. The name and tool kind live as long as the gameplay. */
 bool vt_item(const VtGameplay* gameplay, VtText id, VtItem* out);
+
+/* How many of an item one slot holds in a container whose full stack is `full` (the server's container.stack_limit):
+ * the rule the server checks with. 0 for an unknown item. */
+uint32_t vt_slot_limit(const VtGameplay* gameplay, VtText id, uint32_t full);
 
 /* Item types: files in definitions/items and every placeable block, in ID order.
  * IDs live as long as the gameplay. */
@@ -603,7 +620,7 @@ typedef struct VtItemCount
 	uint32_t count;
 } VtItemCount;
 
-/* A recipe: where it is made ("hand"), how long one craft takes, what it makes, how many ingredients it uses, and how
+/* A recipe: where it is made ("hand", in the inventory and at a workbench, or "workbench", only at one), how long one craft takes, what it makes, how many ingredients it uses, and how
  * its items lie in the 3x3 crafting grid. A shaped recipe is a drawing of width by height cells that fits anywhere in
  * the grid (never mirrored); a shapeless one takes its ingredients in any cells. */
 typedef struct VtRecipe
@@ -627,6 +644,26 @@ VtItemCount vt_recipe_ingredient(const VtGameplay* gameplay, uint32_t index, uin
 /* Cell N (below width * height) of a shaped recipe's drawing, row by row from the top left: its item (or '#' and an
  * item tag's ID), or an empty text for an empty cell. */
 VtText vt_recipe_cell(const VtGameplay* gameplay, uint32_t index, uint32_t cell);
+
+/* A machine's recipe (a furnace smelting an ore): the machine's ID and name, how long one run takes, and how many
+ * items one run takes (each in its own input slot) and makes (each in its own output slot). */
+typedef struct VtMachineRecipe
+{
+	VtText id;
+	VtText machine;
+	VtText machine_name;
+	float seconds;
+	uint32_t input_count;
+	uint32_t output_count;
+} VtMachineRecipe;
+
+/* Machine recipes in ID order; their texts live as long as the gameplay. */
+uint32_t vt_machine_recipe_count(const VtGameplay* gameplay);
+void vt_machine_recipe(const VtGameplay* gameplay, uint32_t index, VtMachineRecipe* out);
+/* What one run takes: an item, or '#' and an item tag's ID for any of its items, and how many. */
+VtItemCount vt_machine_recipe_input(const VtGameplay* gameplay, uint32_t index, uint32_t input);
+/* What one run makes: an item and how many. */
+VtItemCount vt_machine_recipe_output(const VtGameplay* gameplay, uint32_t index, uint32_t output);
 
 /* Tags: kind 0 groups items (recipes, machines), kind 1 placed block variants (the look panel). A tag's ID is like
  * "c:ores/iron"; its name is what players read, an empty text for a technical tag. Texts live as long as the gameplay. */
@@ -681,6 +718,35 @@ typedef struct VtBlock
 } VtBlock;
 
 VtBlock vt_block(const VtGameplay* gameplay, uint16_t number);
+
+/* What a placed block needs and does: the tool kind it wants (an empty text when any tool does) and the harvest level
+ * that tool needs for it to drop (0: the tool only breaks it faster), and what right click on it opens. */
+typedef struct VtBlockUse
+{
+	VtText harvest_tool;
+	uint32_t harvest_level;
+	uint8_t opens;            /* VT_OPENS_NOTHING, _WORKBENCH, _STORAGE or _MACHINE */
+	uint32_t storage_slots;   /* storage: how many slots */
+	VtText machine;           /* a machine: its ID and name, and how many input, fuel and output slots it has */
+	VtText machine_name;
+	uint32_t machine_inputs;
+	uint32_t machine_fuel;
+	uint32_t machine_outputs;
+} VtBlockUse;
+
+#define VT_OPENS_NOTHING 0
+#define VT_OPENS_WORKBENCH 1
+#define VT_OPENS_STORAGE 2
+#define VT_OPENS_MACHINE 3
+
+/* Fills out and returns true for a palette number holding a known variant (false for air). Texts live as long as
+ * the gameplay. */
+bool vt_block_use(const VtGameplay* gameplay, uint16_t number, VtBlockUse* out);
+/* Seconds breaking the block at a palette number takes in survival holding item `item` (an empty text for an empty
+ * hand): the rule the server checks with. Below 0 when it never breaks, 0 for air. */
+float vt_break_seconds(const VtGameplay* gameplay, uint16_t number, VtText item);
+/* Whether breaking it holding `item` gives its drops: false when it needs a better tool, and for air. */
+bool vt_harvests(const VtGameplay* gameplay, uint16_t number, VtText item);
 
 /* The palette number of the block at a position, 0 for air. */
 typedef uint16_t (*VtBlockAt)(void* context, int32_t x, int32_t y, int32_t z);

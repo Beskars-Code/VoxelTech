@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:dodo_spawn_egg",
   "name": "Dodo Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:dodo",
   "model": {
     "size": [

@@ -11,14 +11,14 @@
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/VoxelAbilitiesSubsystem.h"
+#include "Player/VoxelCharacter.h"
 #include "ProceduralMeshComponent.h"
 #include "Terrain/VoxelTerrainCore.h"
 #include "Terrain/VoxelTerrainSubsystem.h"
+#include "Workshop/VoxelBlockScreens.h"
 
 namespace
 {
-	/** How far the player reaches, in blocks. The server allows a little more for lag. */
-	constexpr double ReachBlocks = 5.0;
 	/** While a button stays held, another break or place every this many seconds. */
 	constexpr float RepeatSeconds = 0.25f;
 	/** Hits on a creature come at most this often while the button stays held. */
@@ -314,17 +314,15 @@ void UVoxelBuildingComponent::Attack(uint64 Creature)
 	{
 		return;
 	}
-	ConnectionOf(GetWorld())->Reducers->AttackCreature(Creature);
+	// The server takes the damage and the wear from the item in hand.
+	ConnectionOf(GetWorld())->Reducers->AttackCreature(Creature, static_cast<uint32>(SelectedSlot));
 	BreakCooldown = AttackSeconds;
 }
 
 void UVoxelBuildingComponent::Break(const FTarget& Target, float DeltaTime)
 {
 	bPlacedLast = false;
-	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
-	// An empty bucket aims at fluid too, which never breaks.
-	const bool bBreakable = Core && Core->Block(GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->BlockAt(Target.Block)).bTargetable;
-	if (BreakCooldown > 0.f || !bBreakable)
+	if (BreakCooldown > 0.f || !IsBreakable(Target.Block))
 	{
 		return;
 	}
@@ -333,72 +331,127 @@ void UVoxelBuildingComponent::Break(const FTarget& Target, float DeltaTime)
 		AskToBreak(Target.Block);
 		return;
 	}
-	if (!Breaking || *Breaking != Target.Block)
+	// A new block, or another item taken in hand, starts over. Time counts from the frame after the start, as the
+	// server's does from when the start arrives: crediting the frame that started it would ask too soon on a long frame.
+	if (!IsBreakingWithHeld(Target.Block))
 	{
 		StartBreaking(Target.Block);
 	}
-	BreakSeconds += DeltaTime;
-	if (BreakNeeds >= 0.f && BreakSeconds >= BreakNeeds)
+	else
+	{
+		BreakSeconds += DeltaTime;
+	}
+	if (IsBreakDone())
 	{
 		AskToBreak(Target.Block);
 	}
 }
 
+bool UVoxelBuildingComponent::IsBreakable(const FIntVector& Block) const
+{
+	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
+	return Core && Core->Block(GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->BlockAt(Block)).bTargetable;
+}
+
+bool UVoxelBuildingComponent::IsBreakingWithHeld(const FIntVector& Block) const
+{
+	return Breaking && *Breaking == Block && BreakingWith == HeldItemId();
+}
+
+bool UVoxelBuildingComponent::IsBreakDone() const
+{
+	// Below 0, the block never breaks.
+	return BreakNeeds >= 0.f && BreakSeconds >= BreakNeeds;
+}
+
 void UVoxelBuildingComponent::StartBreaking(const FIntVector& Block)
 {
 	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
-	const UVoxelTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>();
+	const uint16 Number = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>()->BlockAt(Block);
 	Breaking = Block;
+	BreakingWith = HeldItemId();
 	BreakSeconds = 0.f;
-	BreakNeeds = Core ? Core->Block(Terrain->BlockAt(Block)).Hardness : -1.f;
+	BreakNeeds = Core ? Core->BreakSeconds(Number, BreakingWith) : -1.f;
+	bBreakDrops = !Core || Core->Harvests(Number, BreakingWith);
+	// The server times the break from here, so it can refuse one asked for too soon.
+	ConnectionOf(GetWorld())->Reducers->StartBreaking(Block.X, Block.Y, Block.Z);
 }
 
 void UVoxelBuildingComponent::AskToBreak(const FIntVector& Block)
 {
-	ConnectionOf(GetWorld())->Reducers->BreakBlock(Block.X, Block.Y, Block.Z);
+	ConnectionOf(GetWorld())->Reducers->BreakBlock(Block.X, Block.Y, Block.Z, static_cast<uint32>(SelectedSlot));
 	Breaking.Reset();
 	BreakCooldown = RepeatSeconds;
 }
 
-TOptional<FVoxelItemInfo> UVoxelBuildingComponent::HeldItem() const
+FString UVoxelBuildingComponent::HeldItemId() const
 {
 	const UVoxelItemsSubsystem* Items = GetWorld()->GetSubsystem<UVoxelItemsSubsystem>();
-	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
 	const TOptional<uint64> Hotbar = Items ? Items->FindContainer(EContainerKindType::Hotbar) : TOptional<uint64>();
-	const FItemStackType* Stack = Hotbar && Core ? Items->StackAt(*Hotbar, static_cast<uint32>(SelectedSlot)) : nullptr;
-	return Stack ? Core->Item(Stack->Item) : TOptional<FVoxelItemInfo>();
+	const FItemStackType* Stack = Hotbar ? Items->StackAt(*Hotbar, static_cast<uint32>(SelectedSlot)) : nullptr;
+	return Stack ? Stack->Item : FString();
+}
+
+TOptional<FVoxelItemInfo> UVoxelBuildingComponent::HeldItem() const
+{
+	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
+	const FString Held = HeldItemId();
+	return Core && !Held.IsEmpty() ? Core->Item(Held) : TOptional<FVoxelItemInfo>();
 }
 
 void UVoxelBuildingComponent::Place(const FTarget& Target, float DeltaTime)
 {
-	if (PlaceCooldown > 0.f || Target.Face == FIntVector::ZeroValue)
+	if (PlaceCooldown > 0.f)
 	{
 		return;
 	}
+	// The button then counts as let go, so nothing is placed behind the screen or as it closes.
+	if (OpenAimed(Target))
+	{
+		SetPlaceHeld(false);
+		return;
+	}
+	if (Target.Face == FIntVector::ZeroValue)
+	{
+		return;
+	}
+	UseHeld(Target);
+	PlaceCooldown = RepeatSeconds;
+	bPlacedLast = true;
+}
+
+bool UVoxelBuildingComponent::OpenAimed(const FTarget& Target)
+{
+	// A block that opens something (a chest, a workbench) opens on right click; crouching still places against it, as in Minecraft.
+	const AVoxelCharacter* Character = Cast<AVoxelCharacter>(GetOwner());
+	return !(Character && Character->IsCrouching()) && VoxelBlockScreens::Open(*this, Target.Block);
+}
+
+void UVoxelBuildingComponent::UseHeld(const FTarget& Target)
+{
 	// The new block (or creature, from a spawn egg, or fluid, from a bucket) goes against the face the player aims
 	// at; the server decides whether it may (a torch never hangs under a block, a creature needs ground and creative
 	// mode). An empty bucket takes up the fluid source aimed at itself.
 	const FIntVector At = Target.Block + Target.Face;
 	const uint32 Slot = static_cast<uint32>(SelectedSlot);
-	const TOptional<FVoxelItemInfo> Held = HeldItem();
-	if (Held && Held->bTakesFluid)
+	const FVoxelItemInfo Held = HeldItem().Get(FVoxelItemInfo());
+	URemoteReducers* Reducers = ConnectionOf(GetWorld())->Reducers;
+	if (Held.bTakesFluid)
 	{
-		ConnectionOf(GetWorld())->Reducers->UseBucket(Target.Block.X, Target.Block.Y, Target.Block.Z, Slot);
+		Reducers->UseBucket(Target.Block.X, Target.Block.Y, Target.Block.Z, Slot);
 	}
-	else if (Held && Held->bPoursFluid)
+	else if (Held.bPoursFluid)
 	{
-		ConnectionOf(GetWorld())->Reducers->UseBucket(At.X, At.Y, At.Z, Slot);
+		Reducers->UseBucket(At.X, At.Y, At.Z, Slot);
 	}
-	else if (Held && Held->SpawnsEntity != INDEX_NONE)
+	else if (Held.SpawnsEntity != INDEX_NONE)
 	{
-		ConnectionOf(GetWorld())->Reducers->SpawnCreature(At.X, At.Y, At.Z, Slot);
+		Reducers->SpawnCreature(At.X, At.Y, At.Z, Slot);
 	}
 	else
 	{
-		ConnectionOf(GetWorld())->Reducers->PlaceBlock(At.X, At.Y, At.Z, FacingOf(Target.Face), Slot);
+		Reducers->PlaceBlock(At.X, At.Y, At.Z, FacingOf(Target.Face), Slot);
 	}
-	PlaceCooldown = RepeatSeconds;
-	bPlacedLast = true;
 }
 
 void UVoxelBuildingComponent::ShowOutline(const TOptional<FTarget>& Target)

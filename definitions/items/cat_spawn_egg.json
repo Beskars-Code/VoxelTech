@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:cat_spawn_egg",
   "name": "Cat Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:cat",
   "model": {
     "size": [

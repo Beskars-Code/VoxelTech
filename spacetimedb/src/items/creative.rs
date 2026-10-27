@@ -5,7 +5,6 @@ use spacetimedb::{ReducerContext, Table};
 
 use super::container::{ContainerKind, ItemStack, item_stack, own_container_of_kind, owned_container, stack_at};
 use super::hands::give_items_starting_at;
-use crate::definitions::content;
 use crate::players::{GameMode, abilities_of};
 
 /// Refuses a caller who is not in creative mode.
@@ -20,8 +19,8 @@ pub fn require_creative(ctx: &ReducerContext) -> Result<(), String> {
 #[spacetimedb::reducer]
 pub fn creative_take(ctx: &ReducerContext, item: String, hotbar_slot: u32) -> Result<(), String> {
     require_creative(ctx)?;
-    let stack = content().item(&item).ok_or_else(|| format!("there is no item {item}"))?.stack;
     let hotbar = own_container_of_kind(ctx, ContainerKind::Hotbar)?;
+    let stack = hotbar.slot_limit(&item).ok_or_else(|| format!("there is no item {item}"))?;
     if hotbar_slot >= hotbar.size {
         return Err(format!("the hotbar has no slot {hotbar_slot}"));
     }
@@ -32,8 +31,8 @@ pub fn creative_take(ctx: &ReducerContext, item: String, hotbar_slot: u32) -> Re
 #[spacetimedb::reducer]
 pub fn creative_place(ctx: &ReducerContext, item: String, container: u64, slot: u32) -> Result<(), String> {
     require_creative(ctx)?;
-    let largest = content().item(&item).ok_or_else(|| format!("there is no item {item}"))?.stack;
     let to = owned_container(ctx, container)?;
+    let largest = to.slot_limit(&item).ok_or_else(|| format!("there is no item {item}"))?;
     if slot >= to.size {
         return Err(format!("container {} has no slot {slot}", to.id));
     }
@@ -41,13 +40,13 @@ pub fn creative_place(ctx: &ReducerContext, item: String, container: u64, slot: 
         return Err(format!("{item} does not fit in that slot"));
     }
     if let Some(target) = stack_at(ctx, to.id, slot) {
-        if target.item != item {
+        if target.item != item || target.wear != 0 {
             return Err("that slot already holds another item".to_string());
         }
         ctx.db.item_stack().id().update(ItemStack { count: largest, ..target });
         return Ok(());
     }
-    ctx.db.item_stack().insert(ItemStack { id: 0, container: to.id, slot, item, count: largest });
+    ctx.db.item_stack().insert(ItemStack { id: 0, container: to.id, slot, item, count: largest, wear: 0 });
     Ok(())
 }
 

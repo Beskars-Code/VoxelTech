@@ -26,9 +26,12 @@ struct VOXELTECH_API FItemStackType
     // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
     uint32 Count = 0;
 
+    // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
+    uint32 Wear = 0;
+
     FORCEINLINE bool operator==(const FItemStackType& Other) const
     {
-        return Id == Other.Id && Container == Other.Container && Slot == Other.Slot && Item == Other.Item && Count == Other.Count;
+        return Id == Other.Id && Container == Other.Container && Slot == Other.Slot && Item == Other.Item && Count == Other.Count && Wear == Other.Wear;
     }
 
     FORCEINLINE bool operator!=(const FItemStackType& Other) const
@@ -50,6 +53,7 @@ FORCEINLINE uint32 GetTypeHash(const FItemStackType& ItemStackType)
     Hash = HashCombine(Hash, GetTypeHash(ItemStackType.Slot));
     Hash = HashCombine(Hash, GetTypeHash(ItemStackType.Item));
     Hash = HashCombine(Hash, GetTypeHash(ItemStackType.Count));
+    Hash = HashCombine(Hash, GetTypeHash(ItemStackType.Wear));
     return Hash;
 }
 
@@ -57,5 +61,5 @@ namespace UE::SpacetimeDB
 {
     UE_SPACETIMEDB_ENABLE_TARRAY(FItemStackType);
 
-    UE_SPACETIMEDB_STRUCT(FItemStackType, Id, Container, Slot, Item, Count);
+    UE_SPACETIMEDB_STRUCT(FItemStackType, Id, Container, Slot, Item, Count, Wear);
 }

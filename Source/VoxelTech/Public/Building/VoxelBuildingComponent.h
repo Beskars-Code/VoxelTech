@@ -12,9 +12,11 @@ class UVoxelTerrainSubsystem;
 /**
  * Placing and breaking blocks for the player: aims at the block in front of
  * their eyes (within reach), outlines it, breaks it while the break button is
- * held (at once in creative, after the block's hardness in survival) and
- * places the selected hotbar item against the face aimed at. Every change is
- * a request; the server checks it and changes the world.
+ * held (at once in creative; in survival after the time the block takes with
+ * the item in hand, the server's rule) and places the selected hotbar item
+ * against the face aimed at, or opens the block's screen when it opens one (a
+ * chest; crouching still places). Every change is a request; the server checks
+ * it and changes the world.
  */
 UCLASS()
 class VOXELTECH_API UVoxelBuildingComponent : public UActorComponent
@@ -32,6 +34,9 @@ public:
 	};
 
 	UVoxelBuildingComponent();
+
+	/** How far the player reaches, in blocks. The server allows a little more for lag. */
+	static constexpr double ReachBlocks = 5.0;
 
 	/** The block aimed at within reach, as of this frame's tick; unset when none is. */
 	const TOptional<FTarget>& GetTarget() const { return Aimed; }
@@ -56,6 +61,8 @@ public:
 
 	/** How far the block being broken is, from 0 to 1; 0 when nothing is being broken. */
 	float GetBreakProgress() const;
+	/** Whether the block being broken will drop anything with the item in hand: false when it needs a better tool. */
+	bool WillBreakDrop() const { return bBreakDrops; }
 
 	/** Whether the hand is at work: breaking the block aimed at, or just after asking to break or place one. The body swings its arm. */
 	bool IsSwinging() const { return (bBreakHeld && Aimed.IsSet()) || BreakCooldown > 0.f || PlaceCooldown > 0.f; }
@@ -81,9 +88,22 @@ private:
 	/** Hits a creature, at most every AttackSeconds while the button stays held. */
 	void Attack(uint64 Creature);
 	void Break(const FTarget& Target, float DeltaTime);
+	/** Whether the block can be broken at all: an empty bucket aims at fluid too, which never breaks. */
+	bool IsBreakable(const FIntVector& Block) const;
+	/** Whether the break in progress is of this block with the item in hand now; the time depends on both. */
+	bool IsBreakingWithHeld(const FIntVector& Block) const;
+	/** Whether the break in progress has lasted the time it needs. */
+	bool IsBreakDone() const;
+	/** Tells the server the player starts on a block, and times it for the item in hand. */
 	void StartBreaking(const FIntVector& Block);
 	void AskToBreak(const FIntVector& Block);
 	void Place(const FTarget& Target, float DeltaTime);
+	/** Opens the screen of the block aimed at when it opens one and the player does not crouch; whether it did. */
+	bool OpenAimed(const FTarget& Target);
+	/** Uses the item in hand against the face aimed at: pours or takes up a fluid, spawns a creature, or places a block. */
+	void UseHeld(const FTarget& Target);
+	/** The ID of the item in the selected hotbar slot; empty for an empty hand. */
+	FString HeldItemId() const;
 	/** The item in the selected hotbar slot, if any. */
 	TOptional<FVoxelItemInfo> HeldItem() const;
 	void ShowOutline(const TOptional<FTarget>& Target);
@@ -101,10 +121,12 @@ private:
 	/** Seconds until another break or place may be asked for while the button stays held. */
 	float BreakCooldown = 0.f;
 	float PlaceCooldown = 0.f;
-	/** The block being broken in survival, and for how long. */
+	/** The block being broken in survival, the item it is broken with (the time depends on it), and for how long. */
 	TOptional<FIntVector> Breaking;
+	FString BreakingWith;
 	float BreakSeconds = 0.f;
 	float BreakNeeds = 0.f;
+	bool bBreakDrops = true;
 
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Outline;

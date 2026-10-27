@@ -8,6 +8,7 @@ use serde::Deserialize;
 use super::entity_type::Walk;
 use crate::Content;
 use crate::content_id::ContentId;
+use crate::harvest::{DropFile, ItemDrop, check_drop_items, check_drops};
 pub use crate::tags::BlockSet;
 
 pub struct Life {
@@ -24,6 +25,8 @@ pub struct Life {
     pub goals: Vec<Goal>,
     /// Where it appears by itself. None: only from its spawn egg.
     pub spawns: Vec<SpawnRule>,
+    /// What it gives when killed, entries like a block's `drops`; nothing by default.
+    pub drops: Vec<ItemDrop>,
 }
 
 /// How a creature treats players.
@@ -275,32 +278,17 @@ pub(super) struct LifeFile {
     goals: Vec<Goal>,
     #[serde(default)]
     spawns: Vec<SpawnRule>,
+    #[serde(default)]
+    drops: Vec<DropFile>,
 }
 
 /// Checks what can be checked before blocks' tags load; `resolve_life` finishes the block names.
 pub(super) fn parse_life(file: LifeFile, walk: &Walk, content: &Content) -> Result<Life, String> {
-    if !(file.health.is_finite() && file.health > 0.0) {
-        return Err(format!("'life.health' must be above 0, found {}", file.health));
-    }
-    if !(file.sight.is_finite() && file.sight > 0.0) {
-        return Err(format!("'life.sight' must be above 0 blocks, found {}", file.sight));
-    }
-    match (&file.attack, file.temperament) {
-        (None, Temperament::Neutral | Temperament::Aggressive) => {
-            return Err(format!("'life.attack': a {:?} creature needs an attack", file.temperament).to_lowercase());
-        }
-        (Some(attack), _) => check_attack(attack)?,
-        (None, Temperament::Passive) => {}
-    }
-    if file.goals.is_empty() {
-        return Err("'life.goals' needs at least one goal".to_string());
-    }
-    for goal in &file.goals {
-        check_goal(goal, walk).map_err(|message| format!("'life.goals' {}: {message}", goal.name()))?;
-    }
-    for (index, rule) in file.spawns.iter().enumerate() {
-        check_spawn(rule, content).map_err(|message| format!("'life.spawns' rule {}: {message}", index + 1))?;
-    }
+    check_numbers(&file)?;
+    check_temperament(&file)?;
+    check_goals(&file.goals, walk)?;
+    check_spawns(&file.spawns, content)?;
+    let drops = check_drops(&file.drops).map_err(|message| format!("'life.drops' {message}"))?;
     Ok(Life {
         health: file.health,
         temperament: file.temperament,
@@ -309,12 +297,58 @@ pub(super) fn parse_life(file: LifeFile, walk: &Walk, content: &Content) -> Resu
         category: file.category,
         goals: file.goals,
         spawns: file.spawns,
+        drops,
     })
 }
 
-/// Works out the blocks every block list of a creature's life names, once blocks and tags are loaded.
+fn check_numbers(file: &LifeFile) -> Result<(), String> {
+    if !(file.health.is_finite() && file.health > 0.0) {
+        return Err(format!("'life.health' must be above 0, found {}", file.health));
+    }
+    if !(file.sight.is_finite() && file.sight > 0.0) {
+        return Err(format!("'life.sight' must be above 0 blocks, found {}", file.sight));
+    }
+    Ok(())
+}
+
+/// Every temperament but passive bites, so it needs an attack.
+fn check_temperament(file: &LifeFile) -> Result<(), String> {
+    match (&file.attack, file.temperament) {
+        (None, Temperament::Neutral | Temperament::Aggressive) => {
+            Err(format!("'life.attack': a {:?} creature needs an attack", file.temperament).to_lowercase())
+        }
+        (Some(attack), _) => check_attack(attack),
+        (None, Temperament::Passive) => Ok(()),
+    }
+}
+
+fn check_goals(goals: &[Goal], walk: &Walk) -> Result<(), String> {
+    if goals.is_empty() {
+        return Err("'life.goals' needs at least one goal".to_string());
+    }
+    for goal in goals {
+        check_goal(goal, walk).map_err(|message| format!("'life.goals' {}: {message}", goal.name()))?;
+    }
+    Ok(())
+}
+
+fn check_spawns(spawns: &[SpawnRule], content: &Content) -> Result<(), String> {
+    for (index, rule) in spawns.iter().enumerate() {
+        check_spawn(rule, content).map_err(|message| format!("'life.spawns' rule {}: {message}", index + 1))?;
+    }
+    Ok(())
+}
+
+/// Works out the blocks every block list of a creature's life names, once blocks and tags are loaded, and checks its
+/// drops name items.
 pub(crate) fn resolve_life(life: &mut Life, content: &Content) -> Result<(), String> {
-    for goal in &mut life.goals {
+    resolve_goals(&mut life.goals, content)?;
+    resolve_spawns(&mut life.spawns, content)?;
+    check_drop_items(&life.drops, content).map_err(|message| format!("'life.drops': {message}"))
+}
+
+fn resolve_goals(goals: &mut [Goal], content: &Content) -> Result<(), String> {
+    for goal in goals {
         let name = goal.name();
         let on = match goal {
             Goal::Graze(graze) => &mut graze.on,
@@ -323,7 +357,11 @@ pub(crate) fn resolve_life(life: &mut Life, content: &Content) -> Result<(), Str
         };
         on.resolve(content).map_err(|message| format!("'life.goals' {name} 'on': {message}"))?;
     }
-    for (index, rule) in life.spawns.iter_mut().enumerate() {
+    Ok(())
+}
+
+fn resolve_spawns(spawns: &mut [SpawnRule], content: &Content) -> Result<(), String> {
+    for (index, rule) in spawns.iter_mut().enumerate() {
         let number = index + 1;
         rule.ground.resolve(content).map_err(|message| format!("'life.spawns' rule {number} 'ground': {message}"))?;
         if let Some(near) = &mut rule.near {

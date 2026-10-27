@@ -22,16 +22,19 @@ struct VOXELTECH_API FBreakBlockArgs
     UPROPERTY(BlueprintReadWrite, Category="SpacetimeDB")
     int64 Z = 0;
 
+    // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
+    uint32 HotbarSlot = 0;
+
     FBreakBlockArgs() = default;
 
-    FBreakBlockArgs(const int64& InX, const int64& InY, const int64& InZ)
-        : X(InX), Y(InY), Z(InZ)
+    FBreakBlockArgs(const int64& InX, const int64& InY, const int64& InZ, const uint32& InHotbarSlot)
+        : X(InX), Y(InY), Z(InZ), HotbarSlot(InHotbarSlot)
     {}
 
 
     FORCEINLINE bool operator==(const FBreakBlockArgs& Other) const
     {
-        return X == Other.X && Y == Other.Y && Z == Other.Z;
+        return X == Other.X && Y == Other.Y && Z == Other.Z && HotbarSlot == Other.HotbarSlot;
     }
     FORCEINLINE bool operator!=(const FBreakBlockArgs& Other) const
     {
@@ -41,7 +44,7 @@ struct VOXELTECH_API FBreakBlockArgs
 
 namespace UE::SpacetimeDB
 {
-    UE_SPACETIMEDB_STRUCT(FBreakBlockArgs, X, Y, Z);
+    UE_SPACETIMEDB_STRUCT(FBreakBlockArgs, X, Y, Z, HotbarSlot);
 }
 
 // Reducer class for internal dispatching
@@ -57,6 +60,8 @@ public:
     int64 Y = 0;
     UPROPERTY(BlueprintReadOnly, Category="SpacetimeDB")
     int64 Z = 0;
+    // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
+    uint32 HotbarSlot = 0;
 
 };
 

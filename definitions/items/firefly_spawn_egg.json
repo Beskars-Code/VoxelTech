@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:firefly_spawn_egg",
   "name": "Firefly Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:firefly",
   "model": {
     "size": [

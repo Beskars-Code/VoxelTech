@@ -1,7 +1,7 @@
 //! Containers and the item stacks in their slots. Every item in the game sits
 //! in exactly one slot of one container.
 
-use spacetimedb::{Identity, ReducerContext, SpacetimeType};
+use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table};
 
 use crate::definitions::content;
 
@@ -15,7 +15,8 @@ pub const HOTBAR_SLOTS: u32 = 9;
 pub const CRAFTING_GRID_SLOTS: u32 = content::GRID_CELLS as u32;
 
 /// What a container is, which decides what its slots accept and where a
-/// quick move sends an item. A machine's input or output is a new kind here.
+/// quick move sends an item. A placed block's containers (a chest's, a
+/// furnace's) are Backpacks whose slots also follow their `machines::SlotRole`.
 #[derive(SpacetimeType, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ContainerKind {
     /// A player's general storage: any item fits.
@@ -30,7 +31,10 @@ pub enum ContainerKind {
     CraftingGrid,
 }
 
+/// A player's container, or a placed block's (a chest, a furnace: owned by the database itself, see
+/// `machines::BlockContainer`).
 #[spacetimedb::table(accessor = container, public)]
+#[derive(Clone)]
 pub struct Container {
     #[primary_key]
     #[auto_inc]
@@ -40,6 +44,9 @@ pub struct Container {
     pub kind: ContainerKind,
     /// Slots are numbered from 0 to `size - 1`.
     pub size: u32,
+    /// How many items a full stack holds in its slots (`content::slot_limit`): `content::FULL_STACK` for a player's.
+    #[default(content::FULL_STACK)]
+    pub stack_limit: u32,
 }
 
 /// Some items of one type in one slot.
@@ -54,8 +61,25 @@ pub struct ItemStack {
     pub slot: u32,
     /// The item type's ID, such as `voxeltech:jeans`.
     pub item: String,
-    /// From 1 to the item type's `stack`.
+    /// From 1 to what one slot of its container holds (`Container::slot_limit`).
     pub count: u32,
+    /// How many uses of a tool's durability are spent; 0 for anything else. Stacks of one item merge only at the
+    /// same wear.
+    #[default(0)]
+    pub wear: u32,
+}
+
+impl Container {
+    /// How many of an item one of its slots holds: the item's stacking with this container's full stack. Every
+    /// stack size check on the server goes through here. `None` for an item no longer in the definitions.
+    pub fn slot_limit(&self, item: &str) -> Option<u32> {
+        content().item(item).map(|item| content::slot_limit(item.stacking, self.stack_limit))
+    }
+
+    /// Whether it holds a placed block's slots (owned by the database itself) rather than a player's.
+    pub fn is_block_container(&self, ctx: &ReducerContext) -> bool {
+        self.owner == ctx.database_identity()
+    }
 }
 
 impl ContainerKind {
@@ -71,6 +95,33 @@ impl ContainerKind {
             }
         }
     }
+}
+
+/// A new container for a placed block's slots (a chest's, a furnace's input): owned by the database itself, of kind
+/// Backpack (what its slots take comes from `machines::SlotRole`), holding a player's full stack per slot.
+pub fn add_block_container(ctx: &ReducerContext, size: u32) -> Container {
+    let container = Container { id: 0, owner: ctx.database_identity(), kind: ContainerKind::Backpack, size, stack_limit: content::FULL_STACK };
+    ctx.db.container().insert(container)
+}
+
+/// Removes a container and its stacks; gives the stacks it held.
+pub fn remove_container(ctx: &ReducerContext, id: u64) -> Vec<ItemStack> {
+    let stacks = stacks_in(ctx, id);
+    ctx.db.item_stack().container().delete(id);
+    ctx.db.container().id().delete(id);
+    stacks
+}
+
+/// Any container, a player's or a placed block's.
+pub fn find_container(ctx: &ReducerContext, id: u64) -> Option<Container> {
+    ctx.db.container().id().find(id)
+}
+
+/// The stacks in a container, by slot.
+pub fn stacks_in(ctx: &ReducerContext, container: u64) -> Vec<ItemStack> {
+    let mut stacks: Vec<ItemStack> = ctx.db.item_stack().container().filter(container).collect();
+    stacks.sort_by_key(|stack| stack.slot);
+    stacks
 }
 
 /// The caller's own container, or an error naming why it cannot be used.

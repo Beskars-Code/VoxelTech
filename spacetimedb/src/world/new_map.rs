@@ -4,6 +4,7 @@
 use spacetimedb::{ReducerContext, ScheduleAt, Table};
 
 use super::body::standing_height;
+use super::breaking::forget_breaking_in;
 use super::section::{remove_all_in, remove_column};
 use super::{World, world, world_spawn};
 use crate::definitions::content;
@@ -66,7 +67,8 @@ fn schedule_clearing(ctx: &ReducerContext, world_id: u32) {
     ctx.db.clearing_timer().insert(ClearingTimer { scheduled_id: 0, scheduled_at: ScheduleAt::Time(ctx.timestamp), world_id });
 }
 
-/// Deletes the world's old sections and opens generation in one transaction. Consuming the timer
+/// Deletes the world's old sections, with the placed blocks you open on them and what they hold (nothing spills) and
+/// what players were breaking there, and opens generation in one transaction. Consuming the timer
 /// here prevents a replay from deleting freshly generated terrain after a server restart.
 #[spacetimedb::reducer]
 pub fn clear_old_map(ctx: &ReducerContext, timer: ClearingTimer) -> Result<(), String> {
@@ -81,6 +83,8 @@ pub fn clear_old_map(ctx: &ReducerContext, timer: ClearingTimer) -> Result<(), S
         return Ok(());
     }
     let removed = remove_all_in(ctx, timer.world_id);
+    crate::machines::remove_all_in(ctx, timer.world_id);
+    forget_breaking_in(ctx, timer.world_id);
     ctx.db.new_map().world_id().update(NewMap { clearing: false, ..row });
     log::info!("world {} has removed its old map ({removed} sections)", timer.world_id);
     Ok(())

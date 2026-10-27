@@ -72,6 +72,9 @@
         ],
         "weight": 6
       }
+    ],
+    "drops": [
+      { "item": "voxeltech:bone", "count": [0, 2] }
     ]
   }
 }

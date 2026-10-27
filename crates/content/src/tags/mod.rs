@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub use block_set::BlockSet;
 pub(crate) use build::build_tags;
+pub(crate) use tag_file::check_tag_id;
 
 /// What a tag groups: items (recipes, machines) or placed blocks (the look panel, later tools).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:white_sand",
   "name": "White Sand",
+  "hardness": 0.75,
+  "harvest": { "tool": "shovel", "level": 0 },
   "random_rotation": true,
   "blends_with": ["voxeltech:sand"],
   "surface": "voxeltech:sand",

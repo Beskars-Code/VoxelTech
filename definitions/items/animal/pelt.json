@@ -1,0 +1,21 @@
+{
+  "id": "voxeltech:pelt",
+  "name": "Pelt",
+  "stack": 64,
+  "model": {
+    "size": [13, 3, 14],
+    "colors": { "fur_dark": "#46301f", "fur": "#664a35", "fur_light": "#82614a", "fur_tip": "#a07e62" },
+    "steps": [
+      { "box": { "from": [2, 0, 1], "to": [10, 2, 11], "color": "fur" } },
+      { "box": { "from": [1, 0, 2], "to": [11, 2, 10], "color": "fur" } },
+      { "box": { "from": [0, 0, 0], "to": [2, 1, 2], "color": "fur" } },
+      { "box": { "from": [10, 0, 0], "to": [12, 1, 2], "color": "fur" } },
+      { "box": { "from": [0, 0, 11], "to": [2, 1, 13], "color": "fur" } },
+      { "box": { "from": [10, 0, 11], "to": [12, 1, 13], "color": "fur" } },
+      { "box": { "from": [4, 0, 0], "to": [8, 1, 1], "color": "fur" } },
+      { "box": { "from": [4, 0, 12], "to": [8, 1, 13], "color": "fur" } },
+      { "noise": { "colors": ["fur_dark", "fur", "fur", "fur_light"], "scale": 1.2, "seed": 8601, "only": ["fur"] } },
+      { "spots": { "colors": ["fur_tip"], "amount": 0.12, "scale": 1, "seed": 8602, "only": ["fur_dark", "fur", "fur_light"] } }
+    ]
+  }
+}

@@ -12,6 +12,7 @@ pub struct ItemStack {
     pub slot: u32,
     pub item: String,
     pub count: u32,
+    pub wear: u32,
 }
 
 impl __sdk::InModule for ItemStack {
@@ -27,6 +28,7 @@ pub struct ItemStackCols {
     pub slot: __sdk::__query_builder::Col<ItemStack, u32>,
     pub item: __sdk::__query_builder::Col<ItemStack, String>,
     pub count: __sdk::__query_builder::Col<ItemStack, u32>,
+    pub wear: __sdk::__query_builder::Col<ItemStack, u32>,
 }
 
 impl __sdk::__query_builder::HasCols for ItemStack {
@@ -38,6 +40,7 @@ impl __sdk::__query_builder::HasCols for ItemStack {
             slot: __sdk::__query_builder::Col::new(table_name, "slot"),
             item: __sdk::__query_builder::Col::new(table_name, "item"),
             count: __sdk::__query_builder::Col::new(table_name, "count"),
+            wear: __sdk::__query_builder::Col::new(table_name, "wear"),
         }
     }
 }

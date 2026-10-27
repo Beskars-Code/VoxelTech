@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:smelt_cobblestone",
+  "machine": "voxeltech:furnace",
+  "inputs": [{ "item": "voxeltech:cobblestone", "count": 1 }],
+  "outputs": [{ "item": "voxeltech:stone", "count": 1 }],
+  "seconds": 10
+}

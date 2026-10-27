@@ -4,6 +4,8 @@
 #include "ModuleBindings/SpacetimeDBClient.g.h"
 #include "DBCache/WithBsatn.h"
 #include "BSATN/UEBSATNHelpers.h"
+#include "ModuleBindings/Tables/BlockContainerTable.g.h"
+#include "ModuleBindings/Tables/BlockEntityTable.g.h"
 #include "ModuleBindings/Tables/BlockPaletteTable.g.h"
 #include "ModuleBindings/Tables/ChatMessageTable.g.h"
 #include "ModuleBindings/Tables/ContainerTable.g.h"
@@ -13,6 +15,7 @@
 #include "ModuleBindings/Tables/ForcedWeatherTable.g.h"
 #include "ModuleBindings/Tables/GeneratedColumnTable.g.h"
 #include "ModuleBindings/Tables/ItemStackTable.g.h"
+#include "ModuleBindings/Tables/MachineTable.g.h"
 #include "ModuleBindings/Tables/MyBookmarkTable.g.h"
 #include "ModuleBindings/Tables/MyChatReplyTable.g.h"
 #include "ModuleBindings/Tables/MyCraftJobTable.g.h"
@@ -41,6 +44,8 @@ UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Supe
 	Procedures = ObjectInitializer.CreateDefaultSubobject<URemoteProcedures>(this, TEXT("RemoteProcedures"));
 	Procedures->Conn = this;
 
+	RegisterTable<FBlockContainerType, UBlockContainerTable, FEventContext>(TEXT("block_container"), Db->BlockContainer);
+	RegisterTable<FBlockEntityType, UBlockEntityTable, FEventContext>(TEXT("block_entity"), Db->BlockEntity);
 	RegisterTable<FBlockPaletteType, UBlockPaletteTable, FEventContext>(TEXT("block_palette"), Db->BlockPalette);
 	RegisterTable<FChatMessageType, UChatMessageTable, FEventContext>(TEXT("chat_message"), Db->ChatMessage);
 	RegisterTable<FContainerType, UContainerTable, FEventContext>(TEXT("container"), Db->Container);
@@ -50,6 +55,7 @@ UDbConnection::UDbConnection(const FObjectInitializer& ObjectInitializer) : Supe
 	RegisterTable<FForcedWeatherType, UForcedWeatherTable, FEventContext>(TEXT("forced_weather"), Db->ForcedWeather);
 	RegisterTable<FGeneratedColumnType, UGeneratedColumnTable, FEventContext>(TEXT("generated_column"), Db->GeneratedColumn);
 	RegisterTable<FItemStackType, UItemStackTable, FEventContext>(TEXT("item_stack"), Db->ItemStack);
+	RegisterTable<FMachineType, UMachineTable, FEventContext>(TEXT("machine"), Db->Machine);
 	RegisterTable<FBookmarkType, UMyBookmarkTable, FEventContext>(TEXT("my_bookmark"), Db->MyBookmark);
 	RegisterTable<FChatReplyType, UMyChatReplyTable, FEventContext>(TEXT("my_chat_reply"), Db->MyChatReply);
 	RegisterTable<FCraftJobType, UMyCraftJobTable, FEventContext>(TEXT("my_craft_job"), Db->MyCraftJob);
@@ -100,6 +106,8 @@ void URemoteTables::Initialize()
 {
 
 	/** Creating tables */
+	BlockContainer = NewObject<UBlockContainerTable>(this);
+	BlockEntity = NewObject<UBlockEntityTable>(this);
 	BlockPalette = NewObject<UBlockPaletteTable>(this);
 	ChatMessage = NewObject<UChatMessageTable>(this);
 	Container = NewObject<UContainerTable>(this);
@@ -109,6 +117,7 @@ void URemoteTables::Initialize()
 	ForcedWeather = NewObject<UForcedWeatherTable>(this);
 	GeneratedColumn = NewObject<UGeneratedColumnTable>(this);
 	ItemStack = NewObject<UItemStackTable>(this);
+	Machine = NewObject<UMachineTable>(this);
 	MyBookmark = NewObject<UMyBookmarkTable>(this);
 	MyChatReply = NewObject<UMyChatReplyTable>(this);
 	MyCraftJob = NewObject<UMyCraftJobTable>(this);
@@ -128,6 +137,8 @@ void URemoteTables::Initialize()
 	/**/
 
 	/** Initialization */
+	BlockContainer->PostInitialize();
+	BlockEntity->PostInitialize();
 	BlockPalette->PostInitialize();
 	ChatMessage->PostInitialize();
 	Container->PostInitialize();
@@ -137,6 +148,7 @@ void URemoteTables::Initialize()
 	ForcedWeather->PostInitialize();
 	GeneratedColumn->PostInitialize();
 	ItemStack->PostInitialize();
+	Machine->PostInitialize();
 	MyBookmark->PostInitialize();
 	MyChatReply->PostInitialize();
 	MyCraftJob->PostInitialize();
@@ -202,7 +214,7 @@ bool URemoteReducers::InvokeAddBookmarkWithArgs(const FReducerEventContext& Cont
     return true;
 }
 
-void URemoteReducers::AttackCreature(const uint64 CreatureId)
+void URemoteReducers::AttackCreature(const uint64 CreatureId, const uint32 HotbarSlot)
 {
     if (!Conn)
     {
@@ -210,7 +222,7 @@ void URemoteReducers::AttackCreature(const uint64 CreatureId)
         return;
     }
 
-	FAttackCreatureArgs ReducerArgs(CreatureId);
+	FAttackCreatureArgs ReducerArgs(CreatureId, HotbarSlot);
 	const uint32 RequestId = Conn->CallReducerTyped(TEXT("attack_creature"), ReducerArgs);
 	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::AttackCreature(ReducerArgs)); }
 }
@@ -229,7 +241,7 @@ bool URemoteReducers::InvokeAttackCreature(const FReducerEventContext& Context, 
         return false;
     }
 
-    OnAttackCreature.Broadcast(Context, Args->CreatureId);
+    OnAttackCreature.Broadcast(Context, Args->CreatureId, Args->HotbarSlot);
     return true;
 }
 
@@ -244,7 +256,7 @@ bool URemoteReducers::InvokeAttackCreatureWithArgs(const FReducerEventContext& C
         return false;
     }
 
-    OnAttackCreature.Broadcast(Context, Args.CreatureId);
+    OnAttackCreature.Broadcast(Context, Args.CreatureId, Args.HotbarSlot);
     return true;
 }
 
@@ -294,7 +306,7 @@ bool URemoteReducers::InvokeBackfillGeneratedColumnsWithArgs(const FReducerEvent
     return true;
 }
 
-void URemoteReducers::BreakBlock(const int64 X, const int64 Y, const int64 Z)
+void URemoteReducers::BreakBlock(const int64 X, const int64 Y, const int64 Z, const uint32 HotbarSlot)
 {
     if (!Conn)
     {
@@ -302,7 +314,7 @@ void URemoteReducers::BreakBlock(const int64 X, const int64 Y, const int64 Z)
         return;
     }
 
-	FBreakBlockArgs ReducerArgs(X, Y, Z);
+	FBreakBlockArgs ReducerArgs(X, Y, Z, HotbarSlot);
 	const uint32 RequestId = Conn->CallReducerTyped(TEXT("break_block"), ReducerArgs);
 	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::BreakBlock(ReducerArgs)); }
 }
@@ -321,7 +333,7 @@ bool URemoteReducers::InvokeBreakBlock(const FReducerEventContext& Context, cons
         return false;
     }
 
-    OnBreakBlock.Broadcast(Context, Args->X, Args->Y, Args->Z);
+    OnBreakBlock.Broadcast(Context, Args->X, Args->Y, Args->Z, Args->HotbarSlot);
     return true;
 }
 
@@ -336,7 +348,7 @@ bool URemoteReducers::InvokeBreakBlockWithArgs(const FReducerEventContext& Conte
         return false;
     }
 
-    OnBreakBlock.Broadcast(Context, Args.X, Args.Y, Args.Z);
+    OnBreakBlock.Broadcast(Context, Args.X, Args.Y, Args.Z, Args.HotbarSlot);
     return true;
 }
 
@@ -432,7 +444,7 @@ bool URemoteReducers::InvokeClearSectionsWithArgs(const FReducerEventContext& Co
     return true;
 }
 
-void URemoteReducers::CraftGrid(const bool All)
+void URemoteReducers::CraftGrid(const bool All, const uint64 Bench)
 {
     if (!Conn)
     {
@@ -440,7 +452,7 @@ void URemoteReducers::CraftGrid(const bool All)
         return;
     }
 
-	FCraftGridArgs ReducerArgs(All);
+	FCraftGridArgs ReducerArgs(All, Bench);
 	const uint32 RequestId = Conn->CallReducerTyped(TEXT("craft_grid"), ReducerArgs);
 	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::CraftGrid(ReducerArgs)); }
 }
@@ -459,7 +471,7 @@ bool URemoteReducers::InvokeCraftGrid(const FReducerEventContext& Context, const
         return false;
     }
 
-    OnCraftGrid.Broadcast(Context, Args->All);
+    OnCraftGrid.Broadcast(Context, Args->All, Args->Bench);
     return true;
 }
 
@@ -474,7 +486,7 @@ bool URemoteReducers::InvokeCraftGridWithArgs(const FReducerEventContext& Contex
         return false;
     }
 
-    OnCraftGrid.Broadcast(Context, Args.All);
+    OnCraftGrid.Broadcast(Context, Args.All, Args.Bench);
     return true;
 }
 
@@ -708,7 +720,7 @@ bool URemoteReducers::InvokeEmptyGridWithArgs(const FReducerEventContext& Contex
     return true;
 }
 
-void URemoteReducers::FillGrid(const FString& Recipe, const bool All)
+void URemoteReducers::FillGrid(const FString& Recipe, const bool All, const uint64 Bench)
 {
     if (!Conn)
     {
@@ -716,7 +728,7 @@ void URemoteReducers::FillGrid(const FString& Recipe, const bool All)
         return;
     }
 
-	FFillGridArgs ReducerArgs(Recipe, All);
+	FFillGridArgs ReducerArgs(Recipe, All, Bench);
 	const uint32 RequestId = Conn->CallReducerTyped(TEXT("fill_grid"), ReducerArgs);
 	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::FillGrid(ReducerArgs)); }
 }
@@ -735,7 +747,7 @@ bool URemoteReducers::InvokeFillGrid(const FReducerEventContext& Context, const 
         return false;
     }
 
-    OnFillGrid.Broadcast(Context, Args->Recipe, Args->All);
+    OnFillGrid.Broadcast(Context, Args->Recipe, Args->All, Args->Bench);
     return true;
 }
 
@@ -750,7 +762,7 @@ bool URemoteReducers::InvokeFillGridWithArgs(const FReducerEventContext& Context
         return false;
     }
 
-    OnFillGrid.Broadcast(Context, Args.Recipe, Args.All);
+    OnFillGrid.Broadcast(Context, Args.Recipe, Args.All, Args.Bench);
     return true;
 }
 
@@ -935,6 +947,52 @@ bool URemoteReducers::InvokeQuickMoveWithArgs(const FReducerEventContext& Contex
     }
 
     OnQuickMove.Broadcast(Context, Args.Container, Args.Slot);
+    return true;
+}
+
+void URemoteReducers::QuickMoveInto(const uint64 Container, const uint32 Slot, const uint64 Into)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FQuickMoveIntoArgs ReducerArgs(Container, Slot, Into);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("quick_move_into"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::QuickMoveInto(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeQuickMoveInto(const FReducerEventContext& Context, const UQuickMoveIntoReducer* Args)
+{
+    if (!OnQuickMoveInto.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for QuickMoveInto"));
+        }
+        return false;
+    }
+
+    OnQuickMoveInto.Broadcast(Context, Args->Container, Args->Slot, Args->Into);
+    return true;
+}
+
+bool URemoteReducers::InvokeQuickMoveIntoWithArgs(const FReducerEventContext& Context, const FQuickMoveIntoArgs& Args)
+{
+    if (!OnQuickMoveInto.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for QuickMoveInto"));
+        }
+        return false;
+    }
+
+    OnQuickMoveInto.Broadcast(Context, Args.Container, Args.Slot, Args.Into);
     return true;
 }
 
@@ -1257,6 +1315,52 @@ bool URemoteReducers::InvokeSplitStackWithArgs(const FReducerEventContext& Conte
     }
 
     OnSplitStack.Broadcast(Context, Args.Container, Args.Slot);
+    return true;
+}
+
+void URemoteReducers::StartBreaking(const int64 X, const int64 Y, const int64 Z)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FStartBreakingArgs ReducerArgs(X, Y, Z);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("start_breaking"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::StartBreaking(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeStartBreaking(const FReducerEventContext& Context, const UStartBreakingReducer* Args)
+{
+    if (!OnStartBreaking.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for StartBreaking"));
+        }
+        return false;
+    }
+
+    OnStartBreaking.Broadcast(Context, Args->X, Args->Y, Args->Z);
+    return true;
+}
+
+bool URemoteReducers::InvokeStartBreakingWithArgs(const FReducerEventContext& Context, const FStartBreakingArgs& Args)
+{
+    if (!OnStartBreaking.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for StartBreaking"));
+        }
+        return false;
+    }
+
+    OnStartBreaking.Broadcast(Context, Args.X, Args.Y, Args.Z);
     return true;
 }
 
@@ -1587,6 +1691,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
         Reducers->InvokeQuickMoveWithArgs(Context, Args);
         return;
     }
+    if (ReducerName == TEXT("quick_move_into"))
+    {
+        FQuickMoveIntoArgs Args = ReducerEvent.Reducer.GetAsQuickMoveInto();
+        Reducers->InvokeQuickMoveIntoWithArgs(Context, Args);
+        return;
+    }
     if (ReducerName == TEXT("remove_bookmark"))
     {
         FRemoveBookmarkArgs Args = ReducerEvent.Reducer.GetAsRemoveBookmark();
@@ -1627,6 +1737,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FSplitStackArgs Args = ReducerEvent.Reducer.GetAsSplitStack();
         Reducers->InvokeSplitStackWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("start_breaking"))
+    {
+        FStartBreakingArgs Args = ReducerEvent.Reducer.GetAsStartBreaking();
+        Reducers->InvokeStartBreakingWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("submit_columns"))
@@ -1749,6 +1865,22 @@ USubscriptionBuilder* USubscriptionBuilder::AddBlueprintQuery(const FBlueprintQu
 	return this;
 }
 
+USubscriptionBuilder* USubscriptionBuilder::AddBlockContainerQuery(const FBlockContainerQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddBlockEntityQuery(const FBlockEntityQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
 USubscriptionBuilder* USubscriptionBuilder::AddBlockPaletteQuery(const FBlockPaletteQuery& Query)
 {
 	FBlueprintQuery GenericQuery;
@@ -1814,6 +1946,14 @@ USubscriptionBuilder* USubscriptionBuilder::AddGeneratedColumnQuery(const FGener
 }
 
 USubscriptionBuilder* USubscriptionBuilder::AddItemStackQuery(const FItemStackQuery& Query)
+{
+	FBlueprintQuery GenericQuery;
+	GenericQuery.Sql = Query.Sql;
+	GenericQuery.ResultSourceName = Query.ResultSourceName;
+	return AddBlueprintQuery(GenericQuery);
+}
+
+USubscriptionBuilder* USubscriptionBuilder::AddMachineQuery(const FMachineQuery& Query)
 {
 	FBlueprintQuery GenericQuery;
 	GenericQuery.Sql = Query.Sql;

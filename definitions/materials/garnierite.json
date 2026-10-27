@@ -1,0 +1,32 @@
+{
+  "id": "voxeltech:garnierite",
+  "name": "Garnierite",
+  "colors": { "dark": "#5e9c4a", "base": "#86c46a", "light": "#b2e39a" },
+  "ore": {
+    "harvest": 2,
+    "variant": {
+      "name": "Garnierite Ore",
+      "colors": {
+        "garnierite_dark": "#5e9c4a",
+        "garnierite": "#86c46a",
+        "garnierite_light": "#b2e39a"
+      },
+      "steps": [
+        { "spots": { "colors": ["garnierite_dark", "garnierite", "garnierite_light"], "amount": 0.3, "scale": 2.5, "seed": 212 } }
+      ],
+      "details": {
+        "steps": [
+          { "raise": { "colors": ["garnierite_dark", "garnierite", "garnierite_light"], "height": [3, 5], "scale": 1.5, "seed": 1212 } }
+        ]
+      },
+      "glow": { "colors": ["garnierite_dark", "garnierite", "garnierite_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "garnierite_dark": "voxeltech:earthy_ore",
+          "garnierite": "voxeltech:earthy_ore",
+          "garnierite_light": "voxeltech:earthy_ore"
+        }
+      }
+    }
+  }
+}

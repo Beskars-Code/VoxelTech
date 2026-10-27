@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:stone",
+  "name": "Stone",
+  "colors": { "dark": "#6a6b70", "base": "#8a8b90", "light": "#a9aaaf" },
+  "forms": ["pickaxe", "axe", "shovel", "sword"],
+  "tool": { "harvest": 1, "speed": 3.0, "durability": 120, "damage": 4.5, "head": "#c:cobblestones", "station": "workbench" }
+}

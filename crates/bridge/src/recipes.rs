@@ -1,10 +1,11 @@
 //! Recipes for the game's screens: what each one uses, makes, where, and how
-//! its items lie in the crafting grid; and which recipe the grid makes. The
-//! server crafts; the game only shows recipes and asks for crafts.
+//! its items lie in the crafting grid; which recipe the grid makes; and what
+//! machines (a furnace) make. The server crafts and runs machines; the game
+//! only shows recipes and asks for crafts.
 
 use std::ptr;
 
-use content::{GRID_CELLS, GridItems, ItemCount, Recipe, RecipeShape, Station, crafts_allowed};
+use content::{GRID_CELLS, GridItems, ItemCount, MachineRecipe, Recipe, RecipeShape, Station, crafts_allowed};
 
 use crate::gameplay::VtGameplay;
 use crate::{VtText, borrowed, slice, text};
@@ -127,5 +128,73 @@ fn item_count(count: &ItemCount) -> VtItemCount {
 fn station_name(station: Station) -> &'static str {
     match station {
         Station::Hand => "hand",
+        Station::Workbench => "workbench",
     }
+}
+
+#[repr(C)]
+pub struct VtMachineRecipe {
+    id: VtText,
+    /// The machine that makes it: its ID and name.
+    machine: VtText,
+    machine_name: VtText,
+    /// How long one run takes.
+    seconds: f32,
+    /// What one run takes (each in its own input slot) and makes (each in its own output slot).
+    input_count: u32,
+    output_count: u32,
+}
+
+/// How many machine recipes the game has.
+///
+/// # Safety
+/// `gameplay` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_machine_recipe_count(gameplay: *const VtGameplay) -> u32 {
+    unsafe { &*gameplay }.content.machine_recipes().count() as u32
+}
+
+/// Machine recipe N, in ID order. Its texts live as long as `gameplay`.
+///
+/// # Safety
+/// `gameplay` must be live and `index` below the machine recipe count.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_machine_recipe(gameplay: *const VtGameplay, index: u32, out: *mut VtMachineRecipe) {
+    let gameplay = unsafe { &*gameplay };
+    let recipe = machine_recipe(gameplay, index);
+    let machine = gameplay.content.machine(recipe.machine.as_str()).expect("checked at load");
+    unsafe {
+        *out = VtMachineRecipe {
+            id: borrowed(recipe.id.as_str()),
+            machine: borrowed(machine.id.as_str()),
+            machine_name: borrowed(&machine.name),
+            seconds: recipe.seconds,
+            input_count: recipe.inputs.len() as u32,
+            output_count: recipe.outputs.len() as u32,
+        }
+    };
+}
+
+/// Input N of machine recipe `index`: an item, or `#` and an item tag's ID for any of its items, and how many one
+/// run takes. Its text lives as long as `gameplay`.
+///
+/// # Safety
+/// `gameplay` must be live, `index` below the machine recipe count and `input` below its input count.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_machine_recipe_input(gameplay: *const VtGameplay, index: u32, input: u32) -> VtItemCount {
+    let input = &machine_recipe(unsafe { &*gameplay }, index).inputs[input as usize];
+    VtItemCount { item: borrowed(input.ingredient.label()), count: input.count }
+}
+
+/// Output N of machine recipe `index`: an item and how many one run makes. Its text lives as long as `gameplay`.
+///
+/// # Safety
+/// `gameplay` must be live, `index` below the machine recipe count and `output` below its output count.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_machine_recipe_output(gameplay: *const VtGameplay, index: u32, output: u32) -> VtItemCount {
+    item_count(&machine_recipe(unsafe { &*gameplay }, index).outputs[output as usize])
+}
+
+fn machine_recipe(gameplay: &VtGameplay, index: u32) -> &MachineRecipe {
+    gameplay.content.machine_recipes().nth(index as usize).expect("machine recipe index in range")
 }

@@ -1,0 +1,28 @@
+{
+  "id": "voxeltech:raw_rabbit",
+  "name": "Raw Rabbit",
+  "stack": 64,
+  "model": {
+    "size": [5, 5, 11],
+    "colors": { "meat_dark": "#c9777a", "meat": "#dd8f8e", "meat_light": "#eca9a5", "fat": "#f1d9c9", "bone_dark": "#cfc4a8", "bone": "#ece4d2", "marble": "#f1d9c9" },
+    "steps": [
+      { "box": { "from": [2, 1, 0], "to": [2, 3, 0], "color": "meat" } },
+      { "box": { "from": [1, 2, 0], "to": [3, 2, 0], "color": "meat" } },
+      { "box": { "from": [1, 0, 1], "to": [3, 4, 1], "color": "meat" } },
+      { "box": { "from": [0, 1, 1], "to": [4, 3, 1], "color": "meat" } },
+      { "box": { "from": [1, 0, 2], "to": [3, 4, 2], "color": "meat" } },
+      { "box": { "from": [0, 1, 2], "to": [4, 3, 2], "color": "meat" } },
+      { "box": { "from": [1, 0, 3], "to": [3, 4, 3], "color": "meat" } },
+      { "box": { "from": [0, 1, 3], "to": [4, 3, 3], "color": "meat" } },
+      { "box": { "from": [1, 0, 4], "to": [3, 4, 4], "color": "meat" } },
+      { "box": { "from": [0, 1, 4], "to": [4, 3, 4], "color": "meat" } },
+      { "box": { "from": [2, 1, 5], "to": [2, 3, 5], "color": "meat" } },
+      { "box": { "from": [1, 2, 5], "to": [3, 2, 5], "color": "meat" } },
+      { "box": { "from": [2, 2, 6], "to": [2, 2, 8], "color": "bone" } },
+      { "box": { "from": [1, 2, 9], "to": [3, 2, 10], "color": "bone" } },
+      { "box": { "from": [2, 1, 9], "to": [2, 3, 10], "color": "bone" } },
+      { "noise": { "colors": ["meat_dark", "meat", "meat", "meat_light"], "scale": 1.5, "seed": 7040, "only": ["meat"] } },
+      { "spots": { "colors": ["marble"], "amount": 0.1, "scale": 1, "seed": 7041, "only": ["meat_dark", "meat", "meat_light"] } }
+    ]
+  }
+}

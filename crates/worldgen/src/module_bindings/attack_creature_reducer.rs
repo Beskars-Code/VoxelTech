@@ -8,12 +8,14 @@ use spacetimedb_sdk::__codegen::{self as __sdk, __lib, __sats, __ws};
 #[sats(crate = __lib)]
 pub(super) struct AttackCreatureArgs {
     pub creature_id: u64,
+    pub hotbar_slot: u32,
 }
 
 impl From<AttackCreatureArgs> for super::Reducer {
     fn from(args: AttackCreatureArgs) -> Self {
         Self::AttackCreature {
             creature_id: args.creature_id,
+            hotbar_slot: args.hotbar_slot,
         }
     }
 }
@@ -33,8 +35,8 @@ pub trait attack_creature {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`attack_creature:attack_creature_then`] to run a callback after the reducer completes.
-    fn attack_creature(&self, creature_id: u64) -> __sdk::Result<()> {
-        self.attack_creature_then(creature_id, |_, _| {})
+    fn attack_creature(&self, creature_id: u64, hotbar_slot: u32) -> __sdk::Result<()> {
+        self.attack_creature_then(creature_id, hotbar_slot, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `attack_creature` to run as soon as possible,
@@ -46,6 +48,7 @@ pub trait attack_creature {
     fn attack_creature_then(
         &self,
         creature_id: u64,
+        hotbar_slot: u32,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -57,12 +60,18 @@ impl attack_creature for super::RemoteReducers {
     fn attack_creature_then(
         &self,
         creature_id: u64,
+        hotbar_slot: u32,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp
-            .invoke_reducer_with_callback(AttackCreatureArgs { creature_id }, callback)
+        self.imp.invoke_reducer_with_callback(
+            AttackCreatureArgs {
+                creature_id,
+                hotbar_slot,
+            },
+            callback,
+        )
     }
 }

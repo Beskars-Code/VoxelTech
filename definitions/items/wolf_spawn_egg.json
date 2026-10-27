@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:wolf_spawn_egg",
   "name": "Wolf Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:wolf",
   "model": {
     "size": [

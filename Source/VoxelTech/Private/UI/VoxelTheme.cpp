@@ -36,6 +36,11 @@ FLinearColor FVoxelTheme::ChatRefusalText() { return Hex(TEXT("FF6E6E")); }
 FLinearColor FVoxelTheme::Crosshair() { return Hex(TEXT("FFFFFF"), 0.85f); }
 FLinearColor FVoxelTheme::SelectedFrame() { return Hex(TEXT("FFFFFF")); }
 FLinearColor FVoxelTheme::ProgressBar() { return Hex(TEXT("FFFFFF"), 0.9f); }
+FLinearColor FVoxelTheme::NoDropProgress() { return Hex(TEXT("FF7A7A"), 0.9f); }
+FLinearColor FVoxelTheme::DurabilityNew() { return Hex(TEXT("4FE04F")); }
+FLinearColor FVoxelTheme::DurabilityWorn() { return Hex(TEXT("FF4A3D")); }
+FLinearColor FVoxelTheme::DurabilityTrack() { return Hex(TEXT("000000"), 0.85f); }
+FLinearColor FVoxelTheme::Flame() { return Hex(TEXT("FF9A3C")); }
 FLinearColor FVoxelTheme::LoadingBackdrop() { return Hex(TEXT("1E2228")); }
 FLinearColor FVoxelTheme::ProgressFill() { return Hex(TEXT("3FA34D")); }
 FLinearColor FVoxelTheme::TooltipFill() { return Hex(TEXT("1A1F27"), 0.92f); }

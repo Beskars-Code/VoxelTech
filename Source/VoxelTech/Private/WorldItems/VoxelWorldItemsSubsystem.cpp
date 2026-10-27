@@ -108,6 +108,27 @@ void UVoxelWorldItemsSubsystem::ShowRow(const FWorldItemType& Row, const FVoxelG
 	}
 }
 
+TOptional<uint64> UVoxelWorldItemsSubsystem::FindAimed(const FVector& From, const FVector& Direction, double Reach) const
+{
+	const FVector To = From + Direction * Reach;
+	TOptional<uint64> Nearest;
+	float NearestTime = 1.f;
+	for (const TPair<uint64, TObjectPtr<AVoxelWorldItemActor>>& Pair : Actors)
+	{
+		// The items have no collision: their drawn copies, turning and bobbing, are the box.
+		const FBox Box = IsValid(Pair.Value) ? Pair.Value->GetComponentsBoundingBox(true) : FBox(ForceInit);
+		FVector Hit;
+		FVector Normal;
+		float Time = 1.f;
+		if (Box.IsValid && FMath::LineExtentBoxIntersection(Box, From, To, FVector::ZeroVector, Hit, Normal, Time) && Time < NearestTime)
+		{
+			Nearest = Pair.Key;
+			NearestTime = Time;
+		}
+	}
+	return Nearest;
+}
+
 TOptional<FVector> UVoxelWorldItemsSubsystem::PlayerPosition() const
 {
 	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();

@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:cook_beef",
+  "machine": "voxeltech:furnace",
+  "inputs": [{ "item": "voxeltech:raw_beef", "count": 1 }],
+  "outputs": [{ "item": "voxeltech:cooked_beef", "count": 1 }],
+  "seconds": 8
+}

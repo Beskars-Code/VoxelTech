@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:flint",
+  "name": "Flint",
+  "colors": { "dark": "#34363c", "base": "#4d5058", "light": "#6c707a" },
+  "forms": ["gem", "pickaxe", "axe", "shovel", "sword"],
+  "tool": { "harvest": 1, "speed": 2.5, "durability": 60, "damage": 4.0, "head": "voxeltech:flint", "station": "hand" }
+}

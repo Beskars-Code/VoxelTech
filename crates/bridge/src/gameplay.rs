@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use std::ffi::{c_char, c_void};
 use std::ptr;
 
-use content::{Content, EntityType, FluidState, Hardness, Look, Physics, VOXELS_PER_SIDE};
+use content::{Content, EntityType, FULL_STACK, FluidState, Hardness, Look, Physics, Stacking, VOXELS_PER_SIDE, slot_limit};
 use movement::{Blocks, Input, Motion};
 use picture::{Figure, Voxels};
 
-use crate::{VtDefinitionFile, VtMesh, VtPaletteEntry, VtText, parse_files, slice, text, to_vt_mesh};
+use crate::{VtDefinitionFile, VtMesh, VtPaletteEntry, VtText, borrowed, parse_files, slice, text, to_vt_mesh};
 
 /// Straight at a creature's front (it faces +x): a player's head beside their chat lines.
 const FRONT_VIEW: [f32; 3] = [-1.0, 0.0, 0.0];
@@ -26,6 +26,8 @@ pub struct VtGameplay {
     solid: Vec<bool>,
     /// Indexed by palette number: what aiming and breaking need to know.
     blocks: Vec<VtBlock>,
+    /// Indexed by palette number: the variant's ID, empty for air and variants missing from the definitions.
+    pub(crate) variants: Vec<String>,
 }
 
 /// What the game needs to aim at and break a block.
@@ -56,9 +58,23 @@ pub unsafe extern "C" fn vt_gameplay_new(
     let palette = unsafe { slice(palette, palette_count) };
     let solid = solid_blocks(&content, palette);
     let blocks = palette_blocks(&content, palette);
+    let variants = palette_variants(palette);
     let entities = content.entities().map(|entity| entity.id.to_string()).collect();
     let items = content.items().map(|item| item.id.clone()).collect();
-    Box::into_raw(Box::new(VtGameplay { content, entities, items, solid, blocks }))
+    Box::into_raw(Box::new(VtGameplay { content, entities, items, solid, blocks, variants }))
+}
+
+/// Each palette number's variant ID; air stays empty.
+fn palette_variants(palette: &[VtPaletteEntry]) -> Vec<String> {
+    let mut variants = Vec::new();
+    for entry in palette.iter().filter(|entry| entry.number != 0) {
+        let number = usize::from(entry.number);
+        if variants.len() <= number {
+            variants.resize(number + 1, String::new());
+        }
+        variants[number] = unsafe { text(&entry.variant) };
+    }
+    variants
 }
 
 /// Air, passable blocks (liquids, most plants) and variants missing from the definitions do not stop movement.
@@ -373,7 +389,7 @@ unsafe fn write_rgba(image: Vec<Option<[u8; 3]>>, size: u32, out_rgba: *mut u8) 
 #[repr(C)]
 pub struct VtItem {
     name: VtText,
-    /// How many fit in one slot.
+    /// How many fit in one slot of a player's containers (`vt_slot_limit` for any container).
     stack: u32,
     /// The creature and equipment slot it is worn in, or -1 for both when it is not worn.
     worn_entity: i32,
@@ -386,7 +402,26 @@ pub struct VtItem {
     pours_fluid: bool,
     /// Whether it is an empty container a fluid fills (a bucket).
     takes_fluid: bool,
+    /// Whether it is a tool; the tool fields below are zero when it is not.
+    tool: bool,
+    /// The tool's kind (`pickaxe`), harvest level, speed against blocks of its kind, uses and damage per hit.
+    tool_kind: VtText,
+    tool_harvest: u32,
+    tool_speed: f32,
+    tool_durability: u32,
+    tool_damage: f32,
+    /// Seconds it burns as fuel; 0 when it does not burn.
+    fuel: f32,
+    /// How it stacks: `VT_STACK_SINGLE`, `VT_STACK_LIMITED` (up to `stack_limit`) or `VT_STACK_FULL`.
+    stacking: u8,
+    /// The most a slot holds for limited stacking, 1 for single, 0 for full (the container's full stack).
+    stack_limit: u32,
 }
+
+/// How an item stacks, as `VtItem::stacking` passes it.
+const STACK_SINGLE: u8 = 0;
+const STACK_LIMITED: u8 = 1;
+const STACK_FULL: u8 = 2;
 
 /// Fills `out` and returns true for a known item ID.
 ///
@@ -397,20 +432,62 @@ pub unsafe extern "C" fn vt_item(gameplay: *const VtGameplay, id: VtText, out: *
     let gameplay = unsafe { &*gameplay };
     let id = unsafe { text(&id) };
     let Some(item) = gameplay.content.item(&id) else { return false };
-    let (worn_entity, worn_slot) = gameplay
-        .content
-        .worn_wearable(&id)
-        .and_then(|wearable| {
-            let entity = gameplay.entities.iter().position(|entity| entity == wearable.entity.as_str())?;
-            let slots = &gameplay.content.entity(&gameplay.entities[entity])?.equipment.slots;
-            Some((entity as i32, slots.iter().position(|slot| slot == &wearable.slot)? as i32))
-        })
-        .unwrap_or((-1, -1));
+    let (worn_entity, worn_slot) = worn_in(gameplay, &id).unwrap_or((-1, -1));
     let spawns = item.spawns.as_ref().and_then(|spawns| gameplay.entities.iter().position(|entity| entity == spawns.as_str())).map_or(-1, |index| index as i32);
     let name = VtText { data: item.name.as_ptr(), length: item.name.len() };
     let (pours_fluid, takes_fluid) = (item.fluid.is_some(), gameplay.content.holds_fluids(&id));
-    unsafe { *out = VtItem { name, stack: item.stack, worn_entity, worn_slot, block: item.places.is_some(), spawns, pours_fluid, takes_fluid } };
+    let (stacking, stack_limit) = stacking_numbers(item.stacking);
+    let tool = item.tool.as_ref();
+    unsafe {
+        *out = VtItem {
+            name,
+            stack: slot_limit(item.stacking, FULL_STACK),
+            worn_entity,
+            worn_slot,
+            block: item.places.is_some(),
+            spawns,
+            pours_fluid,
+            takes_fluid,
+            tool: tool.is_some(),
+            tool_kind: borrowed(tool.map_or("", |tool| tool.kind.as_str())),
+            tool_harvest: tool.map_or(0, |tool| tool.harvest),
+            tool_speed: tool.map_or(0.0, |tool| tool.speed),
+            tool_durability: tool.map_or(0, |tool| tool.durability),
+            tool_damage: tool.map_or(0.0, |tool| tool.damage),
+            fuel: item.fuel.unwrap_or(0.0),
+            stacking,
+            stack_limit,
+        }
+    };
     true
+}
+
+/// The creature (its index) and equipment slot an item is worn in, `None` when it is not worn.
+fn worn_in(gameplay: &VtGameplay, id: &str) -> Option<(i32, i32)> {
+    let wearable = gameplay.content.worn_wearable(id)?;
+    let entity = gameplay.entities.iter().position(|entity| entity == wearable.entity.as_str())?;
+    let slots = &gameplay.content.entity(&gameplay.entities[entity])?.equipment.slots;
+    Some((entity as i32, slots.iter().position(|slot| slot == &wearable.slot)? as i32))
+}
+
+/// How an item stacks, as `VtItem::stacking` and `stack_limit` pass it.
+fn stacking_numbers(stacking: Stacking) -> (u8, u32) {
+    match stacking {
+        Stacking::Single => (STACK_SINGLE, 1),
+        Stacking::Limited(most) => (STACK_LIMITED, most),
+        Stacking::Full => (STACK_FULL, 0),
+    }
+}
+
+/// How many of item `id` one slot holds in a container whose full stack is `full` (the server's
+/// `container.stack_limit`): the shared rule the server checks with. 0 for an unknown item.
+///
+/// # Safety
+/// `gameplay` must be live and `id` must point at live UTF-8 bytes of its length.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vt_slot_limit(gameplay: *const VtGameplay, id: VtText, full: u32) -> u32 {
+    let gameplay = unsafe { &*gameplay };
+    gameplay.content.item(&unsafe { text(&id) }).map_or(0, |item| slot_limit(item.stacking, full))
 }
 
 /// How many frames item `id`'s icon loops through: 0 when it has nothing to draw, 1 when it

@@ -25,9 +25,12 @@ struct VOXELTECH_API FContainerType
     // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
     uint32 Size = 0;
 
+    // NOTE: uint32 field not exposed to Blueprint due to non-blueprintable elements
+    uint32 StackLimit = 0;
+
     FORCEINLINE bool operator==(const FContainerType& Other) const
     {
-        return Id == Other.Id && Owner == Other.Owner && Kind == Other.Kind && Size == Other.Size;
+        return Id == Other.Id && Owner == Other.Owner && Kind == Other.Kind && Size == Other.Size && StackLimit == Other.StackLimit;
     }
 
     FORCEINLINE bool operator!=(const FContainerType& Other) const
@@ -48,6 +51,7 @@ FORCEINLINE uint32 GetTypeHash(const FContainerType& ContainerType)
     Hash = HashCombine(Hash, GetTypeHash(ContainerType.Owner));
     Hash = HashCombine(Hash, GetTypeHash(ContainerType.Kind));
     Hash = HashCombine(Hash, GetTypeHash(ContainerType.Size));
+    Hash = HashCombine(Hash, GetTypeHash(ContainerType.StackLimit));
     return Hash;
 }
 
@@ -55,5 +59,5 @@ namespace UE::SpacetimeDB
 {
     UE_SPACETIMEDB_ENABLE_TARRAY(FContainerType);
 
-    UE_SPACETIMEDB_STRUCT(FContainerType, Id, Owner, Kind, Size);
+    UE_SPACETIMEDB_STRUCT(FContainerType, Id, Owner, Kind, Size, StackLimit);
 }

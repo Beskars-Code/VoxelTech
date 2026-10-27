@@ -1,0 +1,32 @@
+{
+  "id": "voxeltech:platinum",
+  "name": "Platinum",
+  "colors": { "dark": "#a39c8a", "base": "#cfc8b4", "light": "#f2ecdc" },
+  "ore": {
+    "harvest": 3,
+    "variant": {
+      "name": "Platinum Ore",
+      "colors": {
+        "platinum_dark": "#a39c8a",
+        "platinum": "#cfc8b4",
+        "platinum_light": "#f2ecdc"
+      },
+      "steps": [
+        { "spots": { "colors": ["platinum_dark", "platinum", "platinum_light"], "amount": 0.2, "scale": 2, "seed": 216 } }
+      ],
+      "details": {
+        "steps": [
+          { "raise": { "colors": ["platinum_dark", "platinum", "platinum_light"], "height": [3, 5], "scale": 1.5, "seed": 1216 } }
+        ]
+      },
+      "glow": { "colors": ["platinum_dark", "platinum", "platinum_light"], "strength": 0.12 },
+      "surface": {
+        "colors": {
+          "platinum_dark": "voxeltech:metal_ore",
+          "platinum": "voxeltech:metal_ore",
+          "platinum_light": "voxeltech:metal_ore"
+        }
+      }
+    }
+  }
+}

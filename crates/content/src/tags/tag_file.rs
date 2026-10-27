@@ -35,7 +35,7 @@ pub(super) fn read_tag_file(text: &str) -> Result<TagFile, String> {
 }
 
 /// `namespace:path` with lowercase letters, digits and underscores, the path's parts split by `/`.
-pub(super) fn check_tag_id(id: &str) -> Result<(), String> {
+pub(crate) fn check_tag_id(id: &str) -> Result<(), String> {
     let valid = id.split_once(':').is_some_and(|(namespace, path)| valid_id_part(namespace) && path.split('/').all(valid_id_part));
     if valid {
         return Ok(());

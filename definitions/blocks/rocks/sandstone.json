@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:sandstone",
   "name": "Sandstone",
+  "hardness": 2,
+  "harvest": { "tool": "pickaxe", "level": 1 },
   "surface": "voxeltech:sandstone",
   "model": {
     "colors": {

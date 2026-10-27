@@ -12,6 +12,8 @@ use super::light::LightFile;
 use super::placement::PlacementFile;
 use super::rotation::BlockRotation;
 use super::surface::SurfaceFile;
+use super::uses::Opens;
+use crate::harvest::{DropFile, Harvest};
 use crate::model::{DetailsFile, Step};
 
 #[derive(Deserialize)]
@@ -68,6 +70,18 @@ pub(crate) struct BlockFile {
     /// How its item's icon moves in the inventory, such as a torch's flickering flame.
     #[serde(default)]
     pub icon: Option<IconFile>,
+    /// The tool it wants: without it, it breaks slower and (from level 1) drops nothing. Any tool when absent.
+    #[serde(default)]
+    pub harvest: Option<Harvest>,
+    /// What breaking it gives when harvested; one of itself when absent, nothing for `[]`.
+    #[serde(default)]
+    pub drops: Option<Vec<DropFile>>,
+    /// Seconds its item burns in a furnace.
+    #[serde(default)]
+    pub fuel: Option<f32>,
+    /// What right click on it opens: a workbench, storage or a machine.
+    #[serde(default)]
+    pub opens: Option<Opens>,
     #[serde(default)]
     pub variants: BTreeMap<String, VariantFile>,
 }
@@ -103,6 +117,15 @@ pub(crate) struct VariantFile {
     /// How its voxels take light, on top of the block's.
     #[serde(default)]
     pub surface: Option<SurfaceFile>,
+    /// Its own `harvest`, `drops`, `fuel` and `opens`, each replacing the block's.
+    #[serde(default)]
+    pub harvest: Option<Harvest>,
+    #[serde(default)]
+    pub drops: Option<Vec<DropFile>>,
+    #[serde(default)]
+    pub fuel: Option<f32>,
+    #[serde(default)]
+    pub opens: Option<Opens>,
 }
 
 fn opaque_by_default() -> bool {

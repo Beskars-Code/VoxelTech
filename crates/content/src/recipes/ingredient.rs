@@ -51,3 +51,22 @@ impl Ingredient {
         }
     }
 }
+
+/// Refuses a grid or machine recipe taking a tool, or a tag holding one: filling the grid and giving back a cancelled
+/// craft do not keep a stack's wear, so a worn tool would come back as new.
+pub(crate) fn check_no_tool_ingredients(content: &Content) -> Result<(), String> {
+    let grid = content.recipes().map(|recipe| (&recipe.id, recipe.shape.ingredients().into_iter().map(|(ingredient, _)| ingredient).collect::<Vec<_>>()));
+    let machine = content.machine_recipes().map(|recipe| (&recipe.id, recipe.inputs.iter().map(|input| &input.ingredient).collect::<Vec<_>>()));
+    for (recipe, ingredients) in grid.chain(machine) {
+        if let Some(tool) = first_tool(&ingredients, content) {
+            return Err(format!("recipe '{recipe}' takes '{tool}': tools cannot be ingredients yet: their wear would be lost"));
+        }
+    }
+    Ok(())
+}
+
+/// The first item one of the ingredients takes that is a tool.
+fn first_tool<'a>(ingredients: &[&'a Ingredient], content: &Content) -> Option<&'a str> {
+    let items = ingredients.iter().flat_map(|ingredient| ingredient.items()).map(String::as_str);
+    items.into_iter().find(|item| content.item(item).is_some_and(|item| item.tool.is_some()))
+}

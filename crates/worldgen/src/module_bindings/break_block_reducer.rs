@@ -10,6 +10,7 @@ pub(super) struct BreakBlockArgs {
     pub x: i64,
     pub y: i64,
     pub z: i64,
+    pub hotbar_slot: u32,
 }
 
 impl From<BreakBlockArgs> for super::Reducer {
@@ -18,6 +19,7 @@ impl From<BreakBlockArgs> for super::Reducer {
             x: args.x,
             y: args.y,
             z: args.z,
+            hotbar_slot: args.hotbar_slot,
         }
     }
 }
@@ -37,8 +39,8 @@ pub trait break_block {
     /// The reducer will run asynchronously in the future,
     ///  and this method provides no way to listen for its completion status.
     /// /// Use [`break_block:break_block_then`] to run a callback after the reducer completes.
-    fn break_block(&self, x: i64, y: i64, z: i64) -> __sdk::Result<()> {
-        self.break_block_then(x, y, z, |_, _| {})
+    fn break_block(&self, x: i64, y: i64, z: i64, hotbar_slot: u32) -> __sdk::Result<()> {
+        self.break_block_then(x, y, z, hotbar_slot, |_, _| {})
     }
 
     /// Request that the remote module invoke the reducer `break_block` to run as soon as possible,
@@ -52,6 +54,7 @@ pub trait break_block {
         x: i64,
         y: i64,
         z: i64,
+        hotbar_slot: u32,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
@@ -65,12 +68,20 @@ impl break_block for super::RemoteReducers {
         x: i64,
         y: i64,
         z: i64,
+        hotbar_slot: u32,
 
         callback: impl FnOnce(&super::ReducerEventContext, Result<Result<(), String>, __sdk::InternalError>)
             + Send
             + 'static,
     ) -> __sdk::Result<()> {
-        self.imp
-            .invoke_reducer_with_callback(BreakBlockArgs { x, y, z }, callback)
+        self.imp.invoke_reducer_with_callback(
+            BreakBlockArgs {
+                x,
+                y,
+                z,
+                hotbar_slot,
+            },
+            callback,
+        )
     }
 }

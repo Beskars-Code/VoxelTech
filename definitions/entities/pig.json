@@ -67,6 +67,9 @@
         ],
         "weight": 10
       }
+    ],
+    "drops": [
+      { "item": "voxeltech:raw_pork", "count": [1, 3] }
     ]
   }
 }

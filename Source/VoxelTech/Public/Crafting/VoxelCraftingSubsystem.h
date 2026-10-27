@@ -10,10 +10,11 @@
 /**
  * The local player's crafting as the server holds it: their 3x3 crafting grid
  * (a container of kind CraftingGrid) and what it makes, their queue of crafts
- * (my_craft_job), and requests to fill, empty or craft the grid, or cancel. The
- * server takes the grid's items up front, times each craft and hands out what it
- * makes. The match and the queue are kept as their rows change, so screens read
- * them every frame for free.
+ * (my_craft_job), the workbench they craft at while its screen is open, and
+ * requests to fill, empty or craft the grid, or cancel. The server takes the
+ * grid's items up front, times each craft and hands out what it makes. The match
+ * and the queue are kept as their rows change, so screens read them every frame
+ * for free. It also holds the machines' recipes, for the recipe browser.
  */
 UCLASS()
 class VOXELTECH_API UVoxelCraftingSubsystem : public UWorldSubsystem
@@ -35,6 +36,15 @@ public:
 	/** Every recipe, in ID order, once the game's definitions arrived. */
 	const TArray<FVoxelRecipe>& GetRecipes() const { return Recipes; }
 	const FVoxelRecipe* FindRecipe(const FString& Id) const;
+	/** Every machine recipe (a furnace's smelting), in ID order, once the game's definitions arrived. */
+	const TArray<FVoxelMachineRecipe>& GetMachineRecipes() const { return MachineRecipes; }
+
+	/** The workbench the player crafts at (its block_entity ID) while its screen is open; unset in the inventory. */
+	TOptional<uint64> GetBench() const { return Bench; }
+	/** The workbench screen sets it when it opens and unsets it when it closes; crafting and filling the grid send it. */
+	void SetBench(TOptional<uint64> InBench) { Bench = InBench; }
+	/** Whether a recipe crafts where the player is now: a hand recipe anywhere, a workbench recipe only at a workbench. */
+	bool CraftsHere(const FVoxelRecipe& Recipe) const;
 
 	/** What the player's crafting grid makes now: an index in GetRecipes(), or INDEX_NONE, and how many crafts it allows. */
 	const FVoxelGridMatch& GetGridMatch() const { return GridMatch; }
@@ -79,10 +89,10 @@ private:
 	void HandleJobDelete(const FEventContext& Context, const FCraftJobType& DeletedRow);
 
 	UFUNCTION()
-	void HandleCraftGrid(const FReducerEventContext& Context, bool bAll);
+	void HandleCraftGrid(const FReducerEventContext& Context, bool bAll, uint64 InBench);
 
 	UFUNCTION()
-	void HandleFillGrid(const FReducerEventContext& Context, const FString& Recipe, bool bAll);
+	void HandleFillGrid(const FReducerEventContext& Context, const FString& Recipe, bool bAll, uint64 InBench);
 
 	UFUNCTION()
 	void HandleEmptyGrid(const FReducerEventContext& Context);
@@ -91,6 +101,8 @@ private:
 	void HandleCancelCraft(const FReducerEventContext& Context, uint64 Job);
 
 	TArray<FVoxelRecipe> Recipes;
+	TArray<FVoxelMachineRecipe> MachineRecipes;
+	TOptional<uint64> Bench;
 	FVoxelGridMatch GridMatch;
 	TArray<FCraftJobType> Queue;
 	FDelegateHandle TablesReadyHandle;

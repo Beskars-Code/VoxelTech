@@ -1,6 +1,9 @@
 {
   "id": "voxeltech:podzol",
   "name": "Podzol",
+  "hardness": 0.75,
+  "harvest": { "tool": "shovel", "level": 0 },
+  "drops": [ { "item": "voxeltech:dirt" } ],
   "random_rotation": true,
   "surface": "voxeltech:soil",
   "model": {

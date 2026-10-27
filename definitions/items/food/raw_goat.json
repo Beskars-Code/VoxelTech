@@ -1,0 +1,34 @@
+{
+  "id": "voxeltech:raw_goat",
+  "name": "Raw Goat Meat",
+  "stack": 64,
+  "model": {
+    "size": [9, 9, 14],
+    "colors": { "meat_dark": "#9a3d44", "meat": "#b9525a", "meat_light": "#cf6c72", "fat": "#eadccb", "bone_dark": "#cfc4a8", "bone": "#ece4d2", "marble": "#eadccb" },
+    "steps": [
+      { "box": { "from": [2, 1, 0], "to": [6, 7, 0], "color": "meat" } },
+      { "box": { "from": [1, 2, 0], "to": [7, 6, 0], "color": "meat" } },
+      { "box": { "from": [1, 0, 1], "to": [7, 8, 1], "color": "meat" } },
+      { "box": { "from": [0, 1, 1], "to": [8, 7, 1], "color": "meat" } },
+      { "box": { "from": [1, 0, 2], "to": [7, 8, 2], "color": "meat" } },
+      { "box": { "from": [0, 1, 2], "to": [8, 7, 2], "color": "meat" } },
+      { "box": { "from": [1, 0, 3], "to": [7, 8, 3], "color": "meat" } },
+      { "box": { "from": [0, 1, 3], "to": [8, 7, 3], "color": "meat" } },
+      { "box": { "from": [1, 0, 4], "to": [7, 8, 4], "color": "meat" } },
+      { "box": { "from": [0, 1, 4], "to": [8, 7, 4], "color": "meat" } },
+      { "box": { "from": [1, 0, 5], "to": [7, 8, 5], "color": "meat" } },
+      { "box": { "from": [0, 1, 5], "to": [8, 7, 5], "color": "meat" } },
+      { "box": { "from": [2, 1, 6], "to": [6, 7, 6], "color": "meat" } },
+      { "box": { "from": [1, 2, 6], "to": [7, 6, 6], "color": "meat" } },
+      { "box": { "from": [3, 2, 7], "to": [5, 6, 7], "color": "meat" } },
+      { "box": { "from": [2, 3, 7], "to": [6, 5, 7], "color": "meat" } },
+      { "box": { "from": [3, 2, 8], "to": [5, 6, 8], "color": "meat" } },
+      { "box": { "from": [2, 3, 8], "to": [6, 5, 8], "color": "meat" } },
+      { "box": { "from": [3, 3, 9], "to": [5, 5, 11], "color": "bone" } },
+      { "box": { "from": [2, 3, 12], "to": [6, 5, 13], "color": "bone" } },
+      { "box": { "from": [3, 2, 12], "to": [5, 6, 13], "color": "bone" } },
+      { "noise": { "colors": ["meat_dark", "meat", "meat", "meat_light"], "scale": 1.5, "seed": 7050, "only": ["meat"] } },
+      { "spots": { "colors": ["marble"], "amount": 0.1, "scale": 1, "seed": 7051, "only": ["meat_dark", "meat", "meat_light"] } }
+    ]
+  }
+}

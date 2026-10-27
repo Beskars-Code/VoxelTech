@@ -34,7 +34,7 @@ pub fn use_bucket(ctx: &ReducerContext, x: i64, y: i64, z: i64, hotbar_slot: u32
     // With no room for it, the other bucket drops at the player's feet.
     let survival = abilities_of(ctx, ctx.sender()).game_mode == GameMode::Survival;
     if survival && swap_one_in_hotbar(ctx, ctx.sender(), hotbar_slot, becomes)? > 0 {
-        world_items::spawn(ctx, world_id, [location.x, location.y, location.z], becomes, 1, None);
+        world_items::spawn(ctx, world_id, [location.x, location.y, location.z], becomes, 1, 0, None);
     }
     changed.push(at);
     wake_around(ctx, world_id, &changed);
@@ -56,7 +56,7 @@ fn pour(ctx: &ReducerContext, world_id: u32, at: [i64; 3], held: &HeldFluid) -> 
     let source = fluid.fluid_variant(FluidState::Source).expect("every fluid has a source");
     let number = number_of(ctx, source.id.as_str()).ok_or_else(|| format!("{} has no palette number yet", source.id))?;
     set_block(ctx, world_id, at, Cell { number, facing: content::Facing::Up, part: 0 });
-    break_hanging(ctx, world_id, vec![at], None)
+    Ok(break_hanging(ctx, world_id, vec![at], false))
 }
 
 /// Takes up the source at `at` into the empty container `empty`, giving the full container's item.

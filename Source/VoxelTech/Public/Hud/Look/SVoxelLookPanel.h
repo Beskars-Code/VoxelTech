@@ -8,9 +8,9 @@
 class UVoxelBuildingComponent;
 
 /**
- * The look-at panel at the HUD's top middle (after Jade): on glass, the picture of what the crosshair is on at the
- * left, its title and lines beside it, as the mode voxel.Hud.LookInfo names describes it (debug, friendly, or off for
- * none). Hidden while the crosshair is on nothing. Each frame reads the target; the mode describes it again only when
+ * The look-at panel at the HUD's top middle (after Jade): on glass, the picture of what the crosshair is on (a block,
+ * a creature, or a pile of items lying nearer than the block) at the left, its title and lines beside it, as the mode
+ * voxel.Hud.LookInfo names describes it (debug, friendly, or off for none). Hidden while the crosshair is on nothing. Each frame reads the target; the mode describes it again only when
  * the target or the mode changed, or after the mode's RefreshSeconds (debug: its light and edited mark change while
  * the aim stays).
  */
@@ -29,6 +29,12 @@ public:
 private:
 	/** What the crosshair is on now; unset for nothing. */
 	TOptional<FVoxelLookTarget> ReadTarget() const;
+	/** The block the crosshair is on; unset for none. */
+	TOptional<FVoxelLookTarget> ReadBlock() const;
+	/** The pile of items the view aims at with its row's count, unset once the row is gone (picked up). */
+	TOptional<FVoxelLookPile> ReadPile() const;
+	/** The world_item row of the pile the view aims at, nearer than the block aimed at (or within reach when there is none). */
+	TOptional<uint64> AimedPile() const;
 	/** Takes the mode voxel.Hud.LookInfo names when the name changed; true when it did. */
 	bool ReadMode();
 	/** Whether the mode's lines about the target may have changed since they were read (Now: Slate seconds). */

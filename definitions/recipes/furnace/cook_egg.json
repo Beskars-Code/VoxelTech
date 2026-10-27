@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:cook_egg",
+  "machine": "voxeltech:furnace",
+  "inputs": [{ "item": "voxeltech:egg", "count": 1 }],
+  "outputs": [{ "item": "voxeltech:fried_egg", "count": 1 }],
+  "seconds": 8
+}

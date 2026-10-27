@@ -1,7 +1,7 @@
 {
   "id": "voxeltech:horse_spawn_egg",
   "name": "Horse Spawn Egg",
-  "stack": 64,
+  "stack": "full",
   "spawns": "voxeltech:horse",
   "model": {
     "size": [

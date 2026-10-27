@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:cook_llama",
+  "machine": "voxeltech:furnace",
+  "inputs": [{ "item": "voxeltech:raw_llama", "count": 1 }],
+  "outputs": [{ "item": "voxeltech:cooked_llama", "count": 1 }],
+  "seconds": 8
+}

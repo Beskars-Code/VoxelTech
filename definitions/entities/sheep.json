@@ -65,6 +65,10 @@
         ],
         "weight": 12
       }
+    ],
+    "drops": [
+      { "item": "voxeltech:raw_mutton", "count": [1, 2] },
+      { "item": "voxeltech:wool", "count": 1 }
     ]
   }
 }

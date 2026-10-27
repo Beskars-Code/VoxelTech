@@ -8,7 +8,7 @@ use content::{GRID_CELLS, GridItems, Ingredient, Recipe};
 use spacetimedb::{Identity, ReducerContext};
 
 use crate::definitions::content;
-use crate::items::{count_carried, put_in_grid, take_carried};
+use crate::items::{CraftingGrid, count_carried, put_in_grid, take_carried};
 
 /// How many of each item an ingredient could use a player carries.
 type Carried<'a> = HashMap<&'a str, u32>;
@@ -22,7 +22,8 @@ pub(super) fn fill(ctx: &ReducerContext, player: Identity, recipe: &Recipe, all:
             carried.insert(item, count_carried(ctx, player, item)?);
         }
     }
-    let (layout, sets) = if all { most_that_fit(recipe, &carried)? } else { (choose(recipe, &mut carried.clone(), 1)?, 1) };
+    let grid = CraftingGrid::of(ctx, player)?;
+    let (layout, sets) = if all { most_that_fit(recipe, &carried, &grid)? } else { (choose(recipe, &mut carried.clone(), 1)?, 1) };
     let mut taken: Vec<(&str, u32)> = Vec::new();
     for item in layout.iter().flatten() {
         match taken.iter_mut().find(|(known, _)| known == item) {
@@ -38,8 +39,8 @@ pub(super) fn fill(ctx: &ReducerContext, player: Identity, recipe: &Recipe, all:
 
 /// The grid for as many sets as fit, from the most each ingredient alone allows down (ingredients sharing items, say
 /// oak planks and `#c:planks`, fit fewer together), and how many; one set, refused when choosing, when none fits.
-fn most_that_fit<'a>(recipe: &'a Recipe, carried: &Carried<'a>) -> Result<(GridItems<'a>, u32), String> {
-    let most = most_sets(recipe, carried);
+fn most_that_fit<'a>(recipe: &'a Recipe, carried: &Carried<'a>, grid: &CraftingGrid) -> Result<(GridItems<'a>, u32), String> {
+    let most = most_sets(recipe, carried, grid);
     for sets in (2..=most).rev() {
         if let Ok(layout) = choose(recipe, &mut carried.clone(), sets) {
             return Ok((layout, sets));
@@ -67,12 +68,12 @@ fn most_left<'a>(ingredient: &'a Ingredient, carried: &Carried<'a>, sets: u32) -
 }
 
 /// The most sets a player carries, at least 1 (so lacking a set is refused when choosing): for each ingredient, the
-/// most sets its cells can share among its items, each cell holding one kind, at most one full stack.
-fn most_sets(recipe: &Recipe, carried: &Carried) -> u32 {
+/// most sets its cells can share among its items, each cell holding one kind, at most what one grid cell holds.
+fn most_sets(recipe: &Recipe, carried: &Carried, grid: &CraftingGrid) -> u32 {
     let mut most = u32::MAX;
     for (ingredient, cells) in recipe.shape.ingredients() {
         let counts: Vec<u32> = ingredient.items().iter().map(|item| carried.get(item.as_str()).copied().unwrap_or(0)).collect();
-        let stack = ingredient.items().iter().filter_map(|item| content().item(item)).map(|item| item.stack).min().unwrap_or(1);
+        let stack = ingredient.items().iter().filter_map(|item| grid.slot_limit(item)).min().unwrap_or(1);
         let upper = (counts.iter().sum::<u32>() / cells).min(stack);
         let fits = |sets: u32| counts.iter().map(|count| count / sets).sum::<u32>() >= cells;
         most = most.min((1..=upper).rev().find(|&sets| fits(sets)).unwrap_or(0));

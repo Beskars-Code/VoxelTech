@@ -1,6 +1,8 @@
 {
   "id": "voxeltech:terracotta",
   "name": "Terracotta",
+  "hardness": 2,
+  "harvest": { "tool": "pickaxe", "level": 1 },
   "surface": "voxeltech:clay",
   "model": {
     "colors": {

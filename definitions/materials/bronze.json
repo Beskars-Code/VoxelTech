@@ -1,0 +1,7 @@
+{
+  "id": "voxeltech:bronze",
+  "name": "Bronze",
+  "colors": { "dark": "#7a4c1a", "base": "#b0742d", "light": "#d79f50" },
+  "forms": ["ingot", "pickaxe", "axe", "shovel", "sword"],
+  "tool": { "harvest": 2, "speed": 5.0, "durability": 300, "damage": 5.5, "head": "#c:ingots/bronze", "station": "workbench" }
+}

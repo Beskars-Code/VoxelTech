@@ -58,7 +58,7 @@ impl RecipeShape {
             RecipeShape::Shapeless(_) => {
                 let given: Vec<&Ingredient> = filled.iter().flatten().copied().collect();
                 let slots: Vec<&Ingredient> = self.cells().into_iter().flatten().collect();
-                given.len() == slots.len() && assign(&given, &slots, &mut vec![false; slots.len()], shares_item)
+                given.len() == slots.len() && assign(&given, &slots, &mut vec![false; slots.len()], |slot, given| shares_item(slot, given))
             }
         }
     }
@@ -131,10 +131,10 @@ fn shares_item(one: &Ingredient, other: &Ingredient) -> bool {
 }
 
 /// Whether each thing can go to its own slot that `fits` it (at most 9 of each, so trying them all is cheap).
-fn assign<T: Copy>(things: &[T], slots: &[&Ingredient], used: &mut [bool], fits: impl Fn(&Ingredient, T) -> bool + Copy) -> bool {
+pub(super) fn assign<S, T: Copy>(things: &[T], slots: &[S], used: &mut [bool], fits: impl Fn(&S, T) -> bool + Copy) -> bool {
     let Some((&thing, rest)) = things.split_first() else { return true };
     for slot in 0..slots.len() {
-        if !used[slot] && fits(slots[slot], thing) {
+        if !used[slot] && fits(&slots[slot], thing) {
             used[slot] = true;
             if assign(rest, slots, used, fits) {
                 return true;

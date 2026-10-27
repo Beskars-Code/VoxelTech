@@ -1,0 +1,18 @@
+{
+  "id": "voxeltech:raw_llama",
+  "name": "Raw Llama Meat",
+  "stack": 64,
+  "model": {
+    "size": [10, 7, 9],
+    "colors": { "meat_dark": "#8b2a3a", "meat": "#a83a4c", "meat_light": "#c1546a", "fat": "#ecdfcc", "string": "#d8c9a8" },
+    "steps": [
+      { "box": { "from": [1, 1, 0], "to": [8, 5, 8], "color": "meat" } },
+      { "box": { "from": [1, 0, 1], "to": [8, 6, 7], "color": "meat" } },
+      { "box": { "from": [0, 1, 1], "to": [9, 5, 7], "color": "meat" } },
+      { "noise": { "colors": ["meat", "meat", "fat", "meat"], "scale": 1.5, "seed": 7777, "from": [1, 6, 1], "to": [8, 6, 7] } },
+      { "box": { "from": [3, 0, 0], "to": [3, 6, 8], "color": "string" } },
+      { "box": { "from": [6, 0, 0], "to": [6, 6, 8], "color": "string" } },
+      { "noise": { "colors": ["meat_dark", "meat", "meat", "meat_light"], "scale": 1.5, "seed": 7060, "only": ["meat"] } }
+    ]
+  }
+}

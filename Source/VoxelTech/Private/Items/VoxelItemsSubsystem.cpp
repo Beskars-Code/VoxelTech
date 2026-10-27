@@ -6,6 +6,7 @@
 #include "Gameplay/VoxelGameplayCore.h"
 #include "Gameplay/VoxelGameplaySubsystem.h"
 #include "Items/VoxelItemIcons.h"
+#include "ModuleBindings/Tables/BlockContainerTable.g.h"
 #include "ModuleBindings/Tables/ContainerTable.g.h"
 #include "ModuleBindings/Tables/ItemStackTable.g.h"
 
@@ -40,10 +41,13 @@ void UVoxelItemsSubsystem::Deinitialize()
 		if (UDbConnection* Db = ConnectionSubsystem->GetConnection())
 		{
 			Db->Db->Container->OnInsert.RemoveAll(this);
+			Db->Db->BlockContainer->OnInsert.RemoveAll(this);
+			Db->Db->BlockContainer->OnDelete.RemoveAll(this);
 			Db->Db->ItemStack->OnInsert.RemoveAll(this);
 			Db->Db->ItemStack->OnUpdate.RemoveAll(this);
 			Db->Db->ItemStack->OnDelete.RemoveAll(this);
 			Db->Reducers->OnQuickMove.RemoveAll(this);
+			Db->Reducers->OnQuickMoveInto.RemoveAll(this);
 			Db->Reducers->OnMoveStack.RemoveAll(this);
 			Db->Reducers->OnCreativeTake.RemoveAll(this);
 			Db->Reducers->OnCreativePlace.RemoveAll(this);
@@ -72,40 +76,43 @@ void UVoxelItemsSubsystem::Start()
 		return;
 	}
 	Db->Db->Container->OnInsert.AddDynamic(this, &UVoxelItemsSubsystem::HandleContainerInsert);
+	Db->Db->BlockContainer->OnInsert.AddDynamic(this, &UVoxelItemsSubsystem::HandleBlockContainerInsert);
+	Db->Db->BlockContainer->OnDelete.AddDynamic(this, &UVoxelItemsSubsystem::HandleBlockContainerDelete);
 	Db->Db->ItemStack->OnInsert.AddDynamic(this, &UVoxelItemsSubsystem::HandleStackInsert);
 	Db->Db->ItemStack->OnUpdate.AddDynamic(this, &UVoxelItemsSubsystem::HandleStackUpdate);
 	Db->Db->ItemStack->OnDelete.AddDynamic(this, &UVoxelItemsSubsystem::HandleStackDelete);
 	Db->Reducers->OnQuickMove.AddDynamic(this, &UVoxelItemsSubsystem::HandleQuickMove);
+	Db->Reducers->OnQuickMoveInto.AddDynamic(this, &UVoxelItemsSubsystem::HandleQuickMoveInto);
 	Db->Reducers->OnMoveStack.AddDynamic(this, &UVoxelItemsSubsystem::HandleMoveStack);
 	Db->Reducers->OnCreativeTake.AddDynamic(this, &UVoxelItemsSubsystem::HandleCreativeTake);
 	Db->Reducers->OnCreativePlace.AddDynamic(this, &UVoxelItemsSubsystem::HandleCreativePlace);
 	Db->Reducers->OnSplitStack.AddDynamic(this, &UVoxelItemsSubsystem::HandleSplitStack);
 	Db->Reducers->OnDropItem.AddDynamic(this, &UVoxelItemsSubsystem::HandleDropItem);
-	for (const FContainerType& Container : Db->Db->Container->Iter())
+	for (const FContainerType& Container : Db->Db->Container->Owner->Filter(Me))
 	{
-		if (Container.Owner == Me)
-		{
-			Containers.Add(Container.Id, Container);
-		}
+		Keep(Container);
 	}
-	for (const FItemStackType& Stack : Db->Db->ItemStack->Iter())
+	for (const FBlockContainerType& BlockContainer : Db->Db->BlockContainer->Iter())
 	{
-		PutStack(Stack);
+		BlockContainers.Add(BlockContainer.Container, BlockContainer);
+		KeepBlockContainer(BlockContainer.Container);
 	}
-	UE_LOG(LogVoxelItems, Log, TEXT("Items ready: %d containers"), Containers.Num());
-	for (const TPair<uint64, FContainerType>& Container : Containers)
-	{
-		OnContainerChanged.Broadcast(Container.Key);
-	}
+	UE_LOG(LogVoxelItems, Log, TEXT("Items ready: %d containers, %d of placed blocks"), Containers.Num(), BlockContainers.Num());
 }
 
 TOptional<uint64> UVoxelItemsSubsystem::FindContainer(EContainerKindType Kind) const
 {
-	for (const TPair<uint64, FContainerType>& Container : Containers)
+	const uint64* Found = Own.Find(Kind);
+	return Found ? TOptional<uint64>(*Found) : TOptional<uint64>();
+}
+
+TOptional<uint64> UVoxelItemsSubsystem::FindBlockContainer(uint64 Entity, ESlotRoleType Role) const
+{
+	for (const TPair<uint64, FBlockContainerType>& BlockContainer : BlockContainers)
 	{
-		if (Container.Value.Kind == Kind)
+		if (BlockContainer.Value.Entity == Entity && BlockContainer.Value.Role == Role && IsKept(BlockContainer.Key))
 		{
-			return Container.Key;
+			return BlockContainer.Key;
 		}
 	}
 	return {};
@@ -144,6 +151,11 @@ void UVoxelItemsSubsystem::QuickMove(uint64 Container, uint32 Slot)
 	Connection()->Reducers->QuickMove(Container, Slot);
 }
 
+void UVoxelItemsSubsystem::QuickMoveInto(uint64 Container, uint32 Slot, uint64 Into)
+{
+	Connection()->Reducers->QuickMoveInto(Container, Slot, Into);
+}
+
 void UVoxelItemsSubsystem::MoveStack(uint64 FromContainer, uint32 FromSlot, uint64 ToContainer, uint32 ToSlot)
 {
 	Connection()->Reducers->MoveStack(FromContainer, FromSlot, ToContainer, ToSlot);
@@ -159,11 +171,11 @@ void UVoxelItemsSubsystem::CreativePlace(const FString& Item, uint64 Container, 
 	Connection()->Reducers->CreativePlace(Item, Container, Slot);
 }
 
-int32 UVoxelItemsSubsystem::StackSize(const FString& Item) const
+int32 UVoxelItemsSubsystem::SlotLimit(const FString& Item, uint64 Container) const
 {
 	const FVoxelGameplayCore* Core = GetWorld()->GetSubsystem<UVoxelGameplaySubsystem>()->GetCore();
-	const TOptional<FVoxelItemInfo> Info = Core ? Core->Item(Item) : TOptional<FVoxelItemInfo>();
-	return Info ? Info->Stack : 1;
+	const FContainerType* Found = Containers.Find(Container);
+	return Core && Found ? Core->SlotLimit(Item, Found->StackLimit) : 0;
 }
 
 void UVoxelItemsSubsystem::SplitStack(uint64 Container, uint32 Slot)
@@ -224,9 +236,33 @@ UTexture2D* UVoxelItemsSubsystem::ItemIcon(const FString& Item)
 	return Icons ? Icons->Find(Item) : nullptr;
 }
 
+void UVoxelItemsSubsystem::Keep(const FContainerType& Container)
+{
+	Containers.Add(Container.Id, Container);
+	if (Container.Owner == Me)
+	{
+		Own.Add(Container.Kind, Container.Id);
+	}
+	Stacks.Remove(Container.Id);
+	for (const FItemStackType& Stack : Connection()->Db->ItemStack->Container->Filter(Container.Id))
+	{
+		PutStack(Stack);
+	}
+	OnContainerChanged.Broadcast(Container.Id);
+}
+
+void UVoxelItemsSubsystem::KeepBlockContainer(uint64 Container)
+{
+	const FContainerType Row = Connection()->Db->Container->Id->Find(Container);
+	if (Row.Id == Container)
+	{
+		Keep(Row);
+	}
+}
+
 void UVoxelItemsSubsystem::PutStack(const FItemStackType& Stack)
 {
-	if (IsMine(Stack.Container))
+	if (IsKept(Stack.Container))
 	{
 		Stacks.FindOrAdd(Stack.Container).Add(Stack.Slot, Stack);
 	}
@@ -244,25 +280,32 @@ void UVoxelItemsSubsystem::TakeStack(const FItemStackType& Stack)
 
 void UVoxelItemsSubsystem::HandleContainerInsert(const FEventContext& Context, const FContainerType& NewRow)
 {
-	if (NewRow.Owner != Me)
+	// A placed block's container may come before or after its block_container row.
+	if (NewRow.Owner == Me || BlockContainers.Contains(NewRow.Id))
 	{
-		return;
+		Keep(NewRow);
 	}
-	Containers.Add(NewRow.Id, NewRow);
-	for (const FItemStackType& Stack : Connection()->Db->ItemStack->Iter())
-	{
-		if (Stack.Container == NewRow.Id)
-		{
-			PutStack(Stack);
-		}
-	}
-	OnContainerChanged.Broadcast(NewRow.Id);
+}
+
+void UVoxelItemsSubsystem::HandleBlockContainerInsert(const FEventContext& Context, const FBlockContainerType& NewRow)
+{
+	BlockContainers.Add(NewRow.Container, NewRow);
+	KeepBlockContainer(NewRow.Container);
+}
+
+void UVoxelItemsSubsystem::HandleBlockContainerDelete(const FEventContext& Context, const FBlockContainerType& DeletedRow)
+{
+	// The block was broken: its slots are gone with it.
+	BlockContainers.Remove(DeletedRow.Container);
+	Containers.Remove(DeletedRow.Container);
+	Stacks.Remove(DeletedRow.Container);
+	OnContainerChanged.Broadcast(DeletedRow.Container);
 }
 
 void UVoxelItemsSubsystem::HandleStackInsert(const FEventContext& Context, const FItemStackType& NewRow)
 {
 	PutStack(NewRow);
-	if (IsMine(NewRow.Container))
+	if (IsKept(NewRow.Container))
 	{
 		OnContainerChanged.Broadcast(NewRow.Container);
 	}
@@ -273,11 +316,11 @@ void UVoxelItemsSubsystem::HandleStackUpdate(const FEventContext& Context, const
 	// A swap updates two rows in one transaction; the second may land where the first one was.
 	TakeStack(OldRow);
 	PutStack(NewRow);
-	if (IsMine(OldRow.Container))
+	if (IsKept(OldRow.Container))
 	{
 		OnContainerChanged.Broadcast(OldRow.Container);
 	}
-	if (NewRow.Container != OldRow.Container && IsMine(NewRow.Container))
+	if (NewRow.Container != OldRow.Container && IsKept(NewRow.Container))
 	{
 		OnContainerChanged.Broadcast(NewRow.Container);
 	}
@@ -286,13 +329,18 @@ void UVoxelItemsSubsystem::HandleStackUpdate(const FEventContext& Context, const
 void UVoxelItemsSubsystem::HandleStackDelete(const FEventContext& Context, const FItemStackType& DeletedRow)
 {
 	TakeStack(DeletedRow);
-	if (IsMine(DeletedRow.Container))
+	if (IsKept(DeletedRow.Container))
 	{
 		OnContainerChanged.Broadcast(DeletedRow.Container);
 	}
 }
 
 void UVoxelItemsSubsystem::HandleQuickMove(const FReducerEventContext& Context, uint64 Container, uint32 Slot)
+{
+	NoteResult(Context);
+}
+
+void UVoxelItemsSubsystem::HandleQuickMoveInto(const FReducerEventContext& Context, uint64 Container, uint32 Slot, uint64 Into)
 {
 	NoteResult(Context);
 }

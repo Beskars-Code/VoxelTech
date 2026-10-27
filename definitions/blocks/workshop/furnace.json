@@ -1,0 +1,65 @@
+{
+  "id": "voxeltech:furnace",
+  "name": "Furnace",
+  "hardness": 3.5,
+  "harvest": { "tool": "pickaxe", "level": 1 },
+  "opens": { "machine": "voxeltech:furnace" },
+  "surface": "voxeltech:rock",
+  "model": {
+    "base": "voxeltech:cobblestone",
+    "colors": {
+      "slab_dark": "#5e6066",
+      "slab": "#707278",
+      "slab_light": "#85878d",
+      "firebox_dark": "#0e0d10",
+      "firebox": "#17161a",
+      "firebox_light": "#232126"
+    },
+    "steps": [
+      { "box": { "from": [6, 2, 0], "to": [24, 14, 0], "color": "slab" } },
+      { "box": { "from": [7, 15, 0], "to": [23, 15, 0], "color": "slab" } },
+      { "box": { "from": [8, 16, 0], "to": [22, 16, 0], "color": "slab" } },
+      { "box": { "from": [10, 17, 0], "to": [20, 17, 0], "color": "slab" } },
+      { "box": { "from": [8, 4, 0], "to": [22, 13, 0], "color": "firebox" } },
+      { "box": { "from": [9, 14, 0], "to": [21, 14, 0], "color": "firebox" } },
+      { "box": { "from": [10, 15, 0], "to": [20, 15, 0], "color": "firebox" } },
+      { "box": { "from": [12, 16, 0], "to": [18, 16, 0], "color": "firebox" } },
+      { "box": { "from": [6, 2, 30], "to": [24, 14, 30], "color": "slab" } },
+      { "box": { "from": [7, 15, 30], "to": [23, 15, 30], "color": "slab" } },
+      { "box": { "from": [8, 16, 30], "to": [22, 16, 30], "color": "slab" } },
+      { "box": { "from": [10, 17, 30], "to": [20, 17, 30], "color": "slab" } },
+      { "box": { "from": [8, 4, 30], "to": [22, 13, 30], "color": "firebox" } },
+      { "box": { "from": [9, 14, 30], "to": [21, 14, 30], "color": "firebox" } },
+      { "box": { "from": [10, 15, 30], "to": [20, 15, 30], "color": "firebox" } },
+      { "box": { "from": [12, 16, 30], "to": [18, 16, 30], "color": "firebox" } },
+      { "box": { "from": [0, 2, 6], "to": [0, 14, 24], "color": "slab" } },
+      { "box": { "from": [0, 15, 7], "to": [0, 15, 23], "color": "slab" } },
+      { "box": { "from": [0, 16, 8], "to": [0, 16, 22], "color": "slab" } },
+      { "box": { "from": [0, 17, 10], "to": [0, 17, 20], "color": "slab" } },
+      { "box": { "from": [0, 4, 8], "to": [0, 13, 22], "color": "firebox" } },
+      { "box": { "from": [0, 14, 9], "to": [0, 14, 21], "color": "firebox" } },
+      { "box": { "from": [0, 15, 10], "to": [0, 15, 20], "color": "firebox" } },
+      { "box": { "from": [0, 16, 12], "to": [0, 16, 18], "color": "firebox" } },
+      { "box": { "from": [30, 2, 6], "to": [30, 14, 24], "color": "slab" } },
+      { "box": { "from": [30, 15, 7], "to": [30, 15, 23], "color": "slab" } },
+      { "box": { "from": [30, 16, 8], "to": [30, 16, 22], "color": "slab" } },
+      { "box": { "from": [30, 17, 10], "to": [30, 17, 20], "color": "slab" } },
+      { "box": { "from": [30, 4, 8], "to": [30, 13, 22], "color": "firebox" } },
+      { "box": { "from": [30, 14, 9], "to": [30, 14, 21], "color": "firebox" } },
+      { "box": { "from": [30, 15, 10], "to": [30, 15, 20], "color": "firebox" } },
+      { "box": { "from": [30, 16, 12], "to": [30, 16, 18], "color": "firebox" } },
+      { "box": { "from": [9, 30, 9], "to": [21, 30, 21], "color": "slab" } },
+      { "box": { "from": [12, 30, 12], "to": [18, 30, 18], "color": "firebox" } },
+      { "noise": { "colors": ["slab_dark", "slab", "slab", "slab_light"], "scale": 2, "seed": 4401, "only": ["slab"] } },
+      { "noise": { "colors": ["firebox_dark", "firebox", "firebox", "firebox_light"], "scale": 1.5, "seed": 4402, "only": ["firebox"] } }
+    ]
+  },
+  "details": {
+    "steps": [
+      { "raise": { "colors": ["a_dark", "cobble_a", "a_light"], "height": [2, 3], "scale": 2.5, "seed": 3101 } },
+      { "raise": { "colors": ["b_dark", "cobble_b", "b_light"], "height": [1, 3], "scale": 2.5, "seed": 3102 } },
+      { "raise": { "colors": ["c_dark", "cobble_c", "c_light"], "height": [3, 4], "scale": 2.5, "seed": 3103 } },
+      { "raise": { "colors": ["slab_dark", "slab", "slab_light"], "height": [3, 4], "scale": 3, "seed": 4501 } }
+    ]
+  }
+}
