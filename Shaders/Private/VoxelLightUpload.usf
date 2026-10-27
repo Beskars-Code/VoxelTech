@@ -1,4 +1,4 @@
-// Writes the sections and column tops the game thread read this frame into the voxel lighting's windows
+// Writes the sections, column tops and far tops pages the game thread read this frame into the voxel lighting's windows
 // (VoxelLightCommon.ush). Each entry is a slot's first texel and the index of its data, or -1 for nothing (air, open
 // sky). The sizes are defines from VoxelLightLayout.
 
@@ -37,4 +37,14 @@ void WriteTopsCS(uint3 GroupId : SV_GroupID, uint3 Thread : SV_GroupThreadID)
 	const int4 Entry = Entries[GroupId.x];
 	const uint Tops = Entry.w >= 0 ? EntryData[(uint)Entry.w * COLUMN_WORDS + Thread.x + SECTION_SIDE * Thread.y] : 0;
 	ColumnTopsOut[uint2(Entry.xy) + Thread.xy] = Tops;
+}
+
+RWTexture2D<uint> FarTopsOut;
+
+/** One group per far tops page (VoxelLightFarTops.cpp): x fastest, then z; one word per texel (top low, tag high). */
+[numthreads(FAR_PAGE, FAR_PAGE, 1)]
+void WriteFarTopsCS(uint3 GroupId : SV_GroupID, uint3 Thread : SV_GroupThreadID)
+{
+	const int4 Entry = Entries[GroupId.x];
+	FarTopsOut[uint2(Entry.xy) + Thread.xy] = EntryData[(uint)Entry.w * FAR_PAGE_WORDS + Thread.x + FAR_PAGE * Thread.y];
 }

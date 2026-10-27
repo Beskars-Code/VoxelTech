@@ -196,3 +196,58 @@ float3 SafeDivisor(float3 Value)
 {
 	return (step(0.0, Value) * 2.0 - 1.0) * max(abs(Value), 1e-6);
 }
+
+// The far tops (VoxelLightFarTops.cpp): FAR_LEVELS wrapped maps of FAR_SIDE by FAR_SIDE texels around the camera, a
+// texel FAR_FIRST_TEXEL blocks wide at level 0 and twice as wide at each level above, stacked in one texture (level L
+// in rows L * FAR_SIDE on). A texel holds just above the highest far land in it (low 16 bits) and its page's tag (high).
+Texture2D<uint> FarTops;
+/** Each level's lowest page (xy, world pages of FAR_PAGE texels), and the highest far top of all. */
+int4 FarPageMin[FAR_LEVELS];
+int FarMaxTop;
+/** The planet far terrain is drawn bent around (blocks): its radius (0 for flat) and how far from the camera it stays flat. */
+float2 Planet;
+
+/** Blocks along one far tops texel of a level. */
+int FarTexelBlocks(int Level)
+{
+	return FAR_FIRST_TEXEL << Level;
+}
+
+/** The top of the far land in a world column (x, z) at a level, when that level's map holds the column and the GPU has
+ *  its page (each texel carries its page's tag: 1 + the page divided by FAR_PAGES, 7 bits for x and 7 for z). */
+bool FarTopAt(int Level, int2 Column, out int Top)
+{
+	Top = 0;
+	const int2 Texel = (int2)floor(float2(Column) / FarTexelBlocks(Level));
+	const int2 Page = (int2)floor(float2(Texel) / FAR_PAGE);
+	const int2 Relative = Page - FarPageMin[Level].xy;
+	if (any(Relative < 0) || any(Relative >= FAR_PAGES)) { return false; }
+	const uint Word = FarTops.Load(int3(Texel.x & (FAR_SIDE - 1), (Texel.y & (FAR_SIDE - 1)) + Level * FAR_SIDE, 0));
+	const int2 Round = (int2)floor(float2(Page) / FAR_PAGES);
+	const uint Tag = 1u + (uint(Round.x & 0x7F) | (uint(Round.y & 0x7F) << 7));
+	if ((Word >> 16) != Tag) { return false; }
+	Top = (int)(Word & 0xFFFF);
+	return true;
+}
+
+/** The far land's top in a world column read from the first level from Finest up that holds it; false when none does. */
+bool FarTopFrom(int Finest, int2 Column, out int Top, out int Level)
+{
+	Top = 0;
+	[loop]
+	for (Level = max(Finest, 0); Level < FAR_LEVELS; ++Level)
+	{
+		if (FarTopAt(Level, Column, Top)) { return true; }
+	}
+	return false;
+}
+
+/** Where a surface stands before far terrain was bent down around the planet (positions in blocks, relative to the
+ *  same corner as Camera): far terrain's vertex factory lowers it by the square of its distance past the flat radius over
+ *  twice the radius (crates/horizon/src/planet.rs), so it is raised back the same here. */
+float3 Unbent(float3 Position, float3 Camera)
+{
+	if (Planet.x <= 0.0) { return Position; }
+	const float Beyond = max(length(Position.xz - Camera.xz) - Planet.y, 0.0);
+	return Position + float3(0.0, Beyond * Beyond / (2.0 * Planet.x), 0.0);
+}

@@ -39,10 +39,12 @@ struct FVoxelGameOptions
 	UPROPERTY()
 	int32 DetailMeters = 384;
 
-	/** How fine the far terrain draws: the pixels a far cell may cover before it splits (voxel.Horizon.PixelError),
-	 *  4 Normal, 3 High, 2 Ultra. Finer builds more tiles and takes longer to fill in after arriving somewhere. */
+	/** How fine the far terrain draws: the pixels of a 1080p screen a far cell may cover before it splits
+	 *  (voxel.Horizon.PixelError), 4 Low, 2 Normal, 1 High. At 2 no far cell is wider than 2 pixels, so far grass stays
+	 *  blocks rather than flat squares; finer builds more tiles (about 4 times as many for half the pixels) and takes
+	 *  longer to fill in after arriving somewhere, so High suits the shorter reaches. */
 	UPROPERTY()
-	int32 FarTerrainPixels = 4;
+	int32 FarTerrainPixels = 2;
 
 	/** Whether visual effects draw (a torch's fire, falling leaves, debris): voxel.Effects.Draw. */
 	UPROPERTY()

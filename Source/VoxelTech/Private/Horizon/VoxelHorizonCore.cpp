@@ -1,5 +1,6 @@
 #include "Horizon/VoxelHorizonCore.h"
 
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Terrain/VoxelTerrainCore.h"
 #include "voxeltech_bridge.h"
 
@@ -128,6 +129,7 @@ TOptional<FVoxelHorizonTileMesh> FVoxelHorizonCore::Build(const FVoxelHorizonTil
 TArray<FVoxelHorizonWanted> FVoxelHorizonCore::Select(const FVoxelHorizonViewpoint& View,
 	TFunctionRef<bool(const FVoxelHorizonTileKey&, FVoxelHorizonTileMetadata&)> Metadata) const
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonCore_Select);
 	const VtHorizonView Raw = ToRaw(View);
 	FMetadataContext Context{Metadata};
 	const VtHorizonSelection Selection = vt_horizon_select(Horizon, &Raw, &ReadHeights, &Context);

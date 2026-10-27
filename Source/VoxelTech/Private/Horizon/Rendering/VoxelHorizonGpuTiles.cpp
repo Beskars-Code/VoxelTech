@@ -1,5 +1,6 @@
 #include "Horizon/Rendering/VoxelHorizonGpuTiles.h"
 
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Algo/BinarySearch.h"
 #include "Misc/ScopeLock.h"
 #include "RHICommandList.h"
@@ -75,6 +76,7 @@ namespace
 
 void FVoxelHorizonGpuTiles::Add(FRHICommandListImmediate& RHICmdList, const FVoxelHorizonTileMesh& Mesh)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonGpuTiles_Add);
 	FScopeLock Lock(&DrawnMutex);
 	const uint64 Id = Mesh.Key.Pack();
 	const FTile* Previous = Tiles.Find(Id);
@@ -131,6 +133,7 @@ void FVoxelHorizonGpuTiles::WriteNode(const FVoxelHorizonTileMesh& Mesh, const F
 
 void FVoxelHorizonGpuTiles::UploadTile(FRHICommandListImmediate& RHICmdList, const FVoxelHorizonTileMesh& Mesh, FTile& Tile)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonGpuTiles_UploadTile);
 	auto* QuadsOut = static_cast<FVoxelHorizonQuad*>(RHICmdList.LockBuffer(Quads, static_cast<uint32>(Tile.Start * QuadBytes),
 		static_cast<uint32>(Tile.Slots * QuadBytes), RLM_WriteOnly));
 	auto* SurfacesOut = static_cast<FVoxelHorizonSurface*>(RHICmdList.LockBuffer(Surfaces, static_cast<uint32>(Tile.Start * SurfaceBytes),
@@ -150,6 +153,7 @@ void FVoxelHorizonGpuTiles::UploadTile(FRHICommandListImmediate& RHICmdList, con
 
 void FVoxelHorizonGpuTiles::Remove(uint64 Id)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonGpuTiles_Remove);
 	FScopeLock Lock(&DrawnMutex);
 	RemoveTile(Id);
 }
@@ -173,6 +177,7 @@ uint32 FVoxelHorizonGpuTiles::AllocateFade(const FVector2f& Range)
 
 void FVoxelHorizonGpuTiles::UploadFades(FRHICommandListImmediate& RHICmdList)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonGpuTiles_UploadFades);
 	if (FadeRanges.IsEmpty()) { return; }
 	if (FadeCapacity < FadeRanges.Num())
 	{
@@ -190,6 +195,7 @@ void FVoxelHorizonGpuTiles::UploadFades(FRHICommandListImmediate& RHICmdList)
 
 void FVoxelHorizonGpuTiles::SetDrawn(FRHICommandListImmediate& RHICmdList, TArray<FVoxelHorizonDrawTile> InTiles)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonGpuTiles_SetDrawn);
 	FScopeLock Lock(&DrawnMutex);
 	TArray<uint64> Ids;
 	Ids.Reserve(InTiles.Num());
@@ -222,6 +228,7 @@ void FVoxelHorizonGpuTiles::InvalidateDrawn()
 
 void FVoxelHorizonGpuTiles::RefreshDrawn() const
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonGpuTiles_RefreshDrawn);
 	bDrawnChanged = false;
 	DrawnTiles.Reset();
 	DrawnNodes.Reset();
@@ -248,6 +255,7 @@ void FVoxelHorizonGpuTiles::RefreshDrawn() const
 
 void FVoxelHorizonGpuTiles::VisibilityData(TArray<FIntVector4>& Bounds, TArray<FUintVector4>& Pieces) const
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonGpuTiles_VisibilityData);
 	for (const FDrawnTile& Tile : DrawnTiles)
 	{
 		for (const FNode& Node : TArrayView<const FNode>(DrawnNodes.GetData() + Tile.FirstNode, Tile.NodeCount))
@@ -265,6 +273,7 @@ void FVoxelHorizonGpuTiles::VisibilityData(TArray<FIntVector4>& Bounds, TArray<F
 
 TSharedRef<const FVoxelHorizonVisibilitySource, ESPMode::ThreadSafe> FVoxelHorizonGpuTiles::VisibilitySource(FRHICommandListBase& Commands) const
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonGpuTiles_VisibilitySource);
 	FScopeLock Lock(&DrawnMutex);
 	if (bDrawnChanged) { RefreshDrawn(); }
 	if (!Visibility)
@@ -310,6 +319,7 @@ void FVoxelHorizonGpuTiles::Release(int64 Start, int64 Slots)
 
 bool FVoxelHorizonGpuTiles::Grow(FRHICommandListImmediate& RHICmdList, int64 Needed)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonGpuTiles_Grow);
 	int64 Bigger = FMath::Max(Capacity, FirstCapacity);
 	while (Bigger < Capacity + Needed) { Bigger *= 2; }
 	// Pieces name their slots in 26 bits.
@@ -346,6 +356,7 @@ double FVoxelHorizonGpuTiles::Drop(double Distance) const
 
 void FVoxelHorizonGpuTiles::Collect(const FSceneView& View, FVoxelHorizonPieces& Out, bool bAllFaces) const
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonGpuTiles_Collect);
 	FScopeLock Lock(&DrawnMutex);
 	Out.Solid.Reset();
 	Out.Water.Reset();

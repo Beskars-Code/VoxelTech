@@ -1,0 +1,58 @@
+// The haze far land fades into (FVoxelSkyHaze): the scene keeps exp(-k s^3) of its light, s going from 0 at the camera
+// to 1 at HazeEnd (the far terrain's reach), so land stays crisp for the first third of the way, far hills fade gently
+// and only a few percent is left at the reach, which hides where far terrain ends. It builds up from the camera, so
+// seen from high up it has no edge. What takes the
+// land's place is Unreal's sky atmosphere in that direction, read from its sky view lookup table: the sky above the
+// horizon and its hazy ground below it, which is also what shows past the reach, so land meets sky without a band.
+
+#pragma once
+
+#include "/Engine/Private/SkyAtmosphereCommon.ush"
+
+float HazeEnd;
+/** -ln of what is left of the land's light at HazeEnd; 0 for no haze. */
+float HazeThickness;
+
+/** How much of the light of something Distance blocks away reaches the camera through the haze. */
+float HazeTransmittance(float Distance)
+{
+	if (HazeThickness <= 0.0) { return 1.0; }
+	const float Share = saturate(Distance / max(HazeEnd, 1.0));
+	return exp(-HazeThickness * Share * Share * Share);
+}
+
+/** What the sky atmosphere shows along a direction: its light, not pre-exposed (what the material node
+ *  SkyAtmosphereViewLuminance gives), and whether the direction meets its ground, below the horizon. */
+struct FSkyAtmosphereSeen
+{
+	float3 Light;
+	bool bGround;
+};
+
+/** The sky atmosphere along Way (Unreal world axes, unit length); black when the view draws no sky atmosphere. */
+FSkyAtmosphereSeen SeeSkyAtmosphere(float3 Way)
+{
+	FSkyAtmosphereSeen Seen;
+	Seen.Light = 0;
+	Seen.bGround = false;
+	if (View.RenderingReflectionCaptureMask == 0.0f && !IsSkyAtmosphereRenderedInMain(View.EnvironmentComponentsFlags)) { return Seen; }
+	const float3x3 Referential = GetSkyViewLutReferential(View.SkyViewLutReferential);
+	const float ViewHeight = View.SkyPlanetTranslatedWorldCenterAndViewHeight.w * CM_TO_SKY_UNIT;
+	const float3 Position = float3(0.0, 0.0, ViewHeight);
+	const float3 Local = mul(Referential, Way);
+	const float2 Ground = RayIntersectSphere(Position, Local, float4(0.0, 0.0, 0.0, View.SkyAtmosphereBottomRadiusKm));
+	Seen.bGround = any(Ground > 0.0);
+	float2 Uv;
+	SkyViewLutParamsToUv(Seen.bGround, Local.z, Local, ViewHeight, View.SkyAtmosphereBottomRadiusKm, View.SkyViewLutSizeAndInvSize, Uv);
+	const float3 Light = Texture2DSampleLevel(View.SkyViewLutTexture, View.SkyViewLutTextureSampler, Uv, 0.0).rgb;
+	Seen.Light = Light * View.SkyAtmosphereSkyLuminanceFactor.rgb * View.OneOverPreExposure;
+	return Seen;
+}
+
+/** How much of what lies past the far terrain's reach the haze replaces: below the horizon the sky dome draws a ground
+ *  of its own, darker than the atmosphere's, so the haze draws the atmosphere's there too and land meets it without a
+ *  band. As much as the haze takes at the reach, so none without haze (under rock). */
+float HazeBeyondReach()
+{
+	return HazeThickness > 0.0 ? 1.0 - exp(-HazeThickness) : 0.0;
+}

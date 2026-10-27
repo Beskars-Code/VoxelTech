@@ -1,5 +1,6 @@
 #include "Horizon/Rendering/VoxelHorizonComponent.h"
 
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
 #include "Horizon/Rendering/VoxelHorizonGpuTiles.h"
@@ -226,6 +227,7 @@ UVoxelHorizonComponent::UVoxelHorizonComponent()
 
 void UVoxelHorizonComponent::AddTile(FVoxelHorizonTileMeshRef Mesh)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonComponent_AddTile);
 	if (!Gpu) { return; }
 	ENQUEUE_RENDER_COMMAND(VoxelHorizonAddTile)([Tiles = Gpu, Mesh](FRHICommandListImmediate& RHICmdList)
 	{
@@ -235,6 +237,7 @@ void UVoxelHorizonComponent::AddTile(FVoxelHorizonTileMeshRef Mesh)
 
 void UVoxelHorizonComponent::RemoveTile(const FVoxelHorizonTileKey& Key)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonComponent_RemoveTile);
 	if (!Gpu) { return; }
 	ENQUEUE_RENDER_COMMAND(VoxelHorizonRemoveTile)([Tiles = Gpu, Id = Key.Pack()](FRHICommandListImmediate&)
 	{
@@ -244,6 +247,7 @@ void UVoxelHorizonComponent::RemoveTile(const FVoxelHorizonTileKey& Key)
 
 void UVoxelHorizonComponent::SetDrawn(TArray<FVoxelHorizonDrawTile> Drawn)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonComponent_SetDrawn);
 	if (!Gpu) { return; }
 	ENQUEUE_RENDER_COMMAND(VoxelHorizonSetDrawn)([Tiles = Gpu, Drawn = MoveTemp(Drawn)](FRHICommandListImmediate& Commands) mutable
 	{
@@ -262,11 +266,13 @@ void UVoxelHorizonComponent::SetPlanet(double Radius, double Flat, double Pull)
 
 FPrimitiveSceneProxy* UVoxelHorizonComponent::CreateSceneProxy()
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonComponent_CreateSceneProxy);
 	return Gpu ? new FVoxelHorizonSceneProxy(this, Gpu.ToSharedRef()) : nullptr;
 }
 
 FBoxSphereBounds UVoxelHorizonComponent::CalcBounds(const FTransform& LocalToWorld) const
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonComponent_CalcBounds);
 	// The whole world (300 km wide, 645 m tall): which tiles show is the render thread's choice, each frame.
 	const double Reach = 2.0e7;
 	return FBoxSphereBounds(FBox(FVector(-Reach, -Reach, -1.0e5), FVector(Reach, Reach, 2.0e5)));
@@ -274,6 +280,7 @@ FBoxSphereBounds UVoxelHorizonComponent::CalcBounds(const FTransform& LocalToWor
 
 void UVoxelHorizonComponent::OnUnregister()
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonComponent_OnUnregister);
 	Super::OnUnregister();
 	if (!GetOwner() || !GetOwner()->IsActorBeingDestroyed()) { return; }
 	// The tiles' graphics memory goes on the render thread, after every command still using it.

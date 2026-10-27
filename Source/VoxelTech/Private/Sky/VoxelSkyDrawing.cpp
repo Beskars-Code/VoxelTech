@@ -133,6 +133,7 @@ void FVoxelSkyDrawing::Show(const FVoxelSkyNow* Now, const FVoxelLightParams& Li
 {
 	FVoxelSkyParams Params;
 	Params.Clouds = Light.Clouds;
+	Params.Haze = Weather.Haze;
 	if (Now)
 	{
 		AddBodies(*Now, Sky, Params);

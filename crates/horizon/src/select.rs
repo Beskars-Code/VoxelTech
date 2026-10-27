@@ -126,10 +126,15 @@ fn splits(view: &View, key: TileKey, metadata: TileMetadata) -> bool {
     key.level > 0 && needs_detail(view, key, metadata)
 }
 
+/// How much finer than its cell size alone a tile's ground height variation can make it: rough ground (cliffs, spires)
+/// gets up to twice the detail of smooth ground at the same distance, one level, rather than the finest tiles out to the
+/// far terrain's reach.
+const MOST_ERROR: i64 = 2;
+
 /// Canonical leaves extend one finest tile beyond the near radius, including its transition and neighbor padding.
 fn needs_detail(view: &View, key: TileKey, metadata: TileMetadata) -> bool {
     let transition = view.planet.flat > 0.0 && ground_distance(view, key) <= view.planet.flat + f64::from(TILE_CELLS);
-    let error = key.cell().max(i64::from(metadata.detail_error.max(0))) as f64 / key.cell() as f64;
+    let error = key.cell().max(i64::from(metadata.detail_error.max(0)).min(key.cell() * MOST_ERROR)) as f64 / key.cell() as f64;
     transition || cell_pixels(view, key, metadata.heights) * error > view.pixel_error
 }
 

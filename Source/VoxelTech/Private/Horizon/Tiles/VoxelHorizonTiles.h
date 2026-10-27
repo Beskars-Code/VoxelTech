@@ -46,6 +46,12 @@ public:
 	bool WantsSelection() const { return bWantsSelection; }
 	/** Rises each time the drawn tiles change, so near terrain can hand over the columns they now cover. */
 	uint32 GetDrawnRevision() const { return DrawnRevision; }
+	/** The blocks (x, z) where what draws changed since the last call: tiles that came in or went, and drawn tiles
+	 *  rebuilt. The voxel lighting reads far land's tops there again. */
+	TArray<FIntRect> TakeDrawnChanges() { return MoveTemp(DrawnChanges); }
+	/** The drawn tiles reaching into a rectangle of blocks (x, z), coarse ones first, each with the top of its 30 by 30
+	 *  cells (x fastest, then z: just above the highest solid face looking up, 0 for none). */
+	void ReadDrawnTops(const FIntRect& Blocks, TFunctionRef<void(const FVoxelHorizonTileKey&, TConstArrayView<uint16>)> Visit) const;
 
 	FVoxelHorizonEdits& GetEdits() { return Edits; }
 	/** Rebuilds the tiles an edit of this chunk column touches, once edits stop coming for a moment (a burst of
@@ -84,6 +90,8 @@ private:
 		/** Set once built and uploaded. */
 		TOptional<FVoxelHorizonTileMetadata> Metadata;
 		int64 Slots = 0;
+		/** The top of each of its cells, from its faces looking up (TopsOf). */
+		TArray<uint16> Tops;
 		/** Raised when its edits change; a build of an older revision is rebuilt. */
 		uint32 Revision = 0;
 		uint32 BuiltRevision = 0;
@@ -134,6 +142,10 @@ private:
 	bool IsCurrentAndFullyDrawn(const FVoxelHorizonTileKey& Key) const;
 	bool HasPendingBoundaryEdits(const FVoxelHorizonTileKey& Key) const;
 	void ApplyDrawn(TArray<FVoxelHorizonDrawTile> Drawn);
+	/** Notes where what draws changed against the tiles drawn Before, and sorts the drawn tiles by level. */
+	void NoteDrawnChanges(const TSet<uint64>& Before);
+	/** The tiles drawn last below BelowLevel reaching into a rectangle of blocks, coarse ones first. */
+	void ForEachDrawnIn(const FIntRect& Blocks, int32 BelowLevel, TFunctionRef<void(const FVoxelHorizonTileKey&)> Visit) const;
 	bool IsPinned(const FVoxelHorizonTileKey& Key, const FTile& Tile) const;
 	/** Every wanted child of the tile can draw. */
 	bool ChildrenReady(const FVoxelHorizonTileKey& Key) const;
@@ -157,6 +169,9 @@ private:
 	TArray<FCandidate> Queue;
 	TSet<uint64> DrawnIds;
 	TArray<FVoxelHorizonDrawTile> DrawnTiles;
+	/** The drawn tiles by level, and where what draws changed since TakeDrawnChanges. */
+	TArray<FVoxelHorizonTileKey> DrawnByLevel[16];
+	TArray<FIntRect> DrawnChanges;
 	/** Keep the previous root level visible while replacement roots are still building. */
 	TArray<FVoxelHorizonTileKey> DrawRoots;
 	TMap<uint64, FVector2f> DrawnRanges;
@@ -166,6 +181,8 @@ private:
 	double ResolveTime = 0;
 	bool bTransitioning = false;
 	FVoxelHorizonSelection Last;
+	/** The pixel error the last selection drew at, raised from the requested one when it wanted too many tiles. */
+	double CappedPixelError = 0;
 	int64 ResidentSlots = 0;
 	int32 Running = 0;
 	/** Chunk columns edited since the last rebuild, and when the first and the latest edit came. */

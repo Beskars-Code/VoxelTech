@@ -25,7 +25,7 @@ const USAGE: &str = "usage: meshstat [--seed <n>] [--radius <chunks>] [--definit
 Counts triangles in the chunk columns within <radius> (default 1, so 3 by 3) of spawn.
 With --horizon, builds the far terrain tiles a camera <above> blocks (default 2) over spawn wants
 within <range> (the game's voxel.Horizon.Distance, in blocks; 0 for the whole world), with the
-game's defaults (--pixel-error 4, --samples 1, --surface-samples 1, --planet 150000, --near 384), and prints their cost per level.";
+game's defaults (--pixel-error 2, --samples 1, --surface-samples 1, --planet 150000, --near 384), and prints their cost per level.";
 
 /// Blocks per section side.
 const SIDE: i32 = 15;
@@ -65,7 +65,7 @@ fn main() -> ExitCode {
 
 fn parse_options(args: Vec<String>) -> Result<Options, String> {
     let mut options = Options { seed: 7392935333446433019, radius: 1, definitions_dir: "definitions".into(), horizon: None };
-    let mut far = horizon::Options { distance: 8000.0, pixel_error: 4.0, samples: 1, surface_samples: 1, above: 2.0, planet: 150_000.0, near: 384.0 };
+    let mut far = horizon::Options { distance: 8000.0, pixel_error: 2.0, samples: 1, surface_samples: 1, above: 2.0, planet: 150_000.0, near: 384.0 };
     let mut wants_far = false;
     let mut args = args.into_iter();
     while let Some(name) = args.next() {

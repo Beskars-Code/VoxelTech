@@ -1,5 +1,6 @@
 #include "Horizon/VoxelHorizonSubsystem.h"
 
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Async/Async.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Connection/VoxelConnectionSubsystem.h"
@@ -35,8 +36,8 @@ namespace
 	TAutoConsoleVariable<int32> Enabled(TEXT("voxel.Horizon"), 1, TEXT("Draw far terrain (the horizon)."));
 	TAutoConsoleVariable<float> Range(TEXT("voxel.Horizon.Distance"), 8000.f,
 		TEXT("How far far terrain reaches, in meters, farther when the camera is high enough to see past it. Zero reaches the whole world, with no distance fog."));
-	TAutoConsoleVariable<float> PixelError(TEXT("voxel.Horizon.PixelError"), 4.f,
-		TEXT("How many pixels a far terrain cell may cover before its tile splits into finer ones (1..32). Smaller draws more detail and builds more tiles."));
+	TAutoConsoleVariable<float> PixelError(TEXT("voxel.Horizon.PixelError"), 2.f,
+		TEXT("How many pixels of a 1080p screen a far terrain cell may cover before its tile splits into finer ones (1..32). Smaller draws more detail and builds more tiles."));
 	TAutoConsoleVariable<float> DetailRange(TEXT("voxel.Horizon.DetailDistance"), 384.f, TEXT("Radius of near (detailed) terrain in meters (60..750)."));
 	TAutoConsoleVariable<float> PlanetRadius(TEXT("voxel.Horizon.PlanetRadius"), 150000.f,
 		TEXT("Radius in meters of the planet far terrain curves around past near terrain, so land sinks below the horizon. Zero keeps it flat."));
@@ -54,9 +55,15 @@ namespace
 		TEXT("How far far terrain moves toward the camera, as a share of its distance (0..0.03), so it wins over coincident near faces where it fades in."));
 	constexpr int32 SectionSide = 15;
 	constexpr int32 SectionVolume = SectionSide * SectionSide * SectionSide;
-	/** The camera moves this many blocks before far terrain is chosen again, or new tiles came in. */
+	/** The camera moves this many blocks before far terrain is chosen again, at most every ReselectSeconds; when only new
+	 *  tiles came in (which may split), every RefineSeconds: a selection over tens of thousands of tiles takes about 10 ms
+	 *  of game thread, and refining needs no faster pace. */
 	constexpr double ReselectBlocks = 4.0;
 	constexpr double ReselectSeconds = 0.1;
+	constexpr double RefineSeconds = 0.5;
+	/** The screen width far terrain's detail is measured on: a far cell may cover voxel.Horizon.PixelError pixels of a
+	 *  1080p screen, so a bigger screen sees the same tiles instead of four times as many at 4K. */
+	constexpr double DetailScreenWidth = 1920.0;
 
 	void StoreEditProfile(FVoxelHorizonEditedSection& Section, const FSectionType& Row)
 	{
@@ -190,6 +197,7 @@ void UVoxelHorizonSubsystem::FinishStart(TSharedPtr<FVoxelHorizonCore, ESPMode::
 	for (const FVoxelHorizonEditedSectionRef& Section : PendingEdits) { Tiles->GetEdits().Set(Section); }
 	PendingEdits.Reset();
 	NextSelection = 0;
+	NextRefine = 0;
 	LastCamera = FVector(MAX_dbl);
 	CurrentReach = -1;
 	UE_LOG(LogVoxelTerrain, Log, TEXT("Horizon: generator ready in %.2f seconds; range %.0f m"), FPlatformTime::Seconds() - StartTime, RequestedRange());
@@ -233,6 +241,7 @@ UMaterialInstanceDynamic* UVoxelHorizonSubsystem::CreateTerrainMaterial(UMateria
 
 bool UVoxelHorizonSubsystem::MaterialsReady() const
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonSubsystem_MaterialsReady);
 	const EShaderPlatform Platform = GetFeatureLevelShaderPlatform_Checked(GetWorld()->GetFeatureLevel());
 	for (UMaterialInterface* Material : {SolidMaterial.Get(), WaterMaterial.Get()})
 	{
@@ -243,6 +252,7 @@ bool UVoxelHorizonSubsystem::MaterialsReady() const
 
 void UVoxelHorizonSubsystem::Tick(float DeltaTime)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonSubsystem_Tick);
 	if (!Tiles) { return; }
 	if (!Enabled.GetValueOnGameThread())
 	{
@@ -268,10 +278,12 @@ void UVoxelHorizonSubsystem::Tick(float DeltaTime)
 void UVoxelHorizonSubsystem::SelectWhenDue(const FVector& Camera, const FRotator& Rotation, double Now)
 {
 	const bool bMoved = FVector::Distance(Camera, LastCamera) > ReselectBlocks * 100.0;
-	if (Now >= NextSelection && (bMoved || SettingsChanged() || Tiles->WantsSelection()))
+	const bool bChanged = bMoved || SettingsChanged();
+	if (Now >= NextSelection && (bChanged || (Tiles->WantsSelection() && Now >= NextRefine)))
 	{
 		Select(Camera, Rotation);
 		NextSelection = Now + ReselectSeconds;
+		NextRefine = Now + RefineSeconds;
 	}
 }
 
@@ -318,6 +330,7 @@ void UVoxelHorizonSubsystem::Stop()
 
 void UVoxelHorizonSubsystem::Select(const FVector& Camera, const FRotator& Rotation)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(VoxelHorizonSubsystem_Select);
 	LastCamera = Camera;
 	LastDetail = DetailDistance();
 	LastRange = RequestedRange();
@@ -347,7 +360,7 @@ FVoxelHorizonSelection UVoxelHorizonSubsystem::MakeSelection(const FVector& Came
 	FVoxelHorizonSelection Selection;
 	Selection.View.Camera = ToBlocks(Camera);
 	Selection.View.Range = RequestedRange();
-	Selection.View.Scale = FMath::Max(Viewport.X, 1.0) * 0.5 / FMath::Tan(HalfFov);
+	Selection.View.Scale = DetailScreenWidth * 0.5 / FMath::Tan(HalfFov);
 	Selection.View.PixelError = PixelErrorShown();
 	Selection.View.PlanetRadius = FMath::Max(PlanetRadius.GetValueOnGameThread(), 0.f);
 	// The planet stays flat out to the Detail distance even under rock, where near terrain keeps everything.
@@ -398,6 +411,22 @@ double UVoxelHorizonSubsystem::GetFogRange() const
 {
 	if (!Core || !Enabled.GetValueOnGameThread()) { return 0; }
 	return CurrentReach >= 0 ? CurrentReach : RequestedRange();
+}
+
+TArray<FIntRect> UVoxelHorizonSubsystem::TakeDrawnChanges()
+{
+	return Tiles ? Tiles->TakeDrawnChanges() : TArray<FIntRect>();
+}
+
+void UVoxelHorizonSubsystem::ReadDrawnTops(const FIntRect& Blocks, TFunctionRef<void(const FVoxelHorizonTileKey&, TConstArrayView<uint16>)> Visit) const
+{
+	if (Tiles) { Tiles->ReadDrawnTops(Blocks, Visit); }
+}
+
+FVector2D UVoxelHorizonSubsystem::GetPlanet() const
+{
+	if (!Tiles || !Enabled.GetValueOnGameThread()) { return FVector2D::ZeroVector; }
+	return FVector2D(FMath::Max(PlanetRadius.GetValueOnGameThread(), 0.f), DetailDistance() / 100.0);
 }
 
 bool UVoxelHorizonSubsystem::IsReady() const

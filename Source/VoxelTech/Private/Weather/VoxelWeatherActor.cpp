@@ -77,6 +77,11 @@ void AVoxelWeatherActor::Show(const FVoxelWeatherSample& Weather, const FVector&
 	Sound->SetRain(Rain);
 }
 
+FVoxelSkyHaze AVoxelWeatherActor::GetHaze() const
+{
+	return FogAndClouds->GetHaze();
+}
+
 void AVoxelWeatherActor::Thunder(float Delay, float Strength, float Distance)
 {
 	Sound->Thunder(Delay, Strength, Distance);

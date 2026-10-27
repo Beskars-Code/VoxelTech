@@ -1,6 +1,7 @@
 #include "VoxelLightWorld.h"
 
 #include "Algo/Count.h"
+#include "FarTops/VoxelLightFarTops.h"
 #include "HAL/IConsoleManager.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Render/VoxelLightExtension.h"
@@ -158,6 +159,7 @@ struct FVoxelLightBatchBuilder
 
 FVoxelLightWorld::FVoxelLightWorld(UWorld& World)
 	: Scene(MakeShared<FVoxelLightScene, ESPMode::ThreadSafe>())
+	, FarTops(MakeUnique<FVoxelLightFarTops>())
 {
 	Extension = FSceneViewExtensions::NewExtension<FVoxelLightExtension>(&World, Scene.ToSharedRef());
 	SlotKeys.Init(NoSection, WindowSlots);
@@ -206,8 +208,19 @@ void FVoxelLightWorld::MarkColumnChanged(const FIntPoint& Chunk)
 	}
 }
 
+void FVoxelLightWorld::MarkFarChanged(const FIntRect& Blocks)
+{
+	FarTops->MarkChanged(Blocks);
+}
+
+void FVoxelLightWorld::SetPlanet(float RadiusBlocks, float FlatBlocks)
+{
+	Planet = FVector2f(FMath::Max(RadiusBlocks, 0.f), FMath::Max(FlatBlocks, 0.f));
+}
+
 void FVoxelLightWorld::Reset()
 {
+	FarTops->Reset();
 	bWindowValid = false;
 	bHeightWindowValid = false;
 	SlotKeys.Init(NoSection, WindowSlots);
@@ -232,11 +245,14 @@ void FVoxelLightWorld::Update(const FVector& CameraLocation, const IVoxelLightSo
 	ReadColumns(CameraChunk, Source, Builder);
 	ReadSections(CameraSection, Source, Builder);
 	PickSpread(CameraSection, Builder);
+	FarTops->Update(CameraBlocks, Source, Builder.Batch);
 
 	FVoxelLightFrame Frame;
 	Frame.WindowMinBlock = WindowMin * SectionSide;
 	Frame.HeightMinBlock = HeightMin * SectionSide;
 	Frame.MaxTop = MaxTop();
+	FarTops->Describe(Frame);
+	Frame.Planet = Planet;
 	Frame.Params = Params;
 	PackCasters(CameraBlocks, Frame);
 	ENQUEUE_RENDER_COMMAND(VoxelLightUpdate)([Target = Scene, Batch = Builder.Finish(), Frame](FRHICommandListImmediate&) mutable
