@@ -18,6 +18,8 @@ namespace
 		TEXT("How bright the stars are at night (0 hides them)."));
 	TAutoConsoleVariable<float> AuroraShine(TEXT("voxel.Sky.Aurora"), 1.f,
 		TEXT("How bright the aurora is over cold places at night (0 hides it)."));
+	TAutoConsoleVariable<float> CloudReach(TEXT("voxel.Sky.CloudReach"), 3200.f,
+		TEXT("How far the clouds reach (blocks along the ray): the farthest fade into the sky over the last five eighths."));
 	TAutoConsoleVariable<float> ClearClouds(TEXT("voxel.Sky.ClearClouds"), 0.15f,
 		TEXT("Share of the cloud layer's cells holding a cloud with no weather clouds; the weather's cloud amount fills it up to a closed deck."));
 
@@ -52,15 +54,14 @@ namespace
 	const FVector2d CloudWind(1.2, 0.35);
 	/** How much light a cloud sends back; the open sky's share of it (less than the sun's, so a low sun colors them);
 	 *  at night only this share of the open sky's light (which is raised at night so the sides of things are not black)
-	 *  reaches them. Where far clouds start fading into the sky and are gone (blocks). */
+	 *  reaches them. Far clouds start fading into the sky at this share of their reach. */
 	constexpr float CloudWhite = 0.9f;
 	constexpr float CloudSkyShare = 0.75f;
 	constexpr float NightCloudSky = 0.9f;
 	/** How the weather's cloud amount fills the layer: its cube, so fair weather's few clouds stay few while rain and
 	 *  storms close the deck. */
 	constexpr float CloudFill = 3.f;
-	constexpr float CloudFadeStart = 1200.f;
-	constexpr float CloudFadeEnd = 3200.f;
+	constexpr float CloudFadeShare = 0.375f;
 	/** What twinkles and drifts follows the clock wrapped to this many seconds (about 18 hours), so a float holds it. */
 	constexpr double ClockWrap = 65536.0;
 
@@ -117,8 +118,8 @@ FVoxelSkyClouds VoxelSkyCloudsOf(const FVoxelSkyNow* Now, const FVoxelLightParam
 	Clouds.SkyLight = Light.SkyAmbient * (CloudWhite / UE_PI * CloudSkyShare * FMath::Lerp(NightCloudSky, 1.f, Day));
 	Clouds.SunLight = Light.LightColor * (CloudWhite / UE_PI);
 	Clouds.TowardSun = Light.TowardLight;
-	Clouds.FadeStart = CloudFadeStart;
-	Clouds.FadeEnd = CloudFadeEnd;
+	Clouds.FadeEnd = FMath::Max(CloudReach.GetValueOnGameThread(), 100.f);
+	Clouds.FadeStart = Clouds.FadeEnd * CloudFadeShare;
 	return Clouds;
 }
 

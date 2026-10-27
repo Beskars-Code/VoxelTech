@@ -2,7 +2,7 @@
 # The game listens on http://127.0.0.1:8590 (this computer only) when launched with -VoxelDevControl; actions run one
 # at a time, in order, across every job (Source/VoxelTech/*/Dev/Control/).
 #
-#   powershell -File Tools\game.ps1 start [-Preset light|performance] [-Window] [-IdleMinutes 15]
+#   powershell -File Tools\game.ps1 start [-Preset light|performance] [-Window] [-IdleMinutes 15] [-Resolution 3840x2160]
 #   powershell -File Tools\game.ps1 run "tp -192 260 -192" "wait 3" "screenshot spawn" "state"
 #   powershell -File Tools\game.ps1 run -File Saved\my_actions.txt      (one action per line, # comments)
 #   powershell -File Tools\game.ps1 run "move forward 2" -NoWait        (queues and returns the job id at once)
@@ -22,6 +22,8 @@ param(
     [int]$TimeoutSeconds = 600,
     [string]$Preset = "default",
     [switch]$Window,
+    # The game's size in pixels, width x height (screenshots are this size too).
+    [ValidatePattern('^\d{3,5}x\d{3,5}$')][string]$Resolution = "1920x1080",
     [int]$IdleMinutes = 15,
     [int]$WaitMinutes = 30,
     [int]$Port = 8590
@@ -95,7 +97,8 @@ function Start-Session {
         }
         $exec = & (Join-Path $PSScriptRoot 'presets\read_preset.ps1') -Name $Preset
         $screen = if ($Window) { "-windowed" } else { "-RenderOffScreen -ForceRes -windowed" }
-        $arguments = "`"$project\VoxelTech.uproject`" -game $screen -ResX=1920 -ResY=1080 -nosound" +
+        $width, $height = $Resolution -split 'x'
+        $arguments = "`"$project\VoxelTech.uproject`" -game $screen -ResX=$width -ResY=$height -nosound" +
             $(if ($exec) { " -ExecCmds=`"$exec`"" } else { "" }) +
             " -VoxelDevControl -VoxelDevControlPort=$Port -VoxelDevControlIdleQuit=$($IdleMinutes * 60) -log=DevGame.log"
         $game = Start-Process -FilePath $editor -ArgumentList $arguments -WindowStyle Hidden -PassThru
@@ -112,7 +115,7 @@ function Start-Session {
 
 function Start-Game {
     if (Get-Status) { Write-Output "A game already answers on $base (an agent's session, or the owner's game): use it, or game.ps1 stop first"; exit 1 }
-    $holder = @('-NoProfile', '-File', "`"$PSCommandPath`"", 'hold', '-Preset', $Preset, '-IdleMinutes', $IdleMinutes, '-WaitMinutes', $WaitMinutes, '-Port', $Port)
+    $holder = @('-NoProfile', '-File', "`"$PSCommandPath`"", 'hold', '-Preset', $Preset, '-IdleMinutes', $IdleMinutes, '-WaitMinutes', $WaitMinutes, '-Port', $Port, '-Resolution', $Resolution)
     if ($Window) { $holder += '-Window' }
     $hold = Start-Process powershell -ArgumentList $holder -WindowStyle Hidden -PassThru
     $deadline = (Get-Date).AddMinutes($WaitMinutes + 5)

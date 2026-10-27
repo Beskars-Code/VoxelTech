@@ -24,7 +24,7 @@ float CloudFadeStart;
 float CloudFadeEnd;
 
 /** Cells a ray walks at most. */
-#define CLOUD_MAX_CELLS 192
+#define CLOUD_MAX_CELLS 448
 /** How round a cloud's edges are, and how far inside its surface it turns solid (blocks). */
 #define CLOUD_ROUNDING 6.0
 #define CLOUD_SOFTNESS 3.5
