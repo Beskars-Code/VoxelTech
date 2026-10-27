@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "Widgets/SCompoundWidget.h"
 
-/** A thin bar filling from the left as something gets done, such as a craft, in the theme's progress color by default. */
+/** A thin bar filling from the left as something gets done, such as a craft, in the theme's progress color by default, over a dark track. */
 class VOXELTECH_API SVoxelProgressBar : public SCompoundWidget
 {
 public:

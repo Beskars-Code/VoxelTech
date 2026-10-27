@@ -68,14 +68,13 @@ void SVoxelTooltip::Construct(const FArguments& InArgs)
 	// Read every frame the tooltip is open, so pressing or letting go of Shift shows or hides the details at once.
 	const TAttribute<EVisibility> ForShift = TAttribute<EVisibility>::CreateLambda([this]() { return ShownIf(IsShiftDown() && !ShiftDetails().IsEmpty()); });
 	const TAttribute<EVisibility> ForShiftHint = TAttribute<EVisibility>::CreateLambda([this]() { return ShownIf(!IsShiftDown() && !ShiftDetails().IsEmpty()); });
-	// A tooltip draws in a window of its own, so there is no world behind it to blur.
+	// A tooltip draws in a window of its own, so there is no world behind it to blur: its plate is solid.
 	SToolTip::Construct(SToolTip::FArguments()
 		.BorderImage(FCoreStyle::Get().GetBrush("NoBrush"))
 		.TextMargin(FMargin(0.f))
 		[
 			SNew(SVoxelBevel)
 			.Style(EVoxelBevel::Raised)
-			.Fill(FVoxelTheme::TooltipFill())
 			.Padding(FMargin(Gap, FVoxelTheme::Px(FVoxelTheme::TextPaddingPixels) * 2.f))
 			[
 				SNew(SVerticalBox)
@@ -85,15 +84,15 @@ void SVoxelTooltip::Construct(const FArguments& InArgs)
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
-					SNew(STextBlock).Visibility(ShownIf(!AnyOfDebug.IsEmpty())).Text_Lambda([this]() { return TagLine(); }).TextStyle(&FVoxelTheme::SmallText())
+					SNew(STextBlock).Visibility(ShownIf(!AnyOfDebug.IsEmpty())).Text_Lambda([this]() { return TagLine(); }).TextStyle(&FVoxelTheme::BodyText())
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Gap)
 				[
-					SNew(STextBlock).Visibility(ForItem).Text(this, &SVoxelTooltip::Details).TextStyle(&FVoxelTheme::SmallText()).ColorAndOpacity(FVoxelTheme::FaintText())
+					SNew(STextBlock).Visibility(ForItem).Text(this, &SVoxelTooltip::Details).TextStyle(&FVoxelTheme::BodyText()).ColorAndOpacity(FVoxelTheme::FaintText())
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Gap)
 				[
-					SNew(STextBlock).Visibility(ForShift).Text_Lambda([this]() { return ShiftDetails(); }).TextStyle(&FVoxelTheme::SmallText()).ColorAndOpacity(FVoxelTheme::FaintText())
+					SNew(STextBlock).Visibility(ForShift).Text_Lambda([this]() { return ShiftDetails(); }).TextStyle(&FVoxelTheme::BodyText()).ColorAndOpacity(FVoxelTheme::FaintText())
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[

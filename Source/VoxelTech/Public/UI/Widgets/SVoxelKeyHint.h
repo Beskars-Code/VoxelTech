@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "Widgets/SCompoundWidget.h"
 
-/** A key and what it does, such as "R Recipes": the key's name on a light cap, then the action, in small text. */
+/** A key and what it does, such as "R Recipes": the key's name on a key cap, then the action in faint words. */
 class VOXELTECH_API SVoxelKeyHint : public SCompoundWidget
 {
 public:

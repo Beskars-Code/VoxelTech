@@ -159,7 +159,7 @@ TSharedRef<SWidget> SVoxelRecipeView::MakePager()
 		+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
 			SNew(STextBlock)
-			.TextStyle(&FVoxelTheme::BodyText())
+			.TextStyle(&FVoxelTheme::LabelText())
 			.Text_Lambda([this]() { return FText::Format(LOCTEXT("Page", "Recipe {0} / {1}"), Index + 1, Recipes.Num()); })
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
@@ -228,7 +228,8 @@ TSharedRef<SWidget> SVoxelRecipeView::MakeCard(const FVoxelRecipe& Recipe) const
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(Group, 0.f)
 				[
-					SNew(STextBlock).TextStyle(&FVoxelTheme::TitleText()).Text(FText::FromString(TEXT("→")))
+					// The words font: the title font (Silkscreen) has no arrow.
+					SNew(STextBlock).TextStyle(&FVoxelTheme::BodyText()).Text(FText::FromString(TEXT("→")))
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
@@ -238,7 +239,7 @@ TSharedRef<SWidget> SVoxelRecipeView::MakeCard(const FVoxelRecipe& Recipe) const
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, Group)
 			[
 				SNew(STextBlock)
-				.TextStyle(&FVoxelTheme::SmallText())
+				.TextStyle(&FVoxelTheme::BodyText())
 				.ColorAndOpacity(FVoxelTheme::FaintText())
 				.Text(FText::Format(LOCTEXT("ByHand", "By hand · {0} s · {1}"), FText::AsNumber(Recipe.Seconds), Shape))
 			]

@@ -52,11 +52,26 @@ void SVoxelItemSlot::Construct(const FArguments& InArgs)
 				.Style(EVoxelBevel::Inset)
 				[
 					SNew(SOverlay)
+					// What lights the slot sits under the item, so the icon and its count stay clear.
+					+ SOverlay::Slot()
+					[
+						SNew(SImage)
+						.Image(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
+						.ColorAndOpacity(FVoxelTheme::SelectedFill())
+						.Visibility_Lambda([Selected]() { return Selected.Get() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+					]
+					+ SOverlay::Slot()
+					[
+						SNew(SImage)
+						.Image(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
+						.ColorAndOpacity(FVoxelTheme::HoverFill())
+						.Visibility(this, &SVoxelItemSlot::HoverVisibility)
+					]
 					+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 					[
 						SNew(STextBlock)
 						.Text(InArgs._EmptyLabel)
-						.TextStyle(&FVoxelTheme::SmallText())
+						.TextStyle(&FVoxelTheme::TinyText())
 						.ColorAndOpacity(FVoxelTheme::FaintText())
 						.Visibility(this, &SVoxelItemSlot::EmptyLabelVisibility)
 					]
@@ -64,20 +79,13 @@ void SVoxelItemSlot::Construct(const FArguments& InArgs)
 					[
 						SNew(STextBlock)
 						.Text(InArgs._CornerLabel)
-						.TextStyle(&FVoxelTheme::SmallText())
+						.TextStyle(&FVoxelTheme::TinyText())
 						.ColorAndOpacity(FVoxelTheme::FaintText())
 						.Visibility(InArgs._CornerLabel.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible)
 					]
 					+ SOverlay::Slot()
 					[
 						BuildStack()
-					]
-					+ SOverlay::Slot()
-					[
-						SNew(SImage)
-						.Image(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
-						.ColorAndOpacity(FVoxelTheme::HoverOverlay())
-						.Visibility(this, &SVoxelItemSlot::HoverVisibility)
 					]
 				]
 			]
@@ -109,7 +117,7 @@ TSharedRef<SWidget> SVoxelItemSlot::BuildStack()
 			[
 				SNew(STextBlock)
 				.Text(this, &SVoxelItemSlot::CountText)
-				.TextStyle(&FVoxelTheme::BodyText())
+				.TextStyle(&FVoxelTheme::LabelText())
 				.ColorAndOpacity(FVoxelTheme::CountText())
 			]
 		];

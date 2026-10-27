@@ -3,11 +3,12 @@
 #include "Crafting/VoxelCraftingSubsystem.h"
 #include "Engine/World.h"
 #include "Items/VoxelItemsSubsystem.h"
+#include "Styling/CoreStyle.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/SVoxelBevel.h"
 #include "UI/Widgets/SVoxelProgressBar.h"
-#include "UI/Widgets/Controls/SVoxelTab.h"
 #include "Widgets/Images/SImage.h"
+#include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
@@ -19,6 +20,8 @@ void SVoxelCraftQueue::Construct(const FArguments& InArgs)
 	World = InArgs._World;
 	Items = InArgs._Items;
 	const float Gap = FVoxelTheme::Px(FVoxelTheme::GapPixels);
+	const float CancelSide = FVoxelTheme::Px(9.f);
+	const TSharedRef<bool> CancelHovered = MakeShared<bool>(false);
 	ChildSlot
 	[
 		SNew(SBox)
@@ -44,7 +47,7 @@ void SVoxelCraftQueue::Construct(const FArguments& InArgs)
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, FVoxelTheme::Px(FVoxelTheme::TextPaddingPixels))
 					[
-						SNew(STextBlock).TextStyle(&FVoxelTheme::SmallText()).AutoWrapText(true).Text_Lambda([this]() { return Line(); })
+						SNew(STextBlock).TextStyle(&FVoxelTheme::BodyText()).AutoWrapText(true).Text_Lambda([this]() { return Line(); })
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
@@ -53,9 +56,30 @@ void SVoxelCraftQueue::Construct(const FArguments& InArgs)
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(Gap, 0.f, 0.f, 0.f)
 				[
-					SNew(SVoxelTab)
-					.Label(LOCTEXT("Cancel", "x"))
-					.OnClicked(FSimpleDelegate::CreateLambda([this]() { CancelFirst(); }))
+					// A small cross with no button around it, faint until the pointer is on it.
+					SNew(SButton)
+					.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
+					.ContentPadding(0.f)
+					.OnHovered_Lambda([CancelHovered]() { *CancelHovered = true; })
+					.OnUnhovered_Lambda([CancelHovered]() { *CancelHovered = false; })
+					.OnClicked_Lambda([this]()
+					{
+						CancelFirst();
+						return FReply::Handled();
+					})
+					[
+						SNew(SBox)
+						.MinDesiredWidth(CancelSide)
+						.MinDesiredHeight(CancelSide)
+						.HAlign(HAlign_Center)
+						.VAlign(VAlign_Center)
+						[
+							SNew(STextBlock)
+							.Text(LOCTEXT("Cancel", "×"))
+							.TextStyle(&FVoxelTheme::LabelText())
+							.ColorAndOpacity_Lambda([CancelHovered]() { return *CancelHovered ? FVoxelTheme::Text() : FVoxelTheme::FaintText(); })
+						]
+					]
 				]
 			]
 		]

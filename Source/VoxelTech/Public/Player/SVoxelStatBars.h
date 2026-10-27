@@ -9,10 +9,10 @@ class UVoxelStatsSubsystem;
 class UWorld;
 
 /**
- * The player's stats as bars, one per stat in the player file's order: a bar in the stat's color filling to
- * value / max over a sunk track, with the stat's pixel icon inside at its left end and "75/100" small in the
- * middle. A bar's tooltip names its stat; a bar stays hidden until the server sent its value. Bars change only
- * when their stat does. Made before the server's definitions arrived (the HUD), the bars appear once they do.
+ * The player's stats as bars, one per stat in the player file's order: a bar (SVoxelStatBar) in the stat's color
+ * filling to value / max, with the stat's pixel icon in its middle and no number. A bar's tooltip names its stat; a
+ * bar stays hidden until the server sent its value. Bars change only when their stat does. Made before the server's
+ * definitions arrived (the HUD), the bars appear once they do.
  */
 class VOXELTECH_API SVoxelStatBars : public SCompoundWidget
 {
@@ -29,7 +29,6 @@ private:
 		FVoxelStatInfo Info;
 		/** Unset until the server sent it. */
 		TOptional<float> Value;
-		FText Text;
 		FVoxelIconBrush Icon;
 	};
 

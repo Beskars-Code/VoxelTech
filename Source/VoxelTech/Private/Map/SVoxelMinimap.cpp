@@ -14,6 +14,7 @@
 #include "Textures/SlateShaderResource.h"
 #include "UI/VoxelTheme.h"
 #include "UI/Widgets/SVoxelBevel.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
@@ -227,15 +228,20 @@ namespace
 
 void SVoxelMinimap::Construct(const FArguments& InArgs)
 {
-	// The frame's glass is what shows where no land is loaded: the map's texels are see-through there.
+	// The fill under the map is what shows where no land is loaded: the map's texels are see-through there.
 	ChildSlot
 	[
 		SNew(SVoxelBevel)
 		.Visibility(EVisibility::HitTestInvisible)
 		.Blur(true)
-		.Fill(FVoxelTheme::MinimapUnknown())
 		[
 			SNew(SOverlay)
+			+ SOverlay::Slot()
+			[
+				SNew(SImage)
+				.Image(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
+				.ColorAndOpacity(FVoxelTheme::MinimapUnknown())
+			]
 			+ SOverlay::Slot()
 			[
 				SNew(SVoxelMinimapView)
@@ -249,7 +255,7 @@ void SVoxelMinimap::Construct(const FArguments& InArgs)
 			[
 				SNew(STextBlock)
 				// Outlined: it reads over any land color.
-				.TextStyle(&FVoxelTheme::OutlinedSmallText())
+				.TextStyle(&FVoxelTheme::OutlinedLabelText())
 				.Text(LOCTEXT("North", "N"))
 			]
 		]

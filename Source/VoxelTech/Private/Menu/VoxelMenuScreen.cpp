@@ -37,12 +37,12 @@ namespace
 		return Chat && Chat->Send(TEXT("/newworld terra")) != 0;
 	}
 
-	TSharedRef<SWidget> Button(const TAttribute<FText>& Label, TFunction<void()> Clicked)
+	TSharedRef<SWidget> Button(const TAttribute<FText>& Label, TFunction<void()> Clicked, const TAttribute<bool>& Danger = false)
 	{
 		return SNew(SBox)
 			.WidthOverride(FVoxelTheme::Px(FVoxelTheme::MenuButtonPixels))
 			[
-				SNew(SVoxelTab).Label(Label).OnClicked(FSimpleDelegate::CreateLambda(MoveTemp(Clicked)))
+				SNew(SVoxelTab).Label(Label).Danger(Danger).OnClicked(FSimpleDelegate::CreateLambda(MoveTemp(Clicked)))
 			];
 	}
 }
@@ -126,7 +126,7 @@ TSharedRef<SWidget> FVoxelMenuScreen::BuildNewGameButton()
 		{
 			*Step = EStep::NotConnected;
 		}
-	});
+	}, TAttribute<bool>::CreateLambda([Step]() { return *Step == EStep::Armed; }));
 }
 
 bool FVoxelMenuScreen::HandleKey(const FKey& Key)

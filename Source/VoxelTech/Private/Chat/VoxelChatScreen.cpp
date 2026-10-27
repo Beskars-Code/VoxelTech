@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "UI/VoxelScreenSubsystem.h"
 #include "UI/VoxelTheme.h"
+#include "UI/Widgets/SVoxelBevel.h"
 #include "Widgets/Input/SEditableTextBox.h"
 
 #define LOCTEXT_NAMESPACE "VoxelChat"
@@ -33,17 +34,21 @@ TSharedRef<SWidget> FVoxelChatScreen::BuildContent()
 		.Open(true)
 		.Input()
 		[
-			SAssignNew(TextBox, SEditableTextBox)
-			.Text(FText::FromString(Start))
-			.Style(&FVoxelTheme::InputStyle())
-			.HintText(LOCTEXT("Hint", "Say something, or type / for commands"))
-			.OnTextCommitted_Lambda([WeakSelf = TWeakPtr<FVoxelScreen>(AsShared())](const FText& Text, ETextCommit::Type How)
-			{
-				if (const TSharedPtr<FVoxelScreen> Self = WeakSelf.Pin())
+			SNew(SVoxelBevel)
+			.Style(EVoxelBevel::Inset)
+			[
+				SAssignNew(TextBox, SEditableTextBox)
+				.Text(FText::FromString(Start))
+				.Style(&FVoxelTheme::InputStyle())
+				.HintText(LOCTEXT("Hint", "Say something, or type / for commands"))
+				.OnTextCommitted_Lambda([WeakSelf = TWeakPtr<FVoxelScreen>(AsShared())](const FText& Text, ETextCommit::Type How)
 				{
-					StaticCastSharedPtr<FVoxelChatScreen>(Self)->Commit(Text, How);
-				}
-			})
+					if (const TSharedPtr<FVoxelScreen> Self = WeakSelf.Pin())
+					{
+						StaticCastSharedPtr<FVoxelChatScreen>(Self)->Commit(Text, How);
+					}
+				})
+			]
 		];
 }
 
