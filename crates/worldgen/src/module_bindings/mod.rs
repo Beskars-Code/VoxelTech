@@ -51,6 +51,7 @@ pub mod forced_weather_type;
 pub mod game_mode_type;
 pub mod generated_column_table;
 pub mod generated_column_type;
+pub mod generated_orientation_type;
 pub mod generated_section_type;
 pub mod item_stack_table;
 pub mod item_stack_type;
@@ -65,6 +66,8 @@ pub mod new_map_table;
 pub mod new_map_type;
 pub mod operator_table;
 pub mod operator_type;
+pub mod orient_generated_reducer;
+pub mod oriented_cell_type;
 pub mod packed_section_type;
 pub mod packing_timer_type;
 pub mod place_block_reducer;
@@ -152,6 +155,7 @@ pub use forced_weather_type::ForcedWeather;
 pub use game_mode_type::GameMode;
 pub use generated_column_table::*;
 pub use generated_column_type::GeneratedColumn;
+pub use generated_orientation_type::GeneratedOrientation;
 pub use generated_section_type::GeneratedSection;
 pub use item_stack_table::*;
 pub use item_stack_type::ItemStack;
@@ -166,6 +170,8 @@ pub use new_map_table::*;
 pub use new_map_type::NewMap;
 pub use operator_table::*;
 pub use operator_type::Operator;
+pub use orient_generated_reducer::orient_generated;
+pub use oriented_cell_type::OrientedCell;
 pub use packed_section_type::PackedSection;
 pub use packing_timer_type::PackingTimer;
 pub use place_block_reducer::place_block;
@@ -269,6 +275,12 @@ pub enum Reducer {
         to_container: u64,
         to_slot: u32,
     },
+    OrientGenerated {
+        world_id: u32,
+        seed: u64,
+        patches: Vec<GeneratedOrientation>,
+        check_only: bool,
+    },
     PlaceBlock {
         x: i64,
         y: i64,
@@ -348,6 +360,7 @@ impl __sdk::Reducer for Reducer {
             Reducer::EmptyGrid => "empty_grid",
             Reducer::FillGrid { .. } => "fill_grid",
             Reducer::MoveStack { .. } => "move_stack",
+            Reducer::OrientGenerated { .. } => "orient_generated",
             Reducer::PlaceBlock { .. } => "place_block",
             Reducer::QuickMove { .. } => "quick_move",
             Reducer::RemoveBookmark { .. } => "remove_bookmark",
@@ -450,6 +463,17 @@ impl __sdk::Reducer for Reducer {
                 from_slot: from_slot.clone(),
                 to_container: to_container.clone(),
                 to_slot: to_slot.clone(),
+            }),
+            Reducer::OrientGenerated {
+                world_id,
+                seed,
+                patches,
+                check_only,
+            } => __sats::bsatn::to_vec(&orient_generated_reducer::OrientGeneratedArgs {
+                world_id: world_id.clone(),
+                seed: seed.clone(),
+                patches: patches.clone(),
+                check_only: check_only.clone(),
             }),
             Reducer::PlaceBlock {
                 x,

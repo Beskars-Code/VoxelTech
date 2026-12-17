@@ -15,10 +15,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
-#include "Sky/VoxelMoonComponent.h"
 #include "Sky/VoxelSkyCore.h"
 #include "Sky/VoxelSkySubsystem.h"
-#include "Sky/VoxelStarsComponent.h"
 #include "VoxelLightWorld.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVoxelSky, Log, All);
@@ -39,7 +37,9 @@ namespace
 	/** Exposure on the darkest night (stops) and its color saturation, so night stays night instead of being brightened back to day. */
 	TAutoConsoleVariable<float> NightExposure(TEXT("voxel.Sky.NightExposure"), -1.f,
 		TEXT("Exposure change in stops on the darkest night, so auto-exposure does not brighten night back to day."));
-	constexpr float NightSaturation = 0.75f;
+	constexpr float NightSaturation = 0.6f;
+	/** The picture's color at night, as shader packs paint moonlight: cooler and bluer (times each channel). */
+	const FLinearColor NightGain(0.88f, 0.94f, 1.08f);
 	/** The faint light from high above on any night (starlight and the night sky's glow), as a share of the sun's, so a moonless night is dark but readable. */
 	TAutoConsoleVariable<float> NightLightShare(TEXT("voxel.Sky.NightLight"), 0.012f,
 		TEXT("Light from high above at night, as a share of the sun's (a full moon adds 0.02), so a moonless night stays readable."));
@@ -47,6 +47,10 @@ namespace
 	 *  sides and undersides of things, not only their tops. Sky light levels keep it out of caves. */
 	TAutoConsoleVariable<float> NightSkyLight(TEXT("voxel.Sky.NightSkyLight"), 8.f,
 		TEXT("The open sky's ambient light at night, times the night's light, so the sides of things are not black at night."));
+	/** The night's share in the haze's light (GetDaylightColor) and its color: at night the haze glows far less than the
+	 *  open sky lights shade (raised so the sides of things are not black), and in the moon's blue. */
+	constexpr float NightHaze = 0.3f;
+	const FLinearColor NightHazeTint(0.55f, 0.65f, 1.f);
 	/** At a full lightning flash: the exposure added (in stops) and the open sky's extra light (times its own). */
 	constexpr float FlashExposure = 1.5f;
 	constexpr float FlashSkyLight = 6.f;
@@ -59,7 +63,7 @@ namespace
 	constexpr float NightSkyAngle = 40.f;
 	/** The smallest change of the night light's width (degrees) worth applying: each change rebuilds the light. */
 	constexpr float AngleStep = 1.f;
-	TAutoConsoleVariable<float> AmbientShare(TEXT("voxel.Sky.Ambient"), 0.25f,
+	TAutoConsoleVariable<float> AmbientShare(TEXT("voxel.Sky.Ambient"), 0.2f,
 		TEXT("The open sky's light on a surface under full sky light, as a share of the sun's: how bright shade is."));
 	TAutoConsoleVariable<float> BlockLightShare(TEXT("voxel.Sky.BlockLight"), 1.2f,
 		TEXT("Block light at level 15 (beside a torch) as a share of the sun's light."));
@@ -93,7 +97,7 @@ namespace
 	TAutoConsoleVariable<float> Bloom(TEXT("voxel.Sky.Bloom"), 1.1f,
 		TEXT("How strongly bright things (the sun, glints, lamps) glow (the post process bloom intensity)."));
 	TAutoConsoleVariable<float> Contrast(TEXT("voxel.Sky.Contrast"), 1.08f, TEXT("The picture's contrast (1 leaves it)."));
-	TAutoConsoleVariable<float> Saturation(TEXT("voxel.Sky.Saturation"), 1.12f, TEXT("The picture's color saturation in fair daylight (1 leaves it)."));
+	TAutoConsoleVariable<float> Saturation(TEXT("voxel.Sky.Saturation"), 1.f, TEXT("The picture's color saturation in fair daylight (1 leaves it)."));
 	/** The sun's height (sine) where dusk ends and where full daylight begins. */
 	constexpr float DuskEnd = -0.1f;
 	constexpr float DayStart = 0.15f;
@@ -167,13 +171,20 @@ namespace
 		return FMath::Lerp(FLinearColor::White, GoldenTint, FMath::Clamp(GoldenWarmth.GetValueOnGameThread(), 0.f, 1.f) * GoldenHourOf(Height));
 	}
 
-	/** The color of the sun's light through the air, brightest channel 1: nearly white high up, orange to red low down. */
-	FLinearColor SunTint(const USkyAtmosphereComponent& Atmosphere, const FVector& ToSun)
+	/** The share of the sun's light that comes through the air, with the golden hour's warmth: nearly white high up,
+	 *  dimmer and orange to red low down, read as if the sun stood at least LowestTintHeight high. */
+	FLinearColor SunThroughAir(const USkyAtmosphereComponent& Atmosphere, const FVector& ToSun)
 	{
 		const double Height = FMath::Max(ToSun.Z, LowestTintHeight);
 		const FVector Across = FVector(ToSun.X, ToSun.Y, 0.0).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 		const FVector Toward = Across * FMath::Sqrt(1.0 - Height * Height) + FVector::UpVector * Height;
-		const FLinearColor Through = FAtmosphereSetup(Atmosphere).GetTransmittanceAtGroundLevel(Toward) * GoldenOf(Height);
+		return FAtmosphereSetup(Atmosphere).GetTransmittanceAtGroundLevel(Toward) * GoldenOf(Height);
+	}
+
+	/** The color of the sun's light through the air, brightest channel 1: nearly white high up, orange to red low down. */
+	FLinearColor SunTint(const USkyAtmosphereComponent& Atmosphere, const FVector& ToSun)
+	{
+		const FLinearColor Through = SunThroughAir(Atmosphere, ToSun);
 		FLinearColor Tint = Through / FMath::Max(FMath::Max3(Through.R, Through.G, Through.B), UE_SMALL_NUMBER);
 		Tint.A = 1.f;
 		return Tint;
@@ -234,11 +245,12 @@ AVoxelSkyActor::AVoxelSkyActor()
 	Grade->Settings.bOverride_ColorSaturation = true;
 	Grade->Settings.bOverride_ColorContrast = true;
 	Grade->Settings.bOverride_BloomIntensity = true;
+	Grade->Settings.bOverride_ColorGain = true;
 	MoonLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("MoonLight"));
 	MoonLight->SetupAttachment(RootComponent);
 	MoonLight->SetMobility(EComponentMobility::Movable);
-	// The atmosphere's second light: the night's light from the moon and from high above, so the sky and clouds glow
-	// at night (NightLightOf); the moon disc draws the moon itself.
+	// The atmosphere's second light: the night's light from the moon and from high above, so the sky glows at night
+	// (NightLightOf); the sky drawing draws the moon itself.
 	MoonLight->bAtmosphereSunLight = true;
 	MoonLight->AtmosphereSunLightIndex = 1;
 	MoonLight->AtmosphereSunDiskColorScale = FLinearColor::Black;
@@ -246,11 +258,18 @@ AVoxelSkyActor::AVoxelSkyActor()
 	MoonLight->Temperature = MoonTemperature;
 	MoonLight->Intensity = 0.f;
 	MoonLight->CastShadows = false;
-	// The voxel lighting (Source/VoxelLightRendering) lights surfaces: Unreal's lights only light the sky and clouds.
+	// The voxel lighting (Source/VoxelLightRendering) lights surfaces: Unreal's lights only light the sky.
 	MoonLight->DiffuseScale = 0.f;
 	MoonLight->SpecularScale = 0.f;
 	Vault = CreateDefaultSubobject<USceneComponent>(TEXT("Vault"));
 	Vault->SetupAttachment(RootComponent);
+}
+
+void AVoxelSkyActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// The sky pass hooks the renderer: let go of it with the world, not when the actor is collected.
+	Drawing.Reset();
+	Super::EndPlay(EndPlayReason);
 }
 
 void AVoxelSkyActor::FindLevelSky(UWorld& World)
@@ -270,6 +289,8 @@ void AVoxelSkyActor::FindLevelSky(UWorld& World)
 		Sun->SetBloomTint(ShaftTint);
 		Sun->SetEnableLightShaftOcclusion(true);
 		Sun->SetOcclusionMaskDarkness(ShaftDarkness);
+		// The sky drawing draws the sun as a ball of cubes: the atmosphere keeps only the sun's light.
+		Sun->SetAtmosphereSunDiskColorScale(FLinearColor::Black);
 	}
 	if (const ASkyLight* Sky = FindFirst<ASkyLight>(World))
 	{
@@ -290,6 +311,7 @@ void AVoxelSkyActor::FindLevelSky(UWorld& World)
 	}
 	UE_LOG(LogVoxelSky, Log, TEXT("Sky: sun intensity %.2f, atmosphere %s"),
 		SunIntensity, Atmosphere.IsValid() ? TEXT("found") : TEXT("missing"));
+	Drawing = MakeUnique<FVoxelSkyDrawing>(World);
 }
 
 void AVoxelSkyActor::BeginDayAndNight(const FVoxelSkyCore& Core)
@@ -299,10 +321,10 @@ void AVoxelSkyActor::BeginDayAndNight(const FVoxelSkyCore& Core)
 	UMaterialInterface* DomeMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/CelestialVault/Materials/MI_CelestialVault.MI_CelestialVault"));
 	if (!Dome || !DomeMaterial)
 	{
-		UE_LOG(LogVoxelSky, Error, TEXT("Sky: CelestialVault's content is missing; is the CelestialVault plugin enabled? No moon or stars."));
+		UE_LOG(LogVoxelSky, Error, TEXT("Sky: CelestialVault's content is missing; is the CelestialVault plugin enabled? No Milky Way."));
 		return;
 	}
-	// A sky material (Is Sky) that draws the atmosphere and the sun's disc, with the Milky Way behind.
+	// A sky material (Is Sky) that draws the atmosphere, with the Milky Way behind.
 	DeepSky = NewObject<UStaticMeshComponent>(this, TEXT("DeepSky"));
 	DeepSky->SetStaticMesh(Dome);
 	UMaterialInstanceDynamic* DomeLook = UMaterialInstanceDynamic::Create(DomeMaterial, this);
@@ -316,19 +338,7 @@ void AVoxelSkyActor::BeginDayAndNight(const FVoxelSkyCore& Core)
 	DeepSky->SetupAttachment(Vault);
 	DeepSky->SetRelativeScale3D(FVector(VaultScale));
 	DeepSky->RegisterComponent();
-	Stars = NewObject<UVoxelStarsComponent>(this, TEXT("Stars"));
-	Stars->SetupAttachment(DeepSky);
-	Stars->RegisterComponent();
-	const int32 StarCount = Stars->Build();
-	for (int32 Index = 0; Index < Core.MoonCount(); ++Index)
-	{
-		UVoxelMoonComponent* Moon = NewObject<UVoxelMoonComponent>(this, *FString::Printf(TEXT("Moon%d"), Index));
-		if (!Moon->Setup()) { continue; }
-		Moon->SetupAttachment(RootComponent);
-		Moon->RegisterComponent();
-		Moons.Add(Moon);
-	}
-	UE_LOG(LogVoxelSky, Log, TEXT("Sky: %d stars, %d moons"), StarCount, Moons.Num());
+	UE_LOG(LogVoxelSky, Log, TEXT("Sky: day and night with %d moons"), Core.MoonCount());
 }
 
 void AVoxelSkyActor::SetPlanet(double RadiusMeters, double SeaLevel)
@@ -392,9 +402,9 @@ void AVoxelSkyActor::MeasureDaylight(const FVoxelSkyNow* Now)
 	DaylightColor = FLinearColor::White;
 	if (!Now) { return; }
 	// The sun's share in its color through the air, plus the night's: it fades from a sunset's red to the night's
-	// light without a dark gap between them.
+	// moonlit blue without a dark gap between them.
 	const FLinearColor Tint = Atmosphere.IsValid() ? SunTint(*Atmosphere, Now->Sun) : FLinearColor::White;
-	DaylightColor = Tint * SunlightOf(*Now) + FLinearColor::White * NightAmbientOf(*Now);
+	DaylightColor = Tint * SunlightOf(*Now) + NightHazeTint * (NightAmbientOf(*Now) * NightHaze);
 	DaylightColor.A = 1.f;
 }
 
@@ -409,10 +419,6 @@ void AVoxelSkyActor::Turn(const FVoxelSkyNow& Now, const FVector& Camera)
 	const FVector Meridian = (FVector::UpVector - Pole * FVector::DotProduct(Pole, FVector::UpVector)).GetSafeNormal();
 	const FVector Across = Meridian * FMath::Cos(Now.Turn) - FVector::ForwardVector * FMath::Sin(Now.Turn);
 	Vault->SetWorldRotation(FRotationMatrix::MakeFromXZ(Across, Pole).Rotator());
-	for (int32 Index = 0; Index < Moons.Num() && Index < Now.Moons.Num(); ++Index)
-	{
-		Moons[Index]->Show(Now.Moons[Index], Now.Sun, Camera);
-	}
 }
 
 void AVoxelSkyActor::PickLeadingLight(const FVoxelSkyNow& Now)
@@ -434,6 +440,8 @@ void AVoxelSkyActor::LightUp(const FVoxelSkyNow* Now, const FVoxelSkyWeather& We
 		+ GoldenExposure.GetValueOnGameThread() * Golden * (1.f - Gloom);
 	const float Vivid = Saturation.GetValueOnGameThread() * FMath::Lerp(1.f, DullestSaturation, Gloom) * FMath::Lerp(1.f, NightSaturation, Night);
 	Grade->Settings.ColorSaturation = FVector4(1.0, 1.0, 1.0, Vivid);
+	const FLinearColor Moonlit = FMath::Lerp(FLinearColor::White, NightGain, Night);
+	Grade->Settings.ColorGain = FVector4(Moonlit.R, Moonlit.G, Moonlit.B, 1.0);
 	Grade->Settings.ColorContrast = FVector4(1.0, 1.0, 1.0, Contrast.GetValueOnGameThread());
 	Grade->Settings.BloomIntensity = Bloom.GetValueOnGameThread();
 	const float Rays = GodRays.GetValueOnGameThread();
@@ -452,14 +460,24 @@ void AVoxelSkyActor::TintSky(const FVoxelSkyNow* Now, const FVoxelSkyWeather& We
 void AVoxelSkyActor::HandLight(const FVoxelSkyNow* Now, const FVoxelSkyWeather& Weather)
 {
 	FVoxelLightParams Params;
-	AimLight(Now, FMath::Lerp(1.f, StormLight, Weather.Darkness), Params);
+	const float Dimmed = FMath::Lerp(1.f, StormLight, Weather.Darkness);
+	AimLight(Now, Dimmed, Params);
 	Params.SkyAmbient = OpenSkyAmbient(Now, Weather);
 	Params.BlockLight = FLinearColor::White * SunIntensity * BlockLightShare.GetValueOnGameThread();
+	Params.Clouds = VoxelSkyCloudsOf(Now, Params, Weather);
 	if (UVoxelLightingSubsystem* Lighting = GetWorld() ? GetWorld()->GetSubsystem<UVoxelLightingSubsystem>() : nullptr)
 	{
 		Lighting->SetLightParams(Params);
 	}
 	ShareLight(Params);
+	if (Drawing)
+	{
+		FVoxelSkyLightNow Sky;
+		Sky.SunIntensity = SunIntensity;
+		Sky.Sunlight = Now && Atmosphere.IsValid() ? SunThroughAir(*Atmosphere, Now->Sun) * SunIntensity * Dimmed : FLinearColor::Black;
+		Sky.WorldToSky = FMatrix44f(FRotationMatrix(Vault->GetComponentRotation()).GetTransposed());
+		Drawing->Show(Now, Params, Sky, Weather);
+	}
 }
 
 void AVoxelSkyActor::AimLight(const FVoxelSkyNow* Now, float Dimmed, FVoxelLightParams& Params) const

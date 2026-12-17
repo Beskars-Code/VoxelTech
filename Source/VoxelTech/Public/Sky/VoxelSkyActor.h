@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Sky/VoxelSkyDrawing.h"
 #include "VoxelSkyActor.generated.h"
 
 struct FVoxelLightParams;
@@ -12,8 +13,6 @@ class UMaterialParameterCollection;
 class UPostProcessComponent;
 class USkyAtmosphereComponent;
 class UStaticMeshComponent;
-class UVoxelMoonComponent;
-class UVoxelStarsComponent;
 
 /** What the weather does to the sky this frame. */
 struct FVoxelSkyWeather
@@ -22,14 +21,21 @@ struct FVoxelSkyWeather
 	float Darkness = 0.f;
 	/** Lightning's light this frame, from 0 to 1. */
 	float Flash = 0.f;
+	/** How cloudy it is, from 0 (only fair-weather clouds) to 1 (a closed deck). */
+	float Clouds = 0.f;
+	/** The world's seed, which picks the clouds' pattern. */
+	uint32 Seed = 0;
+	/** The temperature where the camera is (the weather's scale: 0.3 is 0 C): the aurora shows over cold places. */
+	float Temperature = 0.5f;
 };
 
 /**
  * The sky the player sees, following the camera. Turns the level's sun, adds the moon as the
- * atmosphere's second light, the moons (UVoxelMoonComponent), the stars (UVoxelStarsComponent)
- * and CelestialVault's Milky Way dome, and owns the light levels and exposure: day and night from
- * the time, darkness and flashes from the weather. Unreal's lights only light the sky; the light on
- * the land goes to the voxel lighting (HandLight). Spawned and driven by UVoxelSkySubsystem.
+ * atmosphere's second light and CelestialVault's Milky Way dome, draws the sun and moons as balls
+ * of cubes, the stars, the aurora and the blocky clouds (FVoxelSkyDrawing), and owns the light
+ * levels and exposure: day and night from the time, darkness and flashes from the weather. Unreal's
+ * lights only light the sky; the light on the land goes to the voxel lighting (HandLight). Spawned
+ * and driven by UVoxelSkySubsystem.
  */
 UCLASS()
 class VOXELTECH_API AVoxelSkyActor : public AActor
@@ -38,11 +44,12 @@ class VOXELTECH_API AVoxelSkyActor : public AActor
 
 public:
 	AVoxelSkyActor();
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** Finds the level's sun, sky light and atmosphere and remembers how bright and placed they were made. */
 	void FindLevelSky(UWorld& World);
 
-	/** For a world with a day and night: the moons, the stars and the Milky Way appear. */
+	/** For a world with a day and night: the Milky Way appears (the sky drawing adds the moons and stars). */
 	void BeginDayAndNight(const FVoxelSkyCore& Core);
 
 	/** Shows one moment at the camera. Without Now (a world without a sky) the level's sun stays where it is. */
@@ -57,7 +64,8 @@ public:
 
 	/** How brightly the open sky lit things at the last Show, as a share of the day's: 1 by day, a little at night. */
 	float GetDaylight() const { return Daylight; }
-	/** That light in color: the sun's through the air (nearly white high up, red as it sets) plus the night's (white). */
+	/** The haze's light in color: the sun's through the air (nearly white high up, red as it sets) plus a share of the
+	 *  night's, in the moon's blue. */
 	const FLinearColor& GetDaylightColor() const { return DaylightColor; }
 
 private:
@@ -109,16 +117,13 @@ private:
 	UPROPERTY()
 	TObjectPtr<UPostProcessComponent> Grade;
 
-	/** Turns with the sky about its pole, carrying the Milky Way and the stars. */
+	/** Turns with the sky about its pole, carrying the Milky Way (and the drawn stars with it). */
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Vault;
 
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> DeepSky;
 
-	UPROPERTY()
-	TObjectPtr<UVoxelStarsComponent> Stars;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UVoxelMoonComponent>> Moons;
+	/** The sun and moons, stars, aurora and clouds the voxel sky pass draws. */
+	TUniquePtr<FVoxelSkyDrawing> Drawing;
 };

@@ -25,8 +25,8 @@ pub(crate) struct Run {
 }
 
 impl From<BlockRun> for Run {
-    fn from(BlockRun { bottom, top, number, part }: BlockRun) -> Self {
-        Self { bottom, top, block: block_key(number, part, Facing::Up) }
+    fn from(BlockRun { bottom, top, number, part, facing }: BlockRun) -> Self {
+        Self { bottom, top, block: block_key(number, part, facing) }
     }
 }
 
@@ -83,8 +83,8 @@ impl<'a> Source<'a> {
         if self.outside_world(x, z) {
             return Vec::new();
         }
-        let Surface { ground, water } = self.plan.surface_at(x, z);
-        [Some(ground), water].into_iter().flatten().map(Run::from).collect()
+        let Surface { ground, fluid } = self.plan.surface_at(x, z);
+        std::iter::once(ground).chain(fluid.into_iter().flatten()).map(Run::from).collect()
     }
 
     /// The real blocks of the trees and rocks whose blocks can fall in a coarse cell, the square from `(x0, z0)` that is

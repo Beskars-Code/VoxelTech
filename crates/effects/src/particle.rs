@@ -43,6 +43,7 @@ pub(crate) struct Particle {
     velocity: [f32; 3],
     age: f32,
     life: f32,
+    size_gain: f32,
     color: Rgb,
     spin_axis: [f32; 3],
     /// Radians per second.
@@ -62,7 +63,8 @@ impl Particle {
     pub(crate) fn spawn(emitter: usize, settings: &Emitter, shape: usize, spot: Spot, colors: &[Rgb], random: &mut Random) -> Self {
         let position = spot.place(std::array::from_fn(|axis| random.between(settings.from[axis], settings.to[axis])));
         let [slowest, fastest] = settings.velocity;
-        let velocity = spot.turn(std::array::from_fn(|axis| random.between(slowest[axis], fastest[axis])));
+        let [_, size_gain, velocity_gain] = settings.response.scales(spot.influence);
+        let velocity = spot.turn(std::array::from_fn(|axis| random.between(slowest[axis], fastest[axis]) * velocity_gain));
         let color = pick_color(&settings.colors, colors, random);
         let turn = random.between(0.0, TAU);
         Self {
@@ -72,6 +74,7 @@ impl Particle {
             velocity,
             age: 0.0,
             life: random.between(settings.lifetime[0], settings.lifetime[1]),
+            size_gain,
             color,
             spin_axis: random_axis(random),
             spin: random.between(-settings.spin, settings.spin).to_radians(),
@@ -170,7 +173,7 @@ impl Particle {
     /// How big each voxel of its shape is now, in block voxels.
     fn scale(&self, settings: &Emitter) -> f32 {
         let [birth, death] = settings.size;
-        birth + (death - birth) * self.progress()
+        (birth + (death - birth) * self.progress()) * self.size_gain
     }
 
     /// 0 at birth, 1 at death.

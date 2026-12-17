@@ -123,8 +123,11 @@ fn run(options: &Options) -> Result<(), String> {
     if !options.columns.is_empty() {
         for &(x, z) in &options.columns {
             let column = plan.column(x, z);
-            let water = column.water.map_or(String::new(), |level| format!(", water up to y={level}"));
-            println!("{x}, {z}: top block y={}, first air y={}{water}, {}", column.top, column.top + 1, plan.biomes()[column.biome].name);
+            let fluid = column.fluid.map_or(String::new(), |fluid| {
+                let material = entries.iter().find(|(_, number)| *number == fluid.body).map_or("fluid", |(id, _)| id.as_str());
+                format!(", {material} up to y={}", fluid.top)
+            });
+            println!("{x}, {z}: top block y={}, first air y={}{fluid}, {}", column.top, column.visible_top() + 1, plan.biomes()[column.biome].name);
         }
         return Ok(());
     }

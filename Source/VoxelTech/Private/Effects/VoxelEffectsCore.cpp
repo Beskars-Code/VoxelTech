@@ -39,7 +39,7 @@ void FVoxelEffectsCore::SetColumn(const FIntPoint& Chunk, const TArray<FVoxelEff
 	for (const FVoxelEffectSpot& Spot : Spots)
 	{
 		VtSpots.Add(VtEffectSpot{Spot.Block.X, Spot.Block.Y, Spot.Block.Z, Spot.Number, static_cast<uint8_t>(Spot.bAirBelow),
-			static_cast<uint8_t>(Spot.Facing)});
+			static_cast<uint8_t>(Spot.Facing), Spot.Height, static_cast<uint8_t>(Spot.bWaterfall), Spot.Influence});
 	}
 	vt_effects_set_column(Effects, Chunk.X, Chunk.Y, VtSpots.GetData(), VtSpots.Num());
 }
@@ -55,6 +55,11 @@ bool FVoxelEffectsCore::Play(const FString& Effect, const FVector& Block, uint16
 {
 	FVoxelBridgeStrings Strings;
 	return vt_effects_play(Effects, Strings.Add(Effect), Block.X, Block.Y, Block.Z, ColorsOf);
+}
+
+bool FVoxelEffectsCore::FluidContact(uint16 Number, const FVector& Surface, float Influence)
+{
+	return vt_effects_fluid_contact(Effects, Number, Surface.X, Surface.Y, Surface.Z, Influence);
 }
 
 TArray<FVoxelEffectShape> FVoxelEffectsCore::Shapes() const

@@ -13,8 +13,8 @@ pub const FAR_CAVE_DEPTH: i32 = 24;
 pub struct Surface {
     /// The highest ground block over the heights `0..=top`.
     pub ground: BlockRun,
-    /// The highest water block (ice where the biome freezes it) from the ground's top up to the water's, when water covers the ground.
-    pub water: Option<BlockRun>,
+    /// Fluid body and, when different, its frozen surface. Runs never overlap.
+    pub fluid: [Option<BlockRun>; 2],
 }
 
 impl ChunkColumns<'_> {
@@ -23,8 +23,8 @@ impl ChunkColumns<'_> {
     pub fn try_far_column_runs(&self, line: usize, max_runs: usize, work: &QueryWork<'_>) -> Option<Vec<BlockRun>> {
         if line >= super::SIDE * super::SIDE { return None; }
         let at = (self.origin.0 + (line % super::SIDE) as i64, self.origin.1 + (line / super::SIDE) as i64);
-        let (blocks, parts) = self.plan.compose_selected(at, 1, &self.features, Some(FAR_CAVE_DEPTH), work)?;
-        runs_for_column(&blocks, &part_cells(blocks.len(), &parts, work)?, 1, 0, max_runs, work)
+        let super::Composed { blocks, parts, facings } = self.plan.compose_selected(at, 1, &self.features, Some(FAR_CAVE_DEPTH), work)?;
+        runs_for_column(&blocks, &part_cells(blocks.len(), &parts, work)?, &facings, 1, 0, max_runs, work)
     }
 }
 
@@ -61,14 +61,14 @@ impl WorldPlan {
     pub fn surface_at(&self, x: i64, z: i64) -> Surface {
         let column = self.column(x, z);
         let block = |y: i32| self.block_at(&column, x, y, z);
-        let ground = BlockRun { bottom: 0, top: column.top + 1, number: block(column.top), part: 0 };
-        let water = column.water.map(|level| BlockRun { bottom: column.top + 1, top: level + 1, number: block(level), part: 0 });
-        Surface { ground, water }
+        let ground = BlockRun { bottom: 0, top: column.top + 1, number: block(column.top), part: 0, facing: content::Facing::Up };
+        let fluid = column.fluid.map_or([None; 2], |fluid| fluid.runs(column.top + 1));
+        Surface { ground, fluid }
     }
 
     /// The column at `at` composed from the `features` (those not reaching it change nothing).
     fn coarse_runs(&self, at: (i64, i64), features: &[PlacedFeature], max_runs: usize, work: &QueryWork<'_>) -> Option<Vec<BlockRun>> {
-        let (blocks, parts) = self.compose_selected(at, 1, features, Some(FAR_CAVE_DEPTH), work)?;
-        runs_for_column(&blocks, &part_cells(blocks.len(), &parts, work)?, 1, 0, max_runs, work)
+        let super::Composed { blocks, parts, facings } = self.compose_selected(at, 1, features, Some(FAR_CAVE_DEPTH), work)?;
+        runs_for_column(&blocks, &part_cells(blocks.len(), &parts, work)?, &facings, 1, 0, max_runs, work)
     }
 }

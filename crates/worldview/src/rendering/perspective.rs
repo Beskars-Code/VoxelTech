@@ -76,9 +76,14 @@ impl Ground {
             let (x, z) = sample.view.block_at(px, py);
             let floor = (0..=column.top).rev().find(|&y| plan.block_at(column, x, y, z) != AIR).unwrap_or(0);
             let color = colors.top(plan.block_at(column, x, floor, z)).unwrap_or([0, 0, 0]);
-            let water = column.water.filter(|&level| level >= floor);
-            heights.push(f64::from(water.unwrap_or(floor)) / step);
-            tops.push(if water.is_some() { mix(color, WATER, 0.8) } else { color });
+            let fluid = column.fluid.filter(|fluid| fluid.top >= floor);
+            heights.push(f64::from(fluid.map_or(floor, |fluid| fluid.top)) / step);
+            let color = match fluid {
+                Some(fluid) if plan.is_water(&fluid) => mix(color, WATER, 0.8),
+                Some(fluid) => colors.top(fluid.surface).unwrap_or(color),
+                None => color,
+            };
+            tops.push(color);
         }
         let at = |px: isize, py: isize| heights[(py.clamp(0, size as isize - 1) as usize) * size + px.clamp(0, size as isize - 1) as usize];
         let colors = (0..size * size)

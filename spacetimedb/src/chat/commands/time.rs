@@ -11,7 +11,7 @@ use crate::sky::{advance_clock, clock_offset, sky_of, utc};
 pub const TIME: Command = Command {
     name: "time",
     usage: "[set <sunrise|noon|sunset|midnight|hh:mm> | moon <new|first|full|last>]",
-    about: "tells the time and the moon's phase; set jumps forward to that time, moon to the next time that moon is best seen, everywhere (cheats)",
+    about: "tells the time and the moon's phase; set jumps forward to that time, moon to the next midnight with that moon phase, everywhere (cheats)",
     for_operators: false,
     run: time,
 };
@@ -60,7 +60,7 @@ fn seconds_until_time(clock: &Clock, when: &str) -> Result<f64, String> {
     Ok(clock.plan.until(clock.now, clock.offset, time))
 }
 
-/// Seconds to the next moment the first moon is best seen in a phase (`SkyPlan::until_phase`).
+/// Seconds to the next midnight whose first moon is in a phase (`SkyPlan::until_phase`).
 fn seconds_until_moon(clock: &Clock, phase: &str) -> Result<f64, String> {
     let index = match phase.to_lowercase().as_str() {
         "new" => 0,

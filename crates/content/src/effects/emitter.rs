@@ -6,6 +6,7 @@
 use serde::Deserialize;
 
 use super::shape::ShapeFile;
+use super::EmitterResponse;
 use crate::model::{ModelDefinition, Rgb, VOXELS_PER_SIDE, parse_hex};
 use crate::world::check::require;
 
@@ -63,6 +64,8 @@ pub(crate) struct EmitterFile {
     lands: bool,
     #[serde(default)]
     needs_air_below: bool,
+    #[serde(default)]
+    response: EmitterResponse,
 }
 
 #[derive(Deserialize)]
@@ -135,6 +138,7 @@ pub struct Emitter {
     pub lands: bool,
     /// Plays only from blocks with air right below them.
     pub needs_air_below: bool,
+    pub response: EmitterResponse,
 }
 
 impl EmitterFile {
@@ -162,6 +166,7 @@ impl EmitterFile {
             glow: self.glow,
             lands: self.lands,
             needs_air_below: self.needs_air_below,
+            response: self.response.check()?,
         })
     }
 

@@ -32,7 +32,16 @@ namespace
 		TEXT("1 traces shadows at half resolution and blends them up along depth; 0 traces every pixel."),
 		ECVF_RenderThreadSafe | ECVF_Scalability);
 	TAutoConsoleVariable<int32> CVarDebug(TEXT("voxel.Light.Debug"), 0,
-		TEXT("0 off; shows instead of the lit scene: 1 the traced shadow, 2 sky light level, 3 block light levels, 4 ambient light only, 5 direct light only."),
+		TEXT("0 off; shows instead of the lit scene: 1 the traced shadow, 2 sky light level, 3 block light levels, 4 ambient light only, 5 direct light only, 6 how open face corners are."),
+		ECVF_RenderThreadSafe);
+	TAutoConsoleVariable<float> CVarCornerShade(TEXT("voxel.Light.CornerShade"), 0.35f,
+		TEXT("What a closed face corner keeps of the sky and block light, as Minecraft's smooth lighting darkens corners (1 turns it off)."),
+		ECVF_RenderThreadSafe);
+	TAutoConsoleVariable<float> CVarCornerShadeSun(TEXT("voxel.Light.CornerShadeSun"), 0.7f,
+		TEXT("What a closed face corner keeps of the sun's or moon's light (1 leaves it)."),
+		ECVF_RenderThreadSafe);
+	TAutoConsoleVariable<float> CVarCloudShade(TEXT("voxel.Light.CloudShade"), 0.65f,
+		TEXT("How much of the sun's or moon's light a cloud takes where its way crosses one (0: clouds cast no shade)."),
 		ECVF_RenderThreadSafe);
 
 	/** Light spreads one level per pass: 15 passes carry a full light from its block to darkness. */
@@ -176,6 +185,15 @@ namespace
 			SHADER_PARAMETER(uint32, CasterCount)
 			SHADER_PARAMETER(FIntVector, CasterGridMin)
 			SHADER_PARAMETER(float, CasterTop)
+			SHADER_PARAMETER(float, CloudShadeBottom)
+			SHADER_PARAMETER(float, CloudShadeThickness)
+			SHADER_PARAMETER(float, CloudShadeCellSize)
+			SHADER_PARAMETER(float, CloudShadeCoverage)
+			SHADER_PARAMETER(float, CloudShadeStrength)
+			SHADER_PARAMETER(uint32, CloudShadeSeed)
+			SHADER_PARAMETER(FIntPoint, CloudShadeCameraCell)
+			SHADER_PARAMETER(FVector2f, CloudShadeCameraInCell)
+			SHADER_PARAMETER(float, CloudShadeCameraHeight)
 		END_SHADER_PARAMETER_STRUCT()
 	};
 
@@ -202,6 +220,8 @@ namespace
 			SHADER_PARAMETER(FUintVector2, ShadowSize)
 			SHADER_PARAMETER(FUintVector2, ViewMin)
 			SHADER_PARAMETER(uint32, DebugMode)
+			SHADER_PARAMETER(float, CornerDarkest)
+			SHADER_PARAMETER(float, DirectCornerDarkest)
 			RENDER_TARGET_BINDING_SLOTS()
 		END_SHADER_PARAMETER_STRUCT()
 	};
@@ -407,6 +427,18 @@ namespace
 		Parameters->CasterCount = Casters.Count;
 		Parameters->CasterGridMin = In.Frame.CasterGridMin;
 		Parameters->CasterTop = In.Frame.CasterTop;
+		const FVoxelSkyClouds& Clouds = In.Frame.Params.Clouds;
+		const FVector Camera = In.View.ViewMatrices.GetViewOrigin();
+		const FVoxelSkyCloudPlace Place = VoxelSkyCloudPlace(Clouds, Camera);
+		Parameters->CloudShadeBottom = Clouds.Bottom;
+		Parameters->CloudShadeThickness = Clouds.Thickness;
+		Parameters->CloudShadeCellSize = FMath::Max(Clouds.CellSize, 1.f);
+		Parameters->CloudShadeCoverage = Clouds.Coverage;
+		Parameters->CloudShadeStrength = FMath::Clamp(CVarCloudShade.GetValueOnRenderThread(), 0.f, 1.f);
+		Parameters->CloudShadeSeed = Clouds.Seed;
+		Parameters->CloudShadeCameraCell = Place.Cell;
+		Parameters->CloudShadeCameraInCell = Place.InCell;
+		Parameters->CloudShadeCameraHeight = static_cast<float>(Camera.Z / 100.0);
 		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("VoxelLight.Shadow %ux%u", Size.X, Size.Y), ERDGPassFlags::Compute,
 			TShaderMapRef<FShadowCS>(In.Shaders), Parameters, FComputeShaderUtils::GetGroupCount(FIntPoint(Size.X, Size.Y), 8));
 		return {Shadow, Scale, Size};
@@ -431,6 +463,8 @@ namespace
 		Parameters->ShadowSize = Shadow.Size;
 		Parameters->ViewMin = FUintVector2(In.Rect.Min.X, In.Rect.Min.Y);
 		Parameters->DebugMode = static_cast<uint32>(FMath::Max(Debug, 0));
+		Parameters->CornerDarkest = FMath::Clamp(CVarCornerShade.GetValueOnRenderThread(), 0.f, 1.f);
+		Parameters->DirectCornerDarkest = FMath::Clamp(CVarCornerShadeSun.GetValueOnRenderThread(), 0.f, 1.f);
 		Parameters->RenderTargets[0] = FRenderTargetBinding(SceneColor, ERenderTargetLoadAction::ELoad);
 		// Adds to the emissive light the base pass wrote; the debug views replace it.
 		FRHIBlendState* Blend = Debug > 0 ? TStaticBlendState<CW_RGB>::GetRHI() : TStaticBlendState<CW_RGB, BO_Add, BF_One, BF_One>::GetRHI();

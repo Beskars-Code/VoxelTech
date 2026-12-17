@@ -44,6 +44,8 @@ pub struct Source {
     pub colors: Arc<[Rgb]>,
     /// Whether the block right below it is air.
     pub air_below: bool,
+    /// Local source activity, from zero (the unchanged emitter) to one (its response gains).
+    pub influence: f32,
 }
 
 /// How a placed block sits in its cell: the way it faces, and how far its effects move from where its
@@ -69,6 +71,7 @@ impl Pose {
 pub(crate) struct Spot {
     corner: [f64; 3],
     pose: Pose,
+    influence: f32,
 }
 
 impl Spot {
@@ -131,19 +134,20 @@ impl Effects {
 
     /// Replaces the ambient effects of a chunk column: what each block in it plays.
     pub fn set_column(&mut self, column: [i32; 2], sources: &[(EffectRef, Source)]) {
+        let mut previous: HashMap<_, _> = self.columns.remove(&column).unwrap_or_default().into_iter()
+            .map(|source| ((source.emitter, source.spot.corner.map(f64::to_bits)), source.owed)).collect();
         let mut ambient = Vec::new();
         for (effect, source) in sources {
             for emitter in self.library.effects[effect.0].clone() {
                 if self.library.emitters[emitter].needs_air_below && !source.air_below {
                     continue;
                 }
-                let spot = Spot { corner: source.block.map(f64::from), pose: source.pose };
-                ambient.push(Ambient { emitter, spot, colors: source.colors.clone(), owed: self.random.unit() });
+                let spot = Spot { corner: source.block.map(f64::from), pose: source.pose, influence: source.influence };
+                let owed = previous.remove(&(emitter, spot.corner.map(f64::to_bits))).unwrap_or_else(|| self.random.unit());
+                ambient.push(Ambient { emitter, spot, colors: source.colors.clone(), owed });
             }
         }
-        if ambient.is_empty() {
-            self.columns.remove(&column);
-        } else {
+        if !ambient.is_empty() {
             self.columns.insert(column, ambient);
         }
     }
@@ -152,12 +156,19 @@ impl Effects {
     /// Steady streams only play from blocks near the camera (`set_column`), so an effect
     /// that plays on and on plays nothing here: false.
     pub fn play(&mut self, effect: EffectRef, block: [f64; 3], colors: &[Rgb]) -> bool {
+        self.play_with_influence(effect, block, colors, 0.0)
+    }
+
+    /// Plays bursts with this source's bounded activity, without changing the shared effect.
+    pub fn play_with_influence(&mut self, effect: EffectRef, block: [f64; 3], colors: &[Rgb], influence: f32) -> bool {
         let mut played = false;
         for emitter in self.library.effects[effect.0].clone() {
             let Spawn::Burst(count) = self.library.emitters[emitter].spawn else { continue };
             played = true;
+            let rate = self.library.emitters[emitter].response.scales(influence)[0];
+            let count = (count as f32 * rate).ceil().min(MOST_PER_SHAPE as f32) as usize;
             for _ in 0..count {
-                self.spawn(emitter, Spot { corner: block, pose: Pose::UPRIGHT }, colors);
+                self.spawn(emitter, Spot { corner: block, pose: Pose::UPRIGHT, influence }, colors);
             }
         }
         played
@@ -220,7 +231,7 @@ type Due = (usize, Spot, Arc<[Rgb]>);
 fn owe_particles(ambient: &mut [Ambient], emitters: &[Emitter], seconds: f32, room: usize, due: &mut Vec<Due>) {
     for source in ambient {
         let Spawn::PerSecond(rate) = emitters[source.emitter].spawn else { continue };
-        source.owed += rate * seconds;
+        source.owed += rate * emitters[source.emitter].response.scales(source.spot.influence)[0] * seconds;
         let whole = source.owed.floor();
         source.owed -= whole;
         let count = (whole as usize).min(room.saturating_sub(due.len()));

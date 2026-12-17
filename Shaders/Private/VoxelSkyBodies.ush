@@ -1,0 +1,133 @@
+// The sun and moons as balls of cubes, as far away as the sky: every ray to one is parallel, so a pixel's place on the
+// body's disc picks a ray through a small grid of cells, turned a little so three faces of each cube show. The sun's
+// cubes glow by themselves; a moon's are gray rock (some darker, its craters) lit from one side, so the lit share of
+// the ball is its phase. A glow surrounds each. Include after VoxelSkyCommon.ush.
+
+#pragma once
+
+/** Per body: toward it (Unreal axes) and its half width (radians); its light and its glow's share of it; toward what
+ *  lights it (zero for the sun) and how far the glow reaches in its half widths; its seed and whether it shines. */
+float4 BodyDirections[MAX_BODIES];
+float4 BodyLights[MAX_BODIES];
+float4 BodyTowardLights[MAX_BODIES];
+uint4 BodyKinds[MAX_BODIES];
+uint BodyCount;
+
+/** Cells from the center to the edge of the sun's ball and of a moon's. */
+#define SUN_CELLS 7
+#define MOON_CELLS 6
+
+/** How a body is seen: right and up across the sky, toward it, and the turn from that view frame (x right, y up, z back
+ *  toward the camera) into the ball's own, tipped toward the camera and turned aside so its cubes show their tops and a
+ *  side. */
+struct FBodyView
+{
+	float3 Right;
+	float3 Up;
+	float3 Toward;
+	float3x3 Turn;
+	int Cells;
+};
+
+float3x3 BallTurn(float Spin)
+{
+	const float Tip = radians(24.0);
+	const float Turn = radians(36.0) + Spin;
+	const float3x3 AboutX = float3x3(1, 0, 0, 0, cos(Tip), -sin(Tip), 0, sin(Tip), cos(Tip));
+	const float3x3 AboutY = float3x3(cos(Turn), 0, sin(Turn), 0, 1, 0, -sin(Turn), 0, cos(Turn));
+	return mul(AboutY, AboutX);
+}
+
+/** The sun turns slowly about its own axis; moons keep one face toward the camera. */
+FBodyView ViewBody(uint Index, float Seconds)
+{
+	const bool bSun = BodyKinds[Index].y != 0;
+	FBodyView View;
+	View.Toward = BodyDirections[Index].xyz;
+	View.Right = normalize(abs(View.Toward.z) < 0.99 ? cross(float3(0, 0, 1), View.Toward) : float3(1, 0, 0));
+	View.Up = cross(View.Toward, View.Right);
+	View.Turn = BallTurn(bSun ? Seconds * 0.02 : 0.0);
+	View.Cells = bSun ? SUN_CELLS : MOON_CELLS;
+	return View;
+}
+
+/** A world direction in the ball's own frame. */
+float3 InBall(FBodyView View, float3 World)
+{
+	return mul(View.Turn, float3(dot(World, View.Right), dot(World, View.Up), -dot(World, View.Toward)));
+}
+
+bool BallHolds(int3 Cell, int Cells)
+{
+	const float3 Center = float3(Cell) + 0.5;
+	return all(Cell >= -Cells) && all(Cell < Cells) && dot(Center, Center) <= (Cells - 0.25) * (Cells - 0.25);
+}
+
+/** Walks a ray (in cells, ball axes) through the ball's grid: whether it meets a cube, the cube, and the face's normal. */
+bool MeetBall(float3 Start, float3 Way, int Cells, out int3 Cell, out float3 Normal)
+{
+	FSkyWalk Walk = StartSkyWalk(Start, Way, 0);
+	Normal = 0;
+	[loop]
+	for (int Walked = 0; Walked < 6 * Cells; ++Walked)
+	{
+		Normal = -float3(Walk.Step * StepSkyWalk(Walk));
+		if (BallHolds(Walk.Cell, Cells)) { break; }
+	}
+	Cell = Walk.Cell;
+	return BallHolds(Cell, Cells);
+}
+
+uint CubeHash(int3 Cell, uint Seed)
+{
+	return SkyHash((uint(Cell.x + 64) | (uint(Cell.y + 64) << 8) | (uint(Cell.z + 64) << 16)) ^ Seed);
+}
+
+/** A sun cube's face: glowing, brighter on the faces toward the upper left, some warmer. */
+float3 SunFace(uint Index, FBodyView View, int3 Cell, float3 Normal)
+{
+	const uint Hash = CubeHash(Cell, BodyKinds[Index].x);
+	const float3 Lamp = mul(View.Turn, normalize(float3(-0.4, 0.6, 0.7)));
+	const float Tone = (0.6 + 0.4 * saturate(dot(Normal, Lamp))) * (0.9 + 0.2 * SkyBits(Hash, 0));
+	const float3 Warmth = lerp(float3(1.0, 1.0, 1.0), float3(1.0, 0.78, 0.45), SkyBits(Hash, 16) * 0.6);
+	return BodyLights[Index].rgb * Warmth * Tone;
+}
+
+/** A moon cube's face: gray rock, darker in the craters, lit from where its phase puts the sun, with a faint glow on
+ *  its dark side. */
+float3 MoonFace(uint Index, FBodyView View, int3 Cell, float3 Normal)
+{
+	const uint Hash = CubeHash(Cell, BodyKinds[Index].x);
+	const float Rock = 0.8 * (SkyBits(Hash, 0) < 0.22 ? 0.6 : 1.0) * (0.92 + 0.16 * SkyBits(Hash, 16));
+	const float Lit = saturate(dot(Normal, InBall(View, BodyTowardLights[Index].xyz)));
+	return BodyLights[Index].rgb * Rock * (Lit + 0.025);
+}
+
+/** The light one body adds in a direction (Unreal axes, unit): its glow around it, or the face of the cube the
+ *  direction meets. */
+float3 BodyLight(uint Index, float3 Way, float Seconds)
+{
+	const float Radius = BodyDirections[Index].w;
+	const float Cosine = dot(Way, BodyDirections[Index].xyz);
+	if (Cosine <= 0 || Radius <= 0) { return 0; }
+	const float Beyond = max(acos(min(Cosine, 1.0)) - Radius, 0.0);
+	const float3 Glow = BodyLights[Index].rgb * BodyLights[Index].w * exp(-Beyond / max(Radius * BodyTowardLights[Index].w, 1e-5));
+	if (Beyond > Radius * 0.05) { return Glow; }
+	const FBodyView View = ViewBody(Index, Seconds);
+	const float2 OnDisc = float2(dot(Way, View.Right), dot(Way, View.Up)) / (Cosine * tan(Radius));
+	int3 Cell;
+	float3 Normal;
+	if (!MeetBall(mul(View.Turn, float3(OnDisc * View.Cells, 2.0 * View.Cells)), mul(View.Turn, float3(0, 0, -1)), View.Cells, Cell, Normal)) { return Glow; }
+	return BodyKinds[Index].y != 0 ? SunFace(Index, View, Cell, Normal) : MoonFace(Index, View, Cell, Normal);
+}
+
+/** All the bodies' light in a direction. */
+float3 BodiesLight(float3 Way, float Seconds)
+{
+	float3 Sum = 0;
+	for (uint Index = 0; Index < BodyCount; ++Index)
+	{
+		Sum += BodyLight(Index, Way, Seconds);
+	}
+	return Sum;
+}

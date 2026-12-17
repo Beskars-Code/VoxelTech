@@ -48,6 +48,9 @@ struct FVoxelGameOptions
 	UPROPERTY()
 	bool bEffects = true;
 
+	UPROPERTY()
+	bool bShowHud = true;
+
 	/** What the look-at panel shows, "debug", "friendly" or "off": voxel.Hud.LookInfo. */
 	UPROPERTY()
 	FString LookInfo = TEXT("debug");

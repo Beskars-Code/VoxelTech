@@ -15,6 +15,7 @@ mod greedy;
 mod light;
 mod mesh_data;
 mod part;
+mod rotation;
 mod section;
 
 use std::collections::HashMap;
@@ -32,6 +33,7 @@ pub use mesh_data::MeshData;
 pub use part::{mesh_creature_part, mesh_part};
 pub use section::PADDED_SIDE;
 use section::Section;
+use rotation::AxisRotation;
 pub use atlases::VoxelAtlas;
 
 /// A section's meshes. `solid` (opaque blocks) gives collision; `cutout`
@@ -54,6 +56,7 @@ pub struct SectionMeshes {
 /// atlas tiles of their faces.
 pub struct Mesher {
     shapes: Vec<Option<BlockShape>>,
+    oriented: HashMap<(u16, AxisRotation), BlockShape>,
     atlas: TileAtlas,
     details_atlas: DetailsAtlas,
     voxel_atlas: VoxelAtlas,
@@ -66,29 +69,34 @@ impl Mesher {
     pub fn new(content: &Content, palette: impl IntoIterator<Item = (u16, String)>) -> Result<Self, String> {
         let variants = variants_by_id(content);
         let mut shapes: Vec<Option<BlockShape>> = Vec::new();
+        let mut oriented = HashMap::new();
         let mut tile_base = 0;
         let mut detail_tile_base = 0;
+        let mut bake = |variant: &Variant, block: &BlockType, rotation| {
+            let shape = BlockShape::new(variant, block, tile_base, detail_tile_base, rotation);
+            tile_base += 6;
+            detail_tile_base += 6 * u32::from(shape.details.is_some());
+            shape
+        };
         for (number, variant_id) in palette {
             let slot = usize::from(number);
             if shapes.len() <= slot {
                 shapes.resize_with(slot + 1, || None);
             }
             if let Some(&(variant, block)) = variants.get(variant_id.as_str()) {
-                let shape = BlockShape::new(variant, block, tile_base, detail_tile_base);
-                tile_base += 6;
-                if shape.details.is_some() {
-                    detail_tile_base += 6;
+                shapes[slot] = Some(bake(variant, block, AxisRotation::Upright));
+                for &rotation in AxisRotation::extra_for(block.rotation) {
+                    oriented.insert((number, rotation), bake(variant, block, rotation));
                 }
-                shapes[slot] = Some(shape);
             }
         }
-        let mut in_tile_order: Vec<&BlockShape> = shapes.iter().flatten().collect();
+        let mut in_tile_order: Vec<&BlockShape> = shapes.iter().flatten().chain(oriented.values()).collect();
         in_tile_order.sort_by_key(|shape| shape.tile(direction::DIRECTIONS[0]));
         let (coarse, coarse_tiles) = coarse::Profiles::new(&shapes, tile_base)?;
         let voxel_atlas = VoxelAtlas::new(&in_tile_order);
         let details_atlas = DetailsAtlas::new(&in_tile_order);
         let atlas = TileAtlas::new(in_tile_order.into_iter(), &coarse_tiles);
-        Ok(Self { shapes, atlas, details_atlas, voxel_atlas, coarse })
+        Ok(Self { shapes, oriented, atlas, details_atlas, voxel_atlas, coarse })
     }
 
     /// A packed-axis face (-X,+X,-Y,+Y,-Z,+Z). Models use their oriented part's coverage projection;
@@ -96,7 +104,7 @@ impl Mesher {
     /// Standing models use their canonical turn; per-position random plant turns are not included.
     pub fn coarse_face(&self, number: u16, part: u16, facing: Facing, face: u8) -> Option<CoarseFace> {
         let direction = coarse::direction(face)?;
-        let shape = self.shape(number)?;
+        let shape = self.oriented_shape(number, facing)?;
         shape.footprint.offset(part, facing)?;
         if shape.plant.is_some() || shape.is_see_through() {
             return self.coarse.face(number, part, facing, face, shape.plant.is_some());
@@ -124,7 +132,11 @@ impl Mesher {
 
     /// The average color seen looking down on a palette entry, or `None` for air.
     pub fn top_color(&self, number: u16) -> Option<[u8; 3]> {
-        self.shape(number).map(|shape| unpack(shape.face_color(direction::DIRECTIONS[2])))
+        self.top_color_facing(number, Facing::Up)
+    }
+
+    pub fn top_color_facing(&self, number: u16, facing: Facing) -> Option<[u8; 3]> {
+        self.oriented_shape(number, facing).map(|shape| unpack(shape.face_color(direction::DIRECTIONS[2])))
     }
 
     /// The average color seen from the side (east) of a palette entry, or `None` for air.
@@ -136,11 +148,22 @@ impl Mesher {
     /// taken from its six neighbors (`PADDED_SIDE` cubed, x fastest, then z,
     /// then y; 0 where a neighbor is missing).
     pub fn mesh(&self, padded_blocks: &[u16]) -> SectionMeshes {
+        self.mesh_with_facings(padded_blocks, &[])
+    }
+
+    /// Meshes oriented cells. Facings are a dense padded array in the same order as the blocks,
+    /// or empty for an upright section.
+    pub fn mesh_with_facings(&self, padded_blocks: &[u16], padded_facings: &[u8]) -> SectionMeshes {
         assert_eq!(padded_blocks.len(), PADDED_SIDE.pow(3), "a padded section has 17 by 17 by 17 blocks");
-        let section = Section { mesher: self, blocks: padded_blocks };
+        assert!(padded_facings.is_empty() || padded_facings.len() == padded_blocks.len(), "facings match the padded blocks");
+        let section = Section { mesher: self, blocks: padded_blocks, facings: padded_facings };
         let mut flat = flat::mesh_flat(&section);
         let liquid = fluid::mesh_fluids(&section, &mut flat);
         SectionMeshes { solid: flat.solid, cutout: flat.cutout, lit: flat.lit, details: flat.details, liquid }
+    }
+
+    fn oriented_shape(&self, number: u16, facing: Facing) -> Option<&BlockShape> {
+        self.oriented.get(&(number, AxisRotation::from_facing(facing))).or_else(|| self.shape(number))
     }
 
     /// A plant's voxel mesh (grass, flowers), centered on its block's bottom face:

@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "Gameplay/VoxelGameplaySubsystem.h"
+#include "Player/VoxelAbilitiesSubsystem.h"
 #include "Player/VoxelStatsSubsystem.h"
 #include "UI/VoxelIconsSubsystem.h"
 #include "UI/VoxelTheme.h"
@@ -35,7 +36,13 @@ void SVoxelStatBars::Build()
 	{
 		Rows.AddDefaulted_GetRef().Info = Info;
 	}
-	const TSharedRef<SVerticalBox> Bars = SNew(SVerticalBox);
+	const TWeakObjectPtr<UWorld> WeakWorld = World;
+	const TSharedRef<SVerticalBox> Bars = SNew(SVerticalBox)
+		.Visibility_Lambda([WeakWorld]()
+		{
+			const UVoxelAbilitiesSubsystem* Abilities = WeakWorld.IsValid() ? WeakWorld->GetSubsystem<UVoxelAbilitiesSubsystem>() : nullptr;
+			return Abilities && Abilities->IsCreative() ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible;
+		});
 	for (int32 Index = 0; Index < Rows.Num(); ++Index)
 	{
 		Bars->AddSlot().AutoHeight().Padding(0.f, Index > 0 ? FVoxelTheme::Px(FVoxelTheme::StatRowGapPixels) : 0.f, 0.f, 0.f)[MakeRow(Index)];

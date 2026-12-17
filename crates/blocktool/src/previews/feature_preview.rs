@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use content::{Content, Rgb};
+use content::{Content, Facing, Rgb};
 use picture::Voxels;
 use worldgen::generate::{AIR, Palette, Part, sample_feature};
 
@@ -53,12 +53,12 @@ pub fn write_feature_png(content: &Content, id: &str, path: &Path) -> Result<(),
 /// The feature's blocks over the ground plate, in the generator's order:
 /// carved blocks (pools) over anything, soft ones (leaves) only into air, then
 /// solid ones over anything.
-fn scene(content: &Content, variants: &[String], blocks: &[(i64, i32, i64, u16, Part)]) -> Scene {
-    let reach = blocks.iter().map(|&(x, _, z, _, _)| x.abs().max(z.abs())).max().unwrap_or(0) + PLATE_MARGIN;
+fn scene(content: &Content, variants: &[String], blocks: &[(i64, i32, i64, u16, Part, Facing)]) -> Scene {
+    let reach = blocks.iter().map(|&(x, _, z, _, _, _)| x.abs().max(z.abs())).max().unwrap_or(0) + PLATE_MARGIN;
     let mut colors = ground_plate(reach);
     let mut average = HashMap::new();
     for pass in Part::ORDER {
-        for &(x, y, z, block, part) in blocks.iter().filter(|block| block.4 == pass) {
+        for &(x, y, z, block, part, _) in blocks.iter().filter(|block| block.4 == pass) {
             let at = (x, i64::from(y), z);
             if !part.writes_over(if colors.contains_key(&at) { 1 } else { AIR }) {
                 continue;

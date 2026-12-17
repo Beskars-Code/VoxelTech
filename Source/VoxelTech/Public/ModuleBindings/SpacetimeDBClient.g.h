@@ -25,6 +25,7 @@
 #include "ModuleBindings/Reducers/EmptyGrid.g.h"
 #include "ModuleBindings/Reducers/FillGrid.g.h"
 #include "ModuleBindings/Reducers/MoveStack.g.h"
+#include "ModuleBindings/Reducers/OrientGenerated.g.h"
 #include "ModuleBindings/Reducers/PlaceBlock.g.h"
 #include "ModuleBindings/Reducers/QuickMove.g.h"
 #include "ModuleBindings/Reducers/RemoveBookmark.g.h"
@@ -51,6 +52,7 @@
 #include "ModuleBindings/Types/FacingType.g.h"
 #include "ModuleBindings/Types/ForcedWeatherType.g.h"
 #include "ModuleBindings/Types/GeneratedColumnType.g.h"
+#include "ModuleBindings/Types/GeneratedOrientationType.g.h"
 #include "ModuleBindings/Types/ItemStackType.g.h"
 #include "ModuleBindings/Types/NewMapType.g.h"
 #include "ModuleBindings/Types/OperatorType.g.h"
@@ -185,6 +187,7 @@ enum class EReducerTag : uint8
     EmptyGrid,
     FillGrid,
     MoveStack,
+    OrientGenerated,
     PlaceBlock,
     QuickMove,
     RemoveBookmark,
@@ -208,7 +211,7 @@ public:
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
     EReducerTag Tag = static_cast<EReducerTag>(0);
 
-    TVariant<FAddBookmarkArgs, FAttackCreatureArgs, FBackfillGeneratedColumnsArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FDropItemArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSetWorldSeedArgs, FSpawnCreatureArgs, FSplitStackArgs, FSubmitColumnsArgs, FSyncContentArgs, FUseBucketArgs> Data;
+    TVariant<FAddBookmarkArgs, FAttackCreatureArgs, FBackfillGeneratedColumnsArgs, FBreakBlockArgs, FCancelCraftArgs, FClearSectionsArgs, FCraftGridArgs, FCreativeClearArgs, FCreativeTakeArgs, FDropItemArgs, FEmptyGridArgs, FFillGridArgs, FMoveStackArgs, FOrientGeneratedArgs, FPlaceBlockArgs, FQuickMoveArgs, FRemoveBookmarkArgs, FReportLocationArgs, FSendChatArgs, FSetSpawnArgs, FSetWorldSeedArgs, FSpawnCreatureArgs, FSplitStackArgs, FSubmitColumnsArgs, FSyncContentArgs, FUseBucketArgs> Data;
 
     // Optional metadata
     UPROPERTY(BlueprintReadOnly, Category = "SpacetimeDB")
@@ -422,6 +425,22 @@ public:
     {
         ensureMsgf(IsMoveStack(), TEXT("Reducer does not hold MoveStack!"));
         return Data.Get<FMoveStackArgs>();
+    }
+
+    static FReducer OrientGenerated(const FOrientGeneratedArgs& Value)
+    {
+        FReducer Out;
+        Out.Tag = EReducerTag::OrientGenerated;
+        Out.Data.Set<FOrientGeneratedArgs>(Value);
+        Out.ReducerName = TEXT("orient_generated");
+        return Out;
+    }
+
+    FORCEINLINE bool IsOrientGenerated() const { return Tag == EReducerTag::OrientGenerated; }
+    FORCEINLINE FOrientGeneratedArgs GetAsOrientGenerated() const
+    {
+        ensureMsgf(IsOrientGenerated(), TEXT("Reducer does not hold OrientGenerated!"));
+        return Data.Get<FOrientGeneratedArgs>();
     }
 
     static FReducer PlaceBlock(const FPlaceBlockArgs& Value)
@@ -647,6 +666,8 @@ public:
             return GetAsFillGrid() == Other.GetAsFillGrid();
         case EReducerTag::MoveStack:
             return GetAsMoveStack() == Other.GetAsMoveStack();
+        case EReducerTag::OrientGenerated:
+            return GetAsOrientGenerated() == Other.GetAsOrientGenerated();
         case EReducerTag::PlaceBlock:
             return GetAsPlaceBlock() == Other.GetAsPlaceBlock();
         case EReducerTag::QuickMove:
@@ -851,6 +872,19 @@ private:
     UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
     static FMoveStackArgs GetAsMoveStack(const FReducer& Reducer) {
         return Reducer.GetAsMoveStack();
+    }
+
+    UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
+    static FReducer OrientGenerated(const FOrientGeneratedArgs& Value) {
+        return FReducer::OrientGenerated(Value);
+    }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static bool IsOrientGenerated(const FReducer& Reducer) { return Reducer.IsOrientGenerated(); }
+
+    UFUNCTION(BlueprintPure, Category = "SpacetimeDB|Reducer")
+    static FOrientGeneratedArgs GetAsOrientGenerated(const FReducer& Reducer) {
+        return Reducer.GetAsOrientGenerated();
     }
 
     UFUNCTION(BlueprintCallable, Category = "SpacetimeDB|Reducer")
@@ -1703,6 +1737,23 @@ public:
 
     bool InvokeMoveStack(const FReducerEventContext& Context, const UMoveStackReducer* Args);
     bool InvokeMoveStackWithArgs(const FReducerEventContext& Context, const FMoveStackArgs& Args);
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(
+        FOrientGeneratedHandler,
+        const FReducerEventContext&, Context,
+        uint32, WorldId,
+        uint64, Seed,
+        const TArray<FGeneratedOrientationType>&, Patches,
+        bool, CheckOnly
+    );
+    // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
+    FOrientGeneratedHandler OnOrientGenerated;
+
+    // NOTE: Not exposed to Blueprint because uint32, uint64 types are not Blueprint-compatible
+    void OrientGenerated(const uint32 WorldId, const uint64 Seed, const TArray<FGeneratedOrientationType>& Patches, const bool CheckOnly);
+
+    bool InvokeOrientGenerated(const FReducerEventContext& Context, const UOrientGeneratedReducer* Args);
+    bool InvokeOrientGeneratedWithArgs(const FReducerEventContext& Context, const FOrientGeneratedArgs& Args);
 
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_SixParams(
         FPlaceBlockHandler,

@@ -124,6 +124,11 @@ TSharedPtr<FVoxelTerrainCore, ESPMode::ThreadSafe> FVoxelTerrainCore::Create(
 
 void FVoxelTerrainCore::ReadBlock(uint16 Number)
 {
+	const VtFluid Fluid = vt_terrain_fluid(Terrain, Number);
+	if (Fluid.family != 0)
+	{
+		Fluids.Add(Number, {Fluid.family, Fluid.amount, Fluid.falling != 0, Fluid.contact != 0, Fluid.waterfall != 0, Fluid.spacing, Fluid.interval});
+	}
 	KeepMesh(Number, vt_terrain_plant_mesh(Terrain, Number), PlantMeshes);
 	KeepMesh(Number, vt_terrain_wall_mesh(Terrain, Number), WallMeshes);
 	const VtLight Light = vt_terrain_light(Terrain, Number);
@@ -160,7 +165,9 @@ FString FVoxelTerrainCore::HomeWorldType() const
 FVoxelCachedSectionMeshes FVoxelTerrainCore::MeshSection(const TArray<uint16>& PaddedBlocks, const TArray<EFacingType>& Facings, const TArray<uint16>& CellParts) const
 {
 	check(PaddedBlocks.Num() == PaddedSide * PaddedSide * PaddedSide);
-	const VtChunkMeshes Raw = vt_terrain_mesh(Terrain, PaddedBlocks.GetData());
+	check(Facings.Num() == PaddedBlocks.Num());
+	static_assert(sizeof(EFacingType) == sizeof(uint8));
+	const VtChunkMeshes Raw = vt_terrain_mesh(Terrain, PaddedBlocks.GetData(), reinterpret_cast<const uint8*>(Facings.GetData()));
 	FVoxelCachedSectionMeshes Meshes;
 	Meshes.Solid = ToCachedMesh(Raw.solid);
 	Meshes.Cutout = ToCachedMesh(Raw.cutout);
@@ -184,10 +191,11 @@ void FVoxelTerrainCore::FindSpots(const TArray<uint16>& PaddedBlocks, const TArr
 		if (!CellParts.IsEmpty() && CellParts[Index] != 0) { continue; }
 		const FIntVector Block(Index % SectionBlocks, Index / (SectionBlocks * SectionBlocks), (Index / SectionBlocks) % SectionBlocks);
 		const int32 Padded = (Block.X + 1) + PaddedSide * ((Block.Z + 1) + PaddedSide * (Block.Y + 1));
-		const EFacingType Facing = Facings.IsEmpty() ? EFacingType::Up : Facings[Index];
+		const EFacingType Facing = Facings[Padded];
 		const uint16 Number = PaddedBlocks[Padded];
 		const bool bLit = ShinesFrom(Number, Block, PaddedBlocks[Padded + PaddedSide * PaddedSide], LitFluidPatches);
 		AddSpot({Number, Block, Facing, Parts(Number) == 1}, PaddedBlocks[Padded - PaddedSide * PaddedSide] == 0, bLit, OutSpots);
+		AddFluidSpots(Number, Block, Padded, PaddedBlocks, OutSpots);
 	}
 }
 
@@ -217,10 +225,99 @@ void FVoxelTerrainCore::AddSpot(const FVoxelBlockSpot& Spot, bool bAirBelow, boo
 	{
 		OutSpots.Lights.Add(Spot);
 	}
-	if (AmbientEffects.Contains(Spot.Number))
+	if (AmbientEffects.Contains(Spot.Number) && !Fluids.Contains(Spot.Number))
 	{
 		OutSpots.EffectSpots.Add({Spot.Number, Spot.Block, bAirBelow, Spot.Facing});
 	}
+}
+
+const FVoxelFluid* FVoxelTerrainCore::Fluid(uint16 Number) const
+{
+	return Fluids.Find(Number);
+}
+
+void FVoxelTerrainCore::FluidHeights(const uint16* Cells, const FIntVector& Block, float* Out) const
+{
+	const int32 Coordinates[] = {Block.X, Block.Y, Block.Z};
+	vt_terrain_fluid_heights(Terrain, Cells, Coordinates, Out);
+}
+
+void FVoxelTerrainCore::AddFluidSpots(uint16 Number, const FIntVector& Block, int32 Padded, const TArray<uint16>& Blocks, FVoxelSectionSpots& Out) const
+{
+	const FVoxelFluid* Info = Fluid(Number);
+	if (!Info) { return; }
+	AddFluidSurface(Number, Block, Padded, Blocks, Out);
+	AddFluidImpact(Number, *Info, Block, Padded, Blocks, Out);
+}
+
+void FVoxelTerrainCore::AddFluidSurface(uint16 Number, const FIntVector& Block, int32 Padded, const TArray<uint16>& Blocks, FVoxelSectionSpots& Out) const
+{
+	constexpr int32 Layer = PaddedSide * PaddedSide;
+	if (Blocks[Padded + Layer] != 0 || !AmbientEffects.Contains(Number)) { return; }
+	uint16 Cells[18];
+	for (int32 Index = 0; Index < 18; ++Index)
+	{
+		Cells[Index] = Blocks[Padded + Index % 3 - 1 + (Index / 3 % 3 - 1) * PaddedSide + (Index / 9) * Layer];
+	}
+	float Heights[4];
+	FluidHeights(Cells, Block, Heights);
+	Out.EffectSpots.Add({Number, Block, false, EFacingType::Up, (Heights[0] + Heights[3]) * 0.5f - 30.f / 31.f, false});
+}
+
+namespace
+{
+	bool IsFallingColumn(const FVoxelFluid& Fluid, const FVoxelFluid* Upper)
+	{
+		if (!Fluid.bWaterfall || !Fluid.bFalling) { return false; }
+		if (!Upper) { return false; }
+		return Upper->Family == Fluid.Family && Upper->bFalling;
+	}
+
+	bool IsImpactPool(const FVoxelFluid& Fluid, const FVoxelFluid& Lower)
+	{
+		return Lower.Family == Fluid.Family && !Lower.bFalling;
+	}
+}
+
+bool FVoxelTerrainCore::IsOpenPool(const FVoxelFluid& Info, int32 Padded, const TArray<uint16>& Blocks) const
+{
+	const FVoxelFluid* Neighbor = Fluid(Blocks[Padded]);
+	if (!Neighbor) { return false; }
+	return IsImpactPool(Info, *Neighbor) && Blocks[Padded + PaddedSide * PaddedSide] == 0;
+}
+
+TOptional<float> FVoxelTerrainCore::ImpactSurface(const FVoxelFluid& Info, int32 Padded, const TArray<uint16>& Blocks) const
+{
+	const int32 Sides[] = {-1, 1, -PaddedSide, PaddedSide};
+	bool bOpen = false;
+	for (int32 Offset : Sides)
+	{
+		if (IsOpenPool(Info, Padded + Offset, Blocks)) { return 1.f; }
+		bOpen |= Blocks[Padded + Offset] == 0;
+	}
+	if (!bOpen) { return {}; }
+	return 0.f;
+}
+
+TOptional<float> FVoxelTerrainCore::ImpactHeight(const FVoxelFluid& Info, uint16 Below, float OpenSurface) const
+{
+	const FVoxelFluid* Lower = Fluid(Below);
+	if (Lower)
+	{
+		return IsImpactPool(Info, *Lower) ? TOptional<float>(0.f) : TOptional<float>();
+	}
+	if (Below == 0 || IsPlant(Below)) { return {}; }
+	return OpenSurface;
+}
+
+void FVoxelTerrainCore::AddFluidImpact(uint16 Number, const FVoxelFluid& Info, const FIntVector& Block, int32 Padded, const TArray<uint16>& Blocks, FVoxelSectionSpots& Out) const
+{
+	constexpr int32 Layer = PaddedSide * PaddedSide;
+	if (!IsFallingColumn(Info, Fluid(Blocks[Padded + Layer]))) { return; }
+	const TOptional<float> Surface = ImpactSurface(Info, Padded, Blocks);
+	if (!Surface) { return; }
+	const TOptional<float> Height = ImpactHeight(Info, Blocks[Padded - Layer], *Surface);
+	if (Height) { Out.EffectSpots.Add({Number, Block, false, EFacingType::Up, *Height, true}); }
 }
 
 bool FVoxelFacing::IsSide(EFacingType Facing)
@@ -278,9 +375,9 @@ bool FVoxelTerrainCore::IsSeeThrough(uint16 Number) const
 	return vt_terrain_is_see_through(Terrain, Number);
 }
 
-TOptional<FColor> FVoxelTerrainCore::TopColor(uint16 Number) const
+TOptional<FColor> FVoxelTerrainCore::TopColor(uint16 Number, EFacingType Facing) const
 {
-	const VtTopColor Top = vt_terrain_top_color(Terrain, Number);
+	const VtTopColor Top = vt_terrain_top_color(Terrain, Number, static_cast<uint8>(Facing));
 	if (!Top.found)
 	{
 		return {};
@@ -330,6 +427,15 @@ UTexture2D* FVoxelTerrainCore::CreateSurfaceTexture() const
 {
 	return CreateTileTexture(TEXT("VoxelSurfaceAtlas"), vt_terrain_atlas(Terrain),
 		[this](uint32 Level) { return vt_terrain_surface_atlas_mip(Terrain, Level); }, false);
+}
+
+UTexture2D* FVoxelTerrainCore::CreateAppearanceTexture() const
+{
+	VtAtlas Layout = vt_terrain_atlas(Terrain);
+	Layout.tile_texels = 1;
+	Layout.mip_count = 1;
+	return CreateTileTexture(TEXT("VoxelFluidAppearance"), Layout,
+		[this](uint32) { return vt_terrain_appearance_pixels(Terrain); }, false);
 }
 
 UTexture2D* FVoxelTerrainCore::CreateDetailsSurfaceTexture() const

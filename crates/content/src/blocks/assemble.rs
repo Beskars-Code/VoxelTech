@@ -46,7 +46,7 @@ pub(crate) fn assemble(
     let mut parsed: BTreeMap<BlockId, (String, BlockFile)> = BTreeMap::new();
     let mut fluids: BTreeMap<BlockId, Fluid> = BTreeMap::new();
     let blocks = files.into_iter().map(|(label, text)| (read_block_file(&text).map(|file| (file, None)), label));
-    let fluid_blocks = fluid_files.into_iter().map(|(label, text)| (read_fluid_file(&text).map(|(file, fluid)| (file, Some(fluid))), label));
+    let fluid_blocks = fluid_files.into_iter().map(|(label, text)| (read_fluid_file(&text, effects).map(|(file, fluid)| (file, Some(fluid))), label));
     for (read, label) in blocks.chain(fluid_blocks) {
         let (file, fluid) = read.map_err(|message| ContentError::new(&label, message))?;
         let id = BlockId::parse(&file.id).map_err(|message| ContentError::new(&label, message))?;
@@ -81,6 +81,7 @@ fn build_block(
     };
     let liquid = fluid.is_some();
     let (opaque, passable) = check_kind(file, liquid)?;
+    check_connections(file, opaque, liquid)?;
     if opaque {
         variants.iter().try_for_each(check_full_cube)?;
     } else {
@@ -96,11 +97,13 @@ fn build_block(
     let light = file.light.as_ref().map(|light| light.check(&shared.palette, drawn_from_voxels)).transpose()?;
     let effects = file.effects.check(effects, liquid)?;
     let placement = file.placement.as_ref().map(|placement| placement.check(file.plant, footprint)).transpose()?;
+    check_rotation(file, opaque, liquid)?;
     let icon_animation = file.icon.as_ref().map(|icon| icon.check(light.as_ref())).transpose()?;
     Ok(BlockType {
         id: id.clone(),
         name: file.name.clone(),
         opaque,
+        connects: file.connects,
         fluid: fluid.cloned(),
         plant: file.plant,
         passable,
@@ -108,12 +111,36 @@ fn build_block(
         hardness,
         blends_with,
         random_rotation: file.random_rotation,
+        rotation: file.rotation,
         light,
         effects,
         placement,
         icon_animation,
         variants,
     })
+}
+
+fn check_connections(file: &BlockFile, opaque: bool, liquid: bool) -> Result<(), String> {
+    if !file.connects {
+        return Ok(());
+    }
+    if opaque || file.plant || liquid {
+        return Err("'connects' is for see-through terrain blocks, not solid blocks, plants or fluids".to_string());
+    }
+    Ok(())
+}
+
+fn check_rotation(file: &BlockFile, opaque: bool, liquid: bool) -> Result<(), String> {
+    if file.rotation == super::rotation::BlockRotation::Fixed {
+        return Ok(());
+    }
+    if !opaque || liquid || file.placement.is_some() {
+        return Err("'rotation' is for solid full blocks without hanging placement rules".to_string());
+    }
+    if file.random_rotation {
+        return Err("'rotation' and 'random_rotation' cannot be combined".to_string());
+    }
+    Ok(())
 }
 
 /// The block's variants: the whole block when the file lists none.

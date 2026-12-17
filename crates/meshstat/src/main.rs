@@ -179,7 +179,7 @@ fn generate(plan: &WorldPlan, center: (i32, i32), radius: i32) -> HashMap<(i32, 
     let mut sections = HashMap::new();
     for chunk_z in center.1 - radius..=center.1 + radius {
         for chunk_x in center.0 - radius..=center.0 + radius {
-            for GeneratedSection { chunk_x, chunk_z, level, mut blocks, parts } in plan.generate_chunk(chunk_x, chunk_z) {
+            for GeneratedSection { chunk_x, chunk_z, level, mut blocks, parts, .. } in plan.generate_chunk(chunk_x, chunk_z) {
                 // The game draws a plant taking several cells (tall grass) once, from its first cell; its other
                 // cells hide no faces, like air, so counting them as air changes no other number.
                 for part in parts {

@@ -12,6 +12,8 @@
 #define KIND_SHAPE 2
 /** Sky light far away (outside the spread levels) between a column's sky top and its ground: under leaves, moderately lit. */
 #define UNDER_LEAVES_LEVEL 11
+/** How many columns sideways the far sky light looks for open sky (FallbackSkyLevel). */
+#define FALLBACK_REACH 5
 
 Texture3D<uint> Blocks;
 Texture2D<uint> ColumnTops;
@@ -76,6 +78,7 @@ uint BlockWord(uint Number, uint Word)
 uint KindOf(uint Word0) { return Word0 & 0xFF; }
 uint FilterOf(uint Word0) { return (Word0 >> 8) & 0xFF; }
 uint3 EmitOf(uint Word0, uint Word1) { return uint3((Word0 >> 16) & 0xFF, (Word0 >> 24) & 0xFF, Word1 & 0xFF); }
+bool StopsSkyOf(uint Word1) { return ((Word1 >> 8) & 0xFF) != 0; }
 
 /** Whether a partial block's cell (8 by 8 by 8 over the block) is filled. */
 bool ShapeCell(uint Number, int3 Cell)
@@ -101,13 +104,30 @@ uint OpenSkyLevel(int3 World)
 	return World.y >= SkyTopAt(World.xz) ? 15u : 0u;
 }
 
-/** Sky light where no level was spread (outside the window): full above the sky top, moderate under leaves above the
- *  ground, dark below the ground. */
-uint FallbackSkyLevel(int3 World)
+/** How a column alone lights a cell in it: full above its sky top, moderate under leaves above its ground, dark below
+ *  its ground. */
+int ColumnSkyLevel(int3 World)
 {
 	const uint2 Tops = TopsAt(World.xz);
-	const uint UnderLeaves = World.y >= (int)Tops.y ? UNDER_LEAVES_LEVEL : 0u;
-	return World.y >= (int)Tops.x ? 15u : UnderLeaves;
+	const int UnderLeaves = World.y >= (int)Tops.y ? UNDER_LEAVES_LEVEL : 0;
+	return World.y >= (int)Tops.x ? 15 : UnderLeaves;
+}
+
+/** Sky light where no level was spread (outside the window): its column's, or what reaches it sideways from the columns
+ *  up to FALLBACK_REACH away, one level less per column, as spread light would come in under an overhang or into a
+ *  groove of a cliff. Air deeper in stays dark (caves). */
+uint FallbackSkyLevel(int3 World)
+{
+	int Level = ColumnSkyLevel(World);
+	[loop]
+	for (int Distance = 1; Distance <= FALLBACK_REACH && Level < 15 - Distance; ++Distance)
+	{
+		Level = max(Level, ColumnSkyLevel(World + int3(Distance, 0, 0)) - Distance);
+		Level = max(Level, ColumnSkyLevel(World - int3(Distance, 0, 0)) - Distance);
+		Level = max(Level, ColumnSkyLevel(World + int3(0, 0, Distance)) - Distance);
+		Level = max(Level, ColumnSkyLevel(World - int3(0, 0, Distance)) - Distance);
+	}
+	return (uint)Level;
 }
 
 /** A walk along a ray through a grid of unit cells, one cell at a time: the cell, how far along the ray each axis's

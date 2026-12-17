@@ -115,6 +115,8 @@ void UVoxelBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		return;
 	}
 	const float BodyYaw = Core->Animate(*Animator, ShownEntity, DeltaTime, ObserveOwner(), Placements);
+	const FVoxelEntityInfo Info = Core->EntityInfo(ShownEntity);
+	LiquidContact.Update(*GetWorld(), GetOwner()->GetActorLocation(), Info.Width, Info.Height, DeltaTime);
 	// Tipping over, it rolls onto its side about the point between its feet, raised so its side rests on the ground.
 	SetWorldRotation(FRotator(0.f, BodyYaw, 90.f * Tip));
 	const float HalfWidth = Core->EntityInfo(ShownEntity).Width / 2.f;

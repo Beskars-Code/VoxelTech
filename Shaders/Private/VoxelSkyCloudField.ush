@@ -1,0 +1,20 @@
+// Which cells of the blocky cloud layer hold a cloud: a pure function of the cell (in the wind-carried pattern), the
+// world's seed and the weather's coverage, so the sky pass and the voxel lighting's shadows (clouds shading the ground)
+// agree, and every player sees the same clouds. Include after VoxelSkyCommon.ush.
+
+#pragma once
+
+/** How patchy the pattern is: patches a few cells wide, with smaller bumps on their edges. */
+float CloudValue(int2 Cell, uint Seed)
+{
+	return 0.72 * SkyCellNoise(Cell, 4, Seed) + 0.28 * SkyCellNoise(Cell, 2, Seed + 1u);
+}
+
+/** Whether a cell holds a cloud at a coverage (the share of cells holding one: 0 none, 1 all). The value spreads around
+ *  0.5, so coverage maps onto its middle; a full coverage closes the deck. */
+bool CloudHolds(int2 Cell, uint Seed, float Coverage)
+{
+	if (Coverage <= 0) { return false; }
+	if (Coverage >= 0.999) { return true; }
+	return CloudValue(Cell, Seed) < lerp(0.22, 0.86, Coverage);
+}

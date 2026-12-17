@@ -7,22 +7,12 @@
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Horizon/VoxelHorizonSubsystem.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Sky/VoxelSkySubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVoxelWeather, Log, All);
 
 namespace
 {
-	/** The engine cloud material's controls (/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud). */
-	const FName Coverage(TEXT("Cloud_GlobalCoverage"));
-	const FName Density(TEXT("Cloud_GlobalDensity"));
-	const FName Storm(TEXT("StormClouds"));
-	/** Coverage from scattered clouds to a closed deck, and the material's own density. */
-	TAutoConsoleVariable<float> ClearCoverage(TEXT("voxel.Weather.ClearCoverage"), -0.45f,
-		TEXT("Cloud coverage at no weather clouds (the engine cloud material's Cloud_GlobalCoverage): lower shows more sky between clouds."));
-	constexpr float OvercastCoverage = 0.7f;
-	constexpr float BaseDensity = 0.008f;
 	/** The haze's glow toward the sun, as shader packs draw it: warm around a low sun, so far trees and hills fade into
 	 *  its light. A share of the haze's own color, and how tight the glow is around the sun (higher is tighter). */
 	TAutoConsoleVariable<float> SunHaze(TEXT("voxel.Weather.SunHaze"), 2.f,
@@ -52,9 +42,8 @@ namespace
 void UVoxelFogAndCloudsComponent::Find(UWorld& World, double SeaLevel)
 {
 	FindFog(World, SeaLevel);
-	FindClouds(World);
-	UE_LOG(LogVoxelWeather, Log, TEXT("Weather fog and clouds: height fog %s, clouds %s"),
-		Fog.IsValid() ? TEXT("found") : TEXT("missing"), CloudMaterial ? *CloudMaterial->Parent->GetName() : TEXT("missing"));
+	HideClouds(World);
+	UE_LOG(LogVoxelWeather, Log, TEXT("Weather fog: height fog %s"), Fog.IsValid() ? TEXT("found") : TEXT("missing"));
 }
 
 void UVoxelFogAndCloudsComponent::FindFog(UWorld& World, double SeaLevel)
@@ -72,27 +61,17 @@ void UVoxelFogAndCloudsComponent::FindFog(UWorld& World, double SeaLevel)
 	FogEnd = Fog->EndDistance;
 }
 
-void UVoxelFogAndCloudsComponent::FindClouds(UWorld& World)
+void UVoxelFogAndCloudsComponent::HideClouds(UWorld& World)
 {
-	for (TActorIterator<AActor> It(&World); It && !Clouds.IsValid(); ++It)
+	for (TActorIterator<AActor> It(&World); It; ++It)
 	{
-		Clouds = It->FindComponentByClass<UVolumetricCloudComponent>();
+		if (UVolumetricCloudComponent* Clouds = It->FindComponentByClass<UVolumetricCloudComponent>()) { Clouds->SetVisibility(false); }
 	}
-	if (!Clouds.IsValid() || !Clouds->GetMaterial()) { return; }
-	CloudMaterial = UMaterialInstanceDynamic::Create(Clouds->GetMaterial(), this);
-	Clouds->SetMaterial(CloudMaterial);
 }
 
 void UVoxelFogAndCloudsComponent::Apply(const FVoxelWeatherSample& Weather)
 {
-	const float Gloom = Weather.Darkness;
 	ApplyFog(Weather);
-	if (CloudMaterial)
-	{
-		CloudMaterial->SetScalarParameterValue(Coverage, FMath::Lerp(ClearCoverage.GetValueOnGameThread(), OvercastCoverage, Weather.Clouds));
-		CloudMaterial->SetScalarParameterValue(Density, BaseDensity * (1.f + 2.f * Gloom));
-		CloudMaterial->SetScalarParameterValue(Storm, FMath::Clamp(Gloom * 1.2f - 0.2f, 0.f, 1.f));
-	}
 }
 
 void UVoxelFogAndCloudsComponent::ApplyFog(const FVoxelWeatherSample& Weather)

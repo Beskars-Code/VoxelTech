@@ -50,6 +50,7 @@ A broken file stops loading with the file name and the reason, for example `step
 | `id` | `namespace:name`, lowercase letters, digits and underscores. Base game blocks use `voxeltech:`. Must be unique. |
 | `name` | The name players see. |
 | `opaque` | Optional, `true` by default. Set `false` for see-through blocks such as leaves or glass, so the blocks behind them still draw their faces. It also decides what stops light: see [Light](#light). |
+| `connects` | Optional, `false` by default; see-through terrain blocks only. Extends the model's carved relief into touching variants of the same block, including across section borders. Leaves use this to join their canopy while exposed edges and foliage holes remain. The edge band comes from the model's largest declared `relief.depth`, including inherited and variant steps. |
 | `hardness` | Optional: seconds to break by hand in survival (plants 0, other blocks 1 by default), or `"unbreakable"` (bedrock). Creative breaks any block at once. |
 | `plant` | Optional, `false` by default. Set `true` for plants such as grass, flowers or bamboo: the game draws the block as its own voxel model (many copies at once, swaying in the wind) instead of block faces, and it never hides the blocks behind it. Leave most of the cube empty and let stems touch `y = 0`, since the plant stands on the block below. Biomes place plants with `ground_cover`. |
 | `passable` | Plants only. Optional, `true` by default: you walk through the plant. Set `false` for a plant that blocks you, such as cactus. |
@@ -66,6 +67,7 @@ A broken file stops loading with the file name and the reason, for example `step
 | `light` | Optional. Light the block gives off, such as a torch's: see [Light](#light). |
 | `effects` | Optional. Effects the block plays: `ambient` (on and on while near, a torch's fire, leaves falling) and `break` (once where it disappears; the default debris otherwise). See [effects.md](effects.md). |
 | `placement` | Optional. Where players may put it: the faces it hangs on (a torch on a top or a wall, never under a block) and how it looks on a wall. See [Placement](#placement). |
+| `rotation` | Optional, `"fixed"` by default. `"axis"` turns a solid full block's vertical model axis along the face clicked: top or bottom stays vertical, east or west runs east-west, north or south runs north-south. Its voxels and raised details turn together. Cannot be combined with hanging `placement` or `random_rotation`. |
 | `icon` | Optional. How its item's icon moves in the inventory, such as a torch's flickering flame: see [Icon](#icon). |
 
 Unknown fields are errors, so a typo never gets silently ignored.
@@ -285,6 +287,12 @@ A block with `light` shines and lights the blocks around it, block by block as M
 The game spreads each placed block's light through the blocks around the camera (`docs/lighting.md`); there is no Unreal point light per block. What stops it comes from the block definitions, never from code naming a block: an opaque block lets no light in, so a lamp shines from its own cell and walls and ground stop it; leaves and other see-through blocks (not opaque, not plants) pass light and lose one extra level; plants and torches pass it freely; water loses two extra levels a block. The same voxels decide the sun's and the moon's shadows: a full opaque cube shades everything behind it, while a partial block (leaves, a plant, a torch) casts the shadow of its shape, traced in cells an eighth of a block wide (a leaf block lets dappled light through; a plant's thin stem casts a thin shadow). A light-giving plant (a torch) does not sway in the wind. `blocktool light-blocks` prints what each variant gives and stops. Previews do not show the glow; see it in the game, for example with `/setblock 67 271 64 torch`.
 
 ## Placement
+
+Logs use `"rotation": "axis"`. Right-click a block's side to place a sideways log, or its top or bottom to place a vertical one. No extra key is needed. Logs stay in place when their neighbors go. Fallen logs and tree branches use the same rule during generation; a different block used for a trunk follows its own rotation setting.
+
+Sections save the axis beside the block, so changing another block in a generated section keeps the logs' axes. Packed generated sections without orientation data remain readable and mean upright blocks. `/setblock <x y z> <block> [up|down|north|east|south|west]` accepts the same axes for rotatable blocks; opposite faces on one axis have the same result.
+
+For an existing save, run `worldgen --orient-generated` before starting the updated game, with the follower paused and the capture lock held. It visits every stored generated column, derives the log axes from the published world's seed and definitions, and patches only matching generated cells. It preserves blocks, parts, row IDs and every edited section, then checks each batch against the stored metadata. `--dry-run` counts the candidate cells without writing. This replaces no terrain and can be rerun safely.
 
 By default a player can put a block against any face of a solid block, and it stays when its neighbors go. A block with `placement` hangs on the block it is put against instead, like a torch (`definitions/blocks/lights/torch.json`):
 

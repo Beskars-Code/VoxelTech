@@ -1,14 +1,14 @@
 //! Talking to the SpacetimeDB server as its owner: connect, sync the module
 //! with its definitions, read the home world and palette, store sections.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::process::Command;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use spacetimedb_sdk::{DbContext, Table};
 
-use worldgen::generate::{GeneratedSection, Palette, SectionPart};
+use worldgen::generate::{GeneratedSection, Palette, SectionFacing, SectionPart};
 use crate::module_bindings::*;
 
 const WAIT: Duration = Duration::from_secs(30);
@@ -283,7 +283,8 @@ pub fn column_sections(
                 return Err(format!("column {position:?} level {} is player-edited; journal retained without world writes", row.level));
             }
             let parts = row.parts.iter().map(|entry| SectionPart { cell: entry.cell, part: entry.part }).collect();
-            Ok(GeneratedSection { chunk_x: row.chunk_x, chunk_z: row.chunk_z, level: row.level, blocks: row.blocks, parts })
+            let facings = row.facings.iter().map(|entry| SectionFacing { cell: entry.cell, facing: content_facing(&entry.facing) }).collect();
+            Ok(GeneratedSection { chunk_x: row.chunk_x, chunk_z: row.chunk_z, level: row.level, blocks: row.blocks, parts, facings })
         })
         .collect::<Result<Vec<_>, String>>()?;
     for row in owner_rows(&format!("SELECT level, packed, parts FROM generated_section WHERE {column}"))? {
@@ -300,7 +301,8 @@ fn packed_row(row: &serde_json::Value, (chunk_x, chunk_z): (i32, i32)) -> Result
         .map(|at| hex.get(at..at + 2).and_then(|pair| u8::from_str_radix(pair, 16).ok()))
         .collect::<Option<Vec<u8>>>()
         .ok_or("stored packed blocks are not hex")?;
-    let blocks = sections::unpack(&packed, BLOCKS_PER_SECTION).map_err(|err| format!("level {level}: {err}"))?;
+    let cells = sections::unpack_with_facings(&packed, BLOCKS_PER_SECTION).map_err(|err| format!("level {level}: {err}"))?;
+    let facings = cells.facings.into_iter().map(|(cell, facing)| SectionFacing { cell, facing: content::Facing::from_number(facing).expect("packing checks facing numbers") }).collect();
     let parts = row.get(2).and_then(serde_json::Value::as_array).ok_or("stored parts are not a list")?
         .iter()
         .map(|entry| {
@@ -309,7 +311,45 @@ fn packed_row(row: &serde_json::Value, (chunk_x, chunk_z): (i32, i32)) -> Result
         })
         .collect::<Option<Vec<_>>>()
         .ok_or("a stored part is not two numbers")?;
-    Ok(GeneratedSection { chunk_x, chunk_z, level, blocks, parts })
+    Ok(GeneratedSection { chunk_x, chunk_z, level, blocks: cells.blocks, parts, facings })
+}
+
+fn content_facing(facing: &Facing) -> content::Facing {
+    content::Facing::ALL[*facing as usize]
+}
+
+pub fn database_facing(facing: content::Facing) -> Facing {
+    const ALL: [Facing; 6] = [Facing::Up, Facing::Down, Facing::North, Facing::East, Facing::South, Facing::West];
+    ALL[usize::from(facing.number())]
+}
+
+pub fn generated_positions(world_id: u32, half_chunks: i32) -> Result<Vec<(i32, i32)>, String> {
+    let mut positions = BTreeSet::new();
+    for (stripe, first) in (-half_chunks..half_chunks).step_by(64).enumerate() {
+        let end = (first + 64).min(half_chunks);
+        let query = format!("SELECT chunk_x, chunk_z FROM generated_section WHERE world_id = {world_id} AND chunk_x >= {first} AND chunk_x < {end}");
+        for row in owner_rows(&query)? { positions.insert(stored_position(&row)?); }
+        if stripe % 32 == 0 { println!("orientation discovery: x < {end}, {} stored columns", positions.len()); }
+    }
+    Ok(positions.into_iter().collect())
+}
+
+fn stored_position(row: &serde_json::Value) -> Result<(i32, i32), String> {
+    let coordinate = |axis| row.get(axis).and_then(serde_json::Value::as_i64).and_then(|value| i32::try_from(value).ok());
+    coordinate(0).zip(coordinate(1)).ok_or_else(|| "a generated section has invalid coordinates".into())
+}
+
+pub fn orient_generated(conn: &DbConnection, world_id: u32, seed: u64, patches: Vec<GeneratedOrientation>) -> Result<(), String> {
+    if patches.is_empty() { return Ok(()); }
+    send_orientations(conn, world_id, seed, patches.clone(), false)?;
+    send_orientations(conn, world_id, seed, patches, true)
+}
+
+fn send_orientations(conn: &DbConnection, world_id: u32, seed: u64, patches: Vec<GeneratedOrientation>, check_only: bool) -> Result<(), String> {
+    let (sender, receiver) = mpsc::channel();
+    conn.reducers.orient_generated_then(world_id, seed, patches, check_only, move |_, result| drop(sender.send(reducer_outcome(result))))
+        .map_err(|err| err.to_string())?;
+    receiver.recv_timeout(WAIT).map_err(|_| "timed out waiting for orientation patches".to_string())?
 }
 
 /// The rows of one query run by `spacetime sql` as the server owner (the CLI's login), on the database `connect`
@@ -362,7 +402,8 @@ fn by_column(generated: Vec<GeneratedSection>) -> Vec<ColumnSections> {
     for section in generated {
         let column = columns.entry((section.chunk_x, section.chunk_z)).or_default();
         let parts = section.parts.into_iter().map(|entry| CellPart { cell: entry.cell, part: entry.part }).collect();
-        column.push(PackedSection { level: section.level, packed: sections::pack(&section.blocks), parts });
+        let facings: Vec<_> = section.facings.iter().map(|entry| (entry.cell, entry.facing.number())).collect();
+        column.push(PackedSection { level: section.level, packed: sections::pack_with_facings(&section.blocks, &facings), parts });
     }
     columns.into_iter().map(|((chunk_x, chunk_z), sections)| ColumnSections { chunk_x, chunk_z, sections }).collect()
 }

@@ -62,6 +62,15 @@ struct VoxelBlend
     {
         return 0.93 + 0.14 * Noise(plane / 7.0);
     }
+    // Connected hot seams between broad drifting crust islands, shared across block and LOD edges.
+    float MoltenChannels(float2 p, float2 scroll, float time)
+    {
+        p = floor(p * 31.0) / 31.0;
+        float2 flow = scroll * time;
+        float2 warp = float2(Noise(p * 0.11 + flow * 0.12), Noise(p * 0.11 - flow * 0.09 + 19.0));
+        float n = Noise(p * 0.29 + warp * 0.75 - flow * 0.35);
+        return 1.0 - smoothstep(0.025, 0.085, abs(n - 0.5));
+    }
     // d turned `turns` quarter turns.
     float2 Turn(float2 d, int turns)
     {
@@ -91,9 +100,10 @@ struct VoxelBlend
         return FacetSharpnessGrad(ddx(uv), ddy(uv));
     }
     float3 SampleBase(Texture2D Tiles, SamplerState TilesSampler, Texture2D Surfaces, SamplerState SurfacesSampler,
+                      Texture2D FluidAppearance, SamplerState FluidAppearanceSampler,
                       float2 LocalUV, float2 GradX, float2 GradY, float OwnTile, float4 beside, int blends,
                       float Turns, float2 plane, float layer, float TilesPerRow, float TileRows, float TileFill,
-                      float GlowStrength, out float3 Glow, out float3 Surface, out float3 NormalTS)
+                      float GlowStrength, float Time, out float3 Glow, out float3 Surface, out float3 NormalTS)
     {
         float2 dx = GradX;
         float2 dy = GradY;
@@ -106,6 +116,19 @@ struct VoxelBlend
             dx = Turn(dx, turns);
             dy = Turn(dy, turns);
         }
+        float2 settingsUV = (float2(fmod(tile, TilesPerRow), floor(tile / TilesPerRow)) + 0.5) / float2(TilesPerRow, TileRows);
+        float4 motion = FluidAppearance.SampleLevel(FluidAppearanceSampler, settingsUV, 0);
+        float2 scroll = (motion.rg * 255.0 - 128.0) / 127.0;
+        if (dot(abs(scroll), float2(1, 1)) > 0.001)
+        {
+            uv = frac(uv + scroll * Time);
+        }
+        float packedLook = floor(motion.a * 255.0 + 0.5);
+        float molten = step(128.0, packedLook);
+        float pulseAmount = fmod(packedLook, 128.0) / 127.0;
+        float2 world = plane + LocalUV;
+        float pulse = 1.0 - pulseAmount * (0.5 + 0.5 * sin(Time * lerp(1.7, 0.35, molten) + dot(world, float2(0.6, 0.8))));
+        GlowStrength *= motion.b * 255.0 / 127.0 * pulse;
         // Gradients turn with the uv, then scale to the atlas (whose tiles are not square in it).
         float4 texel = SampleTile(Tiles, TilesSampler, tile, uv, dx, dy, TilesPerRow, TileRows, TileFill);
         float4 surface = SampleTile(Surfaces, SurfacesSampler, tile, uv, dx, dy, TilesPerRow, TileRows, TileFill);
@@ -113,7 +136,18 @@ struct VoxelBlend
         NormalTS = Facet(round(plane) * 31.0 + floor(saturate(LocalUV) * 30.999), layer, surface.a * sharp);
         Surface = float3(saturate(surface.r + surface.a * (1.0 - sharp) * 0.2), surface.g, surface.b);
         Glow = texel.rgb * (1.0 - texel.a) * GlowStrength;
-        return texel.rgb * Tint(plane);
+        float3 color = texel.rgb;
+        if (molten > 0.5)
+        {
+            float hot = MoltenChannels(world, scroll, Time);
+            float grey = dot(texel.rgb, float3(0.22, 0.70, 0.08));
+            float3 crust = lerp(texel.rgb, float3(grey, grey, grey), 0.8) * 0.055;
+            color = lerp(crust, texel.rgb * 1.12, hot);
+            Glow *= hot;
+            Surface.x = lerp(0.94, Surface.x, hot);
+            NormalTS = normalize(NormalTS + float3(sin(world.y * 0.8 + Time * 0.23), cos(world.x * 0.7 - Time * 0.19), 0.0) * (hot * 0.12));
+        }
+        return color * Tint(lerp(plane, world, molten));
     }
 };
 

@@ -3,13 +3,14 @@
 //! `/time` moves forward). A pure function of those, so every player sees the same sky and the
 //! server's `/time` agrees with the game.
 //!
-//! A moon stands where its phase puts it, as the real moon does: it trails the sun by its age
-//! (a full turn per cycle), so a full moon is up all night, a half moon half the night, a
-//! crescent only near dusk or dawn, and a new moon crosses the sky with the sun.
+//! A moon stands opposite the sun on the sun's circle, as in Minecraft: it rises as the sun
+//! sets, is highest at midnight and sets as the sun rises, whatever its phase. Its phase follows
+//! its own cycle and only says how much of it is lit. Further moons stand further along the
+//! circle, `MOON_SPACING` apart, so they never cover each other.
 
 mod path;
 
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
 use content::WorldSky;
 use path::SunPath;
@@ -25,8 +26,8 @@ pub const PHASES: [&str; 8] =
 /// A moment passed less than this long ago (a share of the day: 5 minutes on its clock) still
 /// counts as now, so the same `/time` sent twice does not jump a whole day or cycle.
 const JUST_PASSED: f64 = 5.0 / (24.0 * 60.0);
-/// How long after sunset (or before sunrise) a waxing (or waning) moon is best seen: an hour on the clock.
-const AFTER_DUSK: f64 = 1.0 / 24.0;
+/// How far along the sun's circle each moon after the first stands from the one before (radians: 20°).
+const MOON_SPACING: f64 = 20.0 * PI / 180.0;
 
 /// A world's day and night, ready to answer for any moment.
 pub struct SkyPlan {
@@ -112,10 +113,9 @@ impl SkyPlan {
     pub fn moon(&self, moon: usize, utc: Utc, offset: f64) -> MoonNow {
         let days = self.days(utc, offset);
         let age = moon_age(days, self.moons[moon].cycle_days);
-        let turn = TAU * age;
-        // Trailing the sun by its age, on the far side of the sky's equator when full.
-        let direction = self.sun.direction(hour(days.rem_euclid(1.0)) - turn, self.sun.height() * turn.cos());
-        MoonNow { direction, age, lit: (1.0 - turn.cos()) / 2.0 }
+        // Half a turn from the sun and on the other side of the sky's equator: straight opposite it.
+        let direction = self.sun.direction(hour(days.rem_euclid(1.0)) + PI + MOON_SPACING * moon as f64, -self.sun.height());
+        MoonNow { direction, age, lit: (1.0 - (TAU * age).cos()) / 2.0 }
     }
 
     /// Seconds from now to the next moment the clock shows `time` (a share of the day since
@@ -125,30 +125,18 @@ impl SkyPlan {
         if ahead > 1.0 - JUST_PASSED { 0.0 } else { ahead * self.day_seconds }
     }
 
-    /// Seconds from now to the next moment a moon is best seen in `phase` (an index into
-    /// `PHASES`): its night's midnight when new or full, the evening before while it waxes, the
-    /// morning after while it wanes. 0 if that is now or a moment ago. `None` when no night
+    /// Seconds from now to the next midnight (when a moon stands highest) whose moon is in
+    /// `phase` (an index into `PHASES`). 0 if that is now or a moment ago. `None` when no night
     /// within a cycle shows that phase, as for a moon whose cycle is shorter than 8 days.
     pub fn until_phase(&self, moon: usize, utc: Utc, offset: f64, phase: usize) -> Option<f64> {
         let now = self.days(utc, offset);
         let cycle = self.moons[moon].cycle_days;
         let first = now.floor() as i64;
         (first..=first + cycle.ceil() as i64 + 1)
-            .filter(|&night| phase_of(moon_age(night as f64, cycle)) == phase)
-            .map(|night| night as f64 + self.best_seen(phase))
-            // Still that phase when best seen, as a moon on another cycle may have moved on by the evening.
-            .filter(|&moment| phase_of(moon_age(moment, cycle)) == phase)
-            .find(|&moment| moment >= now - JUST_PASSED)
-            .map(|moment| (moment - now).max(0.0) * self.day_seconds)
-    }
-
-    /// When in its night a moon in `phase` is best seen, in days from that night's midnight.
-    fn best_seen(&self, phase: usize) -> f64 {
-        match phase {
-            1..=3 => self.sunset() - 1.0 + AFTER_DUSK,
-            5..=7 => self.sunrise() - AFTER_DUSK,
-            _ => 0.0,
-        }
+            .map(|night| night as f64)
+            .filter(|&midnight| phase_of(moon_age(midnight, cycle)) == phase)
+            .find(|&midnight| midnight >= now - JUST_PASSED)
+            .map(|midnight| (midnight - now).max(0.0) * self.day_seconds)
     }
 
     fn days(&self, utc: Utc, offset: f64) -> f64 {

@@ -7,6 +7,8 @@ use serde::Deserialize;
 
 use super::fluid::{FLOWING_AMOUNTS, Fluid};
 use crate::blocks::{BlockEffectsFile, BlockFile, LightFile, ModelFile};
+use super::{FluidAppearance, FluidInteractions};
+use crate::{ContentId, Effect};
 
 /// The longest a fluid may wait between steps of flowing, in milliseconds.
 const SLOWEST_STEP_MS: u32 = 60_000;
@@ -29,6 +31,10 @@ struct FluidFile {
     light: Option<LightFile>,
     #[serde(default)]
     effects: BlockEffectsFile,
+    #[serde(default)]
+    appearance: FluidAppearance,
+    #[serde(default)]
+    interactions: FluidInteractions,
 }
 
 #[derive(Deserialize)]
@@ -41,7 +47,7 @@ struct FlowFile {
 }
 
 /// Reads a fluid file as the block file of its world block and the fluid it flows as.
-pub(crate) fn read_fluid_file(text: &str) -> Result<(BlockFile, Fluid), String> {
+pub(crate) fn read_fluid_file(text: &str, effects: &BTreeMap<ContentId, Effect>) -> Result<(BlockFile, Fluid), String> {
     let file: FluidFile = serde_json::from_str(text).map_err(|err| err.to_string())?;
     let FlowFile { drop, step_ms, renews } = file.flow;
     if !(1..=FLOWING_AMOUNTS).contains(&drop) {
@@ -50,11 +56,16 @@ pub(crate) fn read_fluid_file(text: &str) -> Result<(BlockFile, Fluid), String> 
     if !(FASTEST_STEP_MS..=SLOWEST_STEP_MS).contains(&step_ms) {
         return Err(format!("'flow.step_ms' must be from {FASTEST_STEP_MS} to {SLOWEST_STEP_MS}, found {step_ms}"));
     }
-    let fluid = Fluid { drop, step_ms, renews, see_through: file.see_through };
+    let fluid = Fluid {
+        drop, step_ms, renews, see_through: file.see_through,
+        appearance: file.appearance.check()?,
+        interactions: file.interactions.check(effects)?,
+    };
     let block = BlockFile {
         id: file.id,
         name: file.name,
         opaque: false,
+        connects: false,
         plant: false,
         passable: None,
         hardness: None,
@@ -65,6 +76,7 @@ pub(crate) fn read_fluid_file(text: &str) -> Result<(BlockFile, Fluid), String> 
         surface: None,
         blends_with: Vec::new(),
         random_rotation: false,
+        rotation: Default::default(),
         light: file.light,
         effects: file.effects,
         placement: None,

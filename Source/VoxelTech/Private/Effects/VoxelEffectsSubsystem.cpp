@@ -8,6 +8,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Gameplay/VoxelGameplayCore.h"
 #include "HAL/IConsoleManager.h"
+#include "Liquids/VoxelLiquidInfluence.h"
 #include "Materials/MaterialInterface.h"
 #include "ModuleBindings/Tables/BlockPaletteTable.g.h"
 #include "ModuleBindings/Tables/DefinitionFileTable.g.h"
@@ -77,6 +78,7 @@ void UVoxelEffectsSubsystem::Deinitialize()
 			Terrain->OnCoreReady.RemoveAll(this);
 			Terrain->OnEffectSpotsChanged.RemoveAll(this);
 			Terrain->OnBlocksRemoved.RemoveAll(this);
+			Terrain->OnColumnsChanged.RemoveAll(this);
 		}
 	}
 	Core.Reset();
@@ -104,6 +106,7 @@ void UVoxelEffectsSubsystem::Start()
 	UVoxelTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>();
 	Terrain->OnEffectSpotsChanged.AddUObject(this, &UVoxelEffectsSubsystem::HandleEffectSpots);
 	Terrain->OnBlocksRemoved.AddUObject(this, &UVoxelEffectsSubsystem::HandleBlocksRemoved);
+	Terrain->OnColumnsChanged.AddUObject(this, &UVoxelEffectsSubsystem::HandleColumnsChanged);
 	UE_LOG(LogVoxelEffects, Log, TEXT("Effects: started."));
 }
 
@@ -144,6 +147,7 @@ void UVoxelEffectsSubsystem::Tick(float DeltaTime)
 	const FVector Origin = Actor->Follow(Camera);
 	const FVoxelEffectsFrame Frame{FVoxelMotion::FromUnreal(Camera), Wind(), FMath::Min(DeltaTime, LongestStep), FVoxelMotion::FromUnreal(Origin)};
 	const UVoxelTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>();
+	LiquidSources.Update(*Terrain, *Core, Frame.Camera);
 	Core->Step(Frame, [Terrain](const FVector& Point) { return Terrain->FloorBelow(Point); }, Actor->Texels(), AVoxelEffectsActor::MostPerShape, Counts);
 	Actor->Show(Counts);
 	ReportCount();
@@ -165,12 +169,28 @@ bool UVoxelEffectsSubsystem::Play(const FString& Effect, const FVector& Location
 {
 	if (!Core) { return false; }
 	const FVector Blocks = FVoxelMotion::FromUnreal(Location);
-	return Core->Play(Effect, FVector(FMath::FloorToDouble(Blocks.X), FMath::FloorToDouble(Blocks.Y), FMath::FloorToDouble(Blocks.Z)), ColorsOf);
+	return Core->Play(Effect, Blocks, ColorsOf);
+}
+
+bool UVoxelEffectsSubsystem::FluidContact(uint16 Number, const FVector& Surface)
+{
+	if (!Core || CVarDraw.GetValueOnGameThread() == 0) { return false; }
+	const UVoxelTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<UVoxelTerrainSubsystem>();
+	const FIntVector Cell(FMath::FloorToInt(Surface.X), FMath::FloorToInt(Surface.Y - 0.001), FMath::FloorToInt(Surface.Z));
+	const float Influence = FVoxelLiquidInfluence::Sample(*Terrain, Cell);
+	const bool bPlayed = Core->FluidContact(Number, Surface, Influence);
+	if (bPlayed) { UE_LOG(LogVoxelEffects, Verbose, TEXT("Effects: fluid contact %u at %s"), Number, *Surface.ToString()); }
+	return bPlayed;
 }
 
 void UVoxelEffectsSubsystem::HandleEffectSpots(const FIntPoint& Chunk, const TArray<FVoxelEffectSpot>& Spots)
 {
-	Core->SetColumn(Chunk, Spots);
+	LiquidSources.SetColumn(Chunk, Spots);
+}
+
+void UVoxelEffectsSubsystem::HandleColumnsChanged(const FIntRect& Changed)
+{
+	LiquidSources.Invalidate(Changed, *Core);
 }
 
 void UVoxelEffectsSubsystem::HandleBlocksRemoved(const TArray<FVoxelRemovedBlock>& Blocks)

@@ -18,7 +18,7 @@
   "map_color": "#4a2a24",
   "shape": {
     "volcanoes": {
-      "spacing": 1400,
+      "spacing": 1100,
       "radius": [
         300,
         520
@@ -27,7 +27,13 @@
         110,
         190
       ],
-      "crater": 0.12
+      "crater": 0.12,
+      "lava": {
+        "fluid": "voxeltech:lava",
+        "fill": [0.08, 0.98],
+        "overflow_chance": 0.3,
+        "flow_width": [4, 9]
+      }
     }
   }
 }

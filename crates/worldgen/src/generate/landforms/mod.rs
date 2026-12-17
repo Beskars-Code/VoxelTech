@@ -31,6 +31,8 @@ use content::{Climate, Content, ContentId, LandformShape, RegionPlace, Rgb, stab
 use super::biomes::{CLIMATE_JITTER, sea_level_climate};
 use super::noise::{fractal_2d, noise_level, smoothstep};
 use super::random::roll;
+use super::fluids::FluidSurface;
+use super::Palette;
 
 /// How soft a region's edge is, in the region noise's units.
 const EDGE: f64 = 0.06;
@@ -75,6 +77,34 @@ pub enum Detail {
     Coarse,
 }
 
+pub struct LandformColumn {
+    pub ground: f64,
+    pub landform: Option<LandformAt>,
+    pub(super) fluid: Option<FluidSurface>,
+}
+
+#[derive(Clone, Copy)]
+pub struct TerrainAt<'a> {
+    pub base: &'a dyn Fn(f64, f64) -> (f64, f64),
+    pub continentalness: &'a dyn Fn(f64, f64) -> f64,
+}
+
+struct Overlay {
+    ground: f64,
+    claim: f64,
+    fluid: Option<FluidSurface>,
+}
+
+impl LandformColumn {
+    fn add(&mut self, index: usize, base: f64, overlay: Overlay) {
+        self.ground += overlay.ground - base;
+        if overlay.claim > self.landform.map_or(0.0, |landform| landform.strength) {
+            self.landform = Some(LandformAt { index, strength: overlay.claim });
+        }
+        self.fluid = FluidSurface::higher(self.fluid, overlay.fluid);
+    }
+}
+
 /// One kind of landform shape. `region` tells how strongly its region holds any place.
 trait LandformKind: Send + Sync {
     /// The ground at `at` where the landform wins the regional pick, from the
@@ -87,8 +117,8 @@ trait LandformKind: Send + Sync {
     /// What it stands on top of the column after the regional pick, whatever won
     /// there (towers, pits, cones, rings): the ground after them, and how strongly
     /// they claim the column for the landform's biomes, from 0 to 1.
-    fn on_top(&self, _seed: u64, _stream: u64, _at: (f64, f64), ground: f64, _region: &Region) -> (f64, f64) {
-        (ground, 0.0)
+    fn on_top(&self, _seed: u64, _stream: u64, _at: (f64, f64), ground: f64, _region: &Region) -> Overlay {
+        Overlay { ground, claim: 0.0, fluid: None }
     }
 
     /// Whether it only stands on top (a volcano), taking no part in the regional pick.
@@ -109,6 +139,8 @@ struct Region<'a> {
     hill_height: f64,
     continentalness: f64,
     continentalness_at: &'a dyn Fn(f64, f64) -> f64,
+    /// Regional ground at a site's center, without standing cones or towers.
+    ground_at: &'a dyn Fn(f64, f64) -> f64,
     detail: Detail,
 }
 
@@ -132,8 +164,8 @@ pub struct LandformPlan {
 
 impl LandformPlan {
     /// The world's landforms; `hill_height` is the most its rolling hills add, which a tower must clear to claim its columns.
-    pub fn new(ids: &[ContentId], climate: &Climate, hill_height: f64, content: &Content) -> Result<Self, String> {
-        let entries = ids.iter().map(|id| LandformEntry::new(id, content)).collect::<Result<_, _>>()?;
+    pub fn new(ids: &[ContentId], climate: &Climate, hill_height: f64, content: &Content, palette: &Palette) -> Result<Self, String> {
+        let entries = ids.iter().map(|id| LandformEntry::new(id, content, palette)).collect::<Result<_, _>>()?;
         Ok(Self { entries, climate_scale: f64::from(climate.scale), hill_height })
     }
 
@@ -153,10 +185,17 @@ impl LandformPlan {
         &self,
         seed: u64,
         at: (f64, f64),
-        ground: f64,
-        (continentalness, continentalness_at): (f64, &dyn Fn(f64, f64) -> f64),
+        terrain: (f64, f64),
+        terrain_at: TerrainAt<'_>,
         detail: Detail,
-    ) -> (f64, Option<LandformAt>) {
+    ) -> LandformColumn {
+        self.sample(seed, at, terrain, terrain_at, detail, true)
+    }
+
+    /// Site anchors stop after regional shapes. This bounds sampling at two layers and
+    /// gives coarse drainage and detailed columns the same volcano foot and crater.
+    fn sample(&self, seed: u64, at: (f64, f64), (ground, continentalness): (f64, f64), terrain_at: TerrainAt<'_>, detail: Detail, standing: bool) -> LandformColumn {
+        let ground_at = |x, z| self.sample(seed, (x, z), (terrain_at.base)(x, z), terrain_at, Detail::Coarse, false).ground;
         let climate = OnceCell::new();
         let region = |entry| Region {
             entry,
@@ -166,9 +205,28 @@ impl LandformPlan {
             climate: &climate,
             hill_height: self.hill_height,
             continentalness,
-            continentalness_at,
+            continentalness_at: terrain_at.continentalness,
+            ground_at: &ground_at,
             detail,
         };
+        let (index, strength) = self.regional_pick(&region);
+        let mut column = LandformColumn { ground, landform: None, fluid: None };
+        if strength > 0.0 {
+            let entry = &self.entries[index];
+            column.ground = entry.kind.shape(seed, entry.stream, at, ground, strength, &region(entry));
+            column.landform = Some(LandformAt { index, strength });
+        }
+        if !standing {
+            return column;
+        }
+        let base = column.ground;
+        for (index, entry) in self.entries.iter().enumerate() {
+            column.add(index, base, entry.kind.on_top(seed, entry.stream, at, base, &region(entry)));
+        }
+        column
+    }
+
+    fn regional_pick<'a>(&'a self, region: &impl Fn(&'a LandformEntry) -> Region<'a>) -> (usize, f64) {
         let (mut first, mut second): ((usize, f64), f64) = ((0, 0.0), 0.0);
         for (index, entry) in self.entries.iter().enumerate().filter(|(_, entry)| !entry.kind.stands_alone()) {
             let presence = region(entry).here();
@@ -179,35 +237,18 @@ impl LandformPlan {
                 second = second.max(presence);
             }
         }
-        let (index, strength) = (first.0, first.1 - second);
-        let mut ground = ground;
-        let mut strongest = None;
-        if strength > 0.0 {
-            let entry = &self.entries[index];
-            ground = entry.kind.shape(seed, entry.stream, at, ground, strength, &region(entry));
-            strongest = Some(LandformAt { index, strength });
-        }
-        // Each stands on the ground the regional pick left and their changes add up, so the world's list order never matters.
-        let base = ground;
-        for (index, entry) in self.entries.iter().enumerate() {
-            let (shaped, claim) = entry.kind.on_top(seed, entry.stream, at, base, &region(entry));
-            ground += shaped - base;
-            if claim > strongest.map_or(0.0, |landform| landform.strength) {
-                strongest = Some(LandformAt { index, strength: claim });
-            }
-        }
-        (ground, strongest)
+        (first.0, first.1 - second)
     }
 }
 
 impl LandformEntry {
-    fn new(id: &ContentId, content: &Content) -> Result<Self, String> {
+    fn new(id: &ContentId, content: &Content, palette: &Palette) -> Result<Self, String> {
         let landform = content.landform(id.as_str()).ok_or_else(|| format!("no landform '{id}'"))?;
         let kind: Box<dyn LandformKind> = match &landform.shape {
             LandformShape::Terraces(shape) => Box::new(terraces::Terraces::new(shape)),
             LandformShape::Spires(shape) => Box::new(spires::Spires::new(shape)),
             LandformShape::Canyons(shape) => Box::new(canyons::Canyons::new(shape)),
-            LandformShape::Volcanoes(shape) => Box::new(volcanoes::Volcanoes::new(shape)),
+            LandformShape::Volcanoes(shape) => Box::new(volcanoes::Volcanoes::new(shape, content, palette)?),
             LandformShape::Dunes(shape) => Box::new(dunes::Dunes::new(shape)),
             LandformShape::SeaCliffs(shape) => Box::new(sea_cliffs::SeaCliffs::new(shape)),
             LandformShape::Fjords(shape) => Box::new(fjords::Fjords::new(shape)),
@@ -307,6 +348,7 @@ fn fits(value: f64, [low, high]: [f64; 2]) -> f64 {
 
 /// One standing site of a lone landform (a volcano, an atoll) near a column.
 struct Site {
+    center: (f64, f64),
     radius: f64,
     /// How far the column is from the site's center, and which way.
     distance: f64,
@@ -335,7 +377,7 @@ fn standing_sites<'a>(
         let toward = (x - center.0, z - center.1);
         let distance = toward.0.hypot(toward.1);
         // The cheap distance test first; the region at the center costs noise.
-        (distance < radius + reach && region.at(center.0, center.1) >= STANDS).then(|| Site { radius, distance, toward, roll: pick(3) })
+        (distance < radius + reach && region.at(center.0, center.1) >= STANDS).then(|| Site { center, radius, distance, toward, roll: pick(3) })
     })
 }
 

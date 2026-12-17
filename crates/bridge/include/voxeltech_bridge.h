@@ -64,12 +64,15 @@ void vt_terrain_free(VtTerrain* terrain);
 typedef struct VtWorldGenerator VtWorldGenerator;
 typedef struct VtWorldGeneratorInfo { int32_t half_size, height, sea_level; } VtWorldGeneratorInfo;
 typedef struct VtGeneratedPart { uint16_t cell, part; } VtGeneratedPart;
+typedef struct VtGeneratedFacing { uint16_t cell; uint8_t facing; } VtGeneratedFacing;
 typedef struct VtGeneratedSection
 {
 	uint8_t level;
 	const uint16_t* blocks; /* exactly 3375, x then z then y */
 	const VtGeneratedPart* parts;
 	size_t part_count;
+	const VtGeneratedFacing* facings;
+	size_t facing_count;
 } VtGeneratedSection;
 typedef struct VtGeneratedColumn
 {
@@ -100,7 +103,7 @@ typedef struct VtChunkMeshes
 	VtMesh liquid;  /* liquid surfaces: liquid material, no collision */
 } VtChunkMeshes;
 
-VtChunkMeshes vt_terrain_mesh(const VtTerrain* terrain, const uint16_t* padded_blocks);
+VtChunkMeshes vt_terrain_mesh(const VtTerrain* terrain, const uint16_t* padded_blocks, const uint8_t* padded_facings);
 void vt_mesh_free(VtMesh mesh); /* free each mesh of a VtChunkMeshes */
 
 /* The voxel atlas: every block's full 31-cube of colors as 31 height slices
@@ -223,11 +226,31 @@ typedef struct VtTopColor
 	uint8_t color[3];
 } VtTopColor;
 
-VtTopColor vt_terrain_top_color(const VtTerrain* terrain, uint16_t number);
+VtTopColor vt_terrain_top_color(const VtTerrain* terrain, uint16_t number, uint8_t facing);
 
 /* Whether blocks of this palette number play ambient effects (a torch's flame, leaves falling):
  * their spots go to vt_effects_set_column. */
 bool vt_terrain_has_ambient_effects(const VtTerrain* terrain, uint16_t number);
+
+/* Fluid family (source palette number, 0 for other blocks), amount 1..8, state and visual effects. */
+typedef struct VtFluid
+{
+	uint16_t family;
+	uint8_t amount;
+	uint8_t falling;
+	uint8_t contact;
+	uint8_t waterfall;
+	float spacing;
+	float interval;
+} VtFluid;
+
+VtFluid vt_terrain_fluid(const VtTerrain* terrain, uint16_t number);
+/* cells: 3x2x3 palette numbers, x fastest, then z, then y (own cell at [1,0,1]).
+ * block: its three world coordinates. out: four corner heights, indexed x*2+z. */
+void vt_terrain_fluid_heights(const VtTerrain* terrain, const uint16_t* cells, const int32_t* block, float* out);
+/* One linear RGBA8 texel per tile: scroll U/V (128 zero, +/-127 full speed), glow*127,
+ * alpha bits 0..6 pulse*127, bit 7 the molten-surface flag. */
+const uint8_t* vt_terrain_appearance_pixels(const VtTerrain* terrain);
 
 /* The tile atlas: one tile per block face with its voxel colors (RGB) and
  * relief height (A: 255 on the face, lower in dents). */
@@ -850,6 +873,9 @@ typedef struct VtEffectSpot
 	uint16_t number;
 	uint8_t air_below;
 	uint8_t facing;
+	float height;       /* vertical shift in blocks, before turning */
+	uint8_t waterfall;  /* selects the fluid's continuous impact effect instead of its ambient effects */
+	float influence;   /* 0..1 local liquid bulk and impact energy */
 } VtEffectSpot;
 
 /* Replaces the ambient effects of a chunk column (in sections) with those of its blocks in spots
@@ -871,6 +897,8 @@ void vt_effects_trigger(VtEffects* effects, uint8_t trigger, int32_t x, int32_t 
  * the block of palette number `number` (0 for none). False when there is no effect with that ID, or it only
  * plays on and on (those play from blocks near the camera). */
 bool vt_effects_play(VtEffects* effects, VtText id, double x, double y, double z, uint16_t number);
+/* The fluid's contact burst, centered on its actual surface (blocks, y up). */
+bool vt_effects_fluid_contact(VtEffects* effects, uint16_t number, double x, double y, double z, float influence);
 
 typedef struct VtEffectsFrame
 {

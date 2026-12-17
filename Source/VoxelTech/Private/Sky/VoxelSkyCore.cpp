@@ -59,6 +59,7 @@ FVoxelSkyNow FVoxelSkyCore::At(double Utc, double Offset, TOptional<double> Held
 	Now.Day = Raw.day;
 	Now.Time = Raw.time;
 	Now.Turn = Raw.turn;
+	Now.Seconds = Utc + Offset;
 	Now.Sun = ToUnreal(Raw.sun, 1.0);
 	for (int32 Index = 0; Index < Moons; ++Index)
 	{

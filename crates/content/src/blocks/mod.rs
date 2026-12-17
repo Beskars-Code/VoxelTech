@@ -12,6 +12,7 @@ mod hardness;
 mod icon;
 mod light;
 mod placement;
+mod rotation;
 mod surface;
 
 pub(crate) use assemble::assemble;
@@ -26,6 +27,7 @@ pub use glow::Glow;
 pub(crate) use glow::GlowFile;
 pub use hardness::Hardness;
 pub use icon::IconAnimation;
+pub use rotation::BlockRotation;
 pub use light::BlockLight;
 pub use surface::{Surface, SurfacePreset, Surfaces};
 pub(crate) use surface::parse_preset;

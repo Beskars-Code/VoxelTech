@@ -10,6 +10,7 @@ use super::hardness::Hardness;
 use super::icon::IconAnimation;
 use super::light::BlockLight;
 use super::placement::Placement;
+use super::rotation::BlockRotation;
 use super::surface::Surfaces;
 use crate::fluids::{Fluid, FluidState};
 use crate::model::{DetailsDefinition, ModelDefinition};
@@ -76,6 +77,8 @@ pub struct BlockType {
     pub name: String,
     /// Whether the block hides the faces of blocks behind it. Leaves do not.
     pub opaque: bool,
+    /// Whether its relief extends into touching variants of the same block.
+    pub connects: bool,
     /// How a fluid (water, lava) flows and is drawn; `None` for every other block. A fluid is a liquid:
     /// drawn as a surface you move through, without collision.
     pub fluid: Option<Fluid>,
@@ -92,6 +95,8 @@ pub struct BlockType {
     /// Whether the top and bottom faces' texture turns a random quarter turn per block (by its
     /// position), so noisy ground never shows the same block twice. Side faces keep their way up.
     pub random_rotation: bool,
+    /// How its axis follows the face clicked during placement.
+    pub rotation: BlockRotation,
     /// Light the block gives off, such as a torch's.
     pub light: Option<BlockLight>,
     /// Effects it plays, such as a torch's flame or debris when it breaks.
@@ -116,11 +121,11 @@ impl BlockType {
     }
 
     /// The way it faces when put against a solid block's face pointing `face` (up for a top), or `None`
-    /// when it may not go there. A block without placing rules goes against any face and faces up.
+    /// when it may not go there. A full block follows its rotation rule without hanging on its support.
     pub fn facing_against(&self, face: Facing) -> Option<Facing> {
         match &self.placement {
             Some(placement) => placement.facing_against(face),
-            None => Some(Facing::Up),
+            None => Some(self.rotation.facing_against(face)),
         }
     }
 

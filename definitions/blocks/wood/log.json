@@ -1,6 +1,7 @@
 {
   "id": "voxeltech:log",
   "name": "Log",
+  "rotation": "axis",
   "surface": "voxeltech:bark",
   "model": {
     "colors": {

@@ -32,15 +32,16 @@ pub(crate) fn mesh_flat(section: &Section) -> FlatMeshes {
         let open = DIRECTIONS.iter().enumerate().fold(0u8, |bits, (index, &direction)| {
             bits | (u8::from(!section.hides(section.neighbor(block, direction))) << index)
         });
+        let connections = section.connections(block, shape);
         for direction in DIRECTIONS.into_iter().filter(|&direction| open & (1 << direction.index()) != 0) {
-            add_face(&mut meshes, section, (block, shape), direction, open);
+            add_face(&mut meshes, section, (block, shape), direction, open, connections);
         }
     }
     meshes
 }
 
 /// One visible face: its flat quad (solid, cutout or lit), and its details shell when the block has details.
-fn add_face(meshes: &mut FlatMeshes, section: &Section, (block, shape): (BlockPosition, &BlockShape), direction: Direction, open: u8) {
+fn add_face(meshes: &mut FlatMeshes, section: &Section, (block, shape): (BlockPosition, &BlockShape), direction: Direction, open: u8, connections: u8) {
     let corner = block.map(|coordinate| (coordinate - 1) as f32);
     let (u_axis, v_axis) = direction.across();
     let plane = corner[direction.axis] + f32::from(u8::from(direction.positive));
@@ -62,6 +63,9 @@ fn add_face(meshes: &mut FlatMeshes, section: &Section, (block, shape): (BlockPo
     // Like a block turned around its vertical axis: only the top and bottom turn, sides keep their way up.
     let turns = shape.random_rotation && direction.axis == 1;
     mesh.mark_last_quad(open, blends, turns, tiles(|other, direction| Some(other.tile(direction))));
+    if shape.is_see_through() {
+        mesh.set_last_quad_connections(shape.connection_depth, connections);
+    }
     if let Some(tile) = shape.detail_tile(direction) {
         let color = shape.face_color(direction);
         let face = DetailsFace { direction, plane, span: [u, v], open, blends, beside: tiles(BlockShape::detail_tile), color, tile };

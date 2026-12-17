@@ -10,6 +10,13 @@ use std::fmt;
 
 /// The first byte of every packing. A new layout gets a new number, so old packings stay readable.
 pub const FORMAT: u8 = 1;
+const ORIENTED_FORMAT: u8 = 2;
+
+/// Decoded cells, with non-upright facings as (cell index, facing number).
+pub struct Unpacked {
+    pub blocks: Vec<u16>,
+    pub facings: Vec<(u16, u8)>,
+}
 
 /// Why bytes are not a packing of the expected number of blocks.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,10 +63,33 @@ pub fn pack(blocks: &[u16]) -> Vec<u8> {
     out
 }
 
+/// Packs oriented cells without changing the palette numbers. Upright sections keep format 1.
+pub fn pack_with_facings(blocks: &[u16], facings: &[(u16, u8)]) -> Vec<u8> {
+    if facings.is_empty() { return pack(blocks); }
+    let mut facings = facings.to_vec();
+    facings.sort_unstable();
+    let mut out = vec![ORIENTED_FORMAT];
+    write_varint(&mut out, facings.len() as u32);
+    for (cell, facing) in facings {
+        write_varint(&mut out, u32::from(cell));
+        write_varint(&mut out, u32::from(facing));
+    }
+    out.extend_from_slice(&pack(blocks)[1..]);
+    out
+}
+
 /// Unpacks exactly `len` palette numbers, refusing bytes that are not such a packing: another format, a cut or
 /// overlong run, a palette index past the palette, or bytes left over.
 pub fn unpack(packed: &[u8], len: usize) -> Result<Vec<u16>, PackError> {
+    unpack_with_facings(packed, len).map(|cells| cells.blocks)
+}
+
+/// Reads both saved formats, refusing invalid, repeated or out-of-range facing entries.
+pub fn unpack_with_facings(packed: &[u8], len: usize) -> Result<Unpacked, PackError> {
     let mut reader = Reader::open(packed)?;
+    if reader.facings.iter().any(|&(cell, _)| usize::from(cell) >= len) {
+        return Err(error("a facing cell is past the section"));
+    }
     let mut blocks = Vec::with_capacity(len);
     while blocks.len() < len {
         if reader.at_end() {
@@ -74,7 +104,13 @@ pub fn unpack(packed: &[u8], len: usize) -> Result<Vec<u16>, PackError> {
     if !reader.at_end() {
         return Err(error(format!("bytes left after {len} blocks")));
     }
-    Ok(blocks)
+    Ok(Unpacked { blocks, facings: reader.facings })
+}
+
+/// A cell's facing number, or upright (0) when no entry exists. Invalid bytes give `None`.
+pub fn facing(packed: &[u8], index: usize) -> Option<u8> {
+    let reader = Reader::open(packed).ok()?;
+    Some(reader.facings.iter().find(|&&(cell, _)| usize::from(cell) == index).map_or(0, |&(_, facing)| facing))
 }
 
 /// The palette number at `index`, walking the runs without unpacking; `None` past the last run or when the bytes are
@@ -95,25 +131,47 @@ struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
     palette: Vec<u16>,
+    facings: Vec<(u16, u8)>,
 }
 
 impl<'a> Reader<'a> {
     fn open(bytes: &'a [u8]) -> Result<Self, PackError> {
         match bytes.first() {
-            Some(&FORMAT) => {}
+            Some(&FORMAT) | Some(&ORIENTED_FORMAT) => {}
             Some(other) => return Err(error(format!("packing format {other} is not {FORMAT}"))),
             None => return Err(error("no bytes")),
         }
-        let mut reader = Self { bytes, at: 1, palette: Vec::new() };
-        let count = reader.varint()? as usize;
-        if count > bytes.len() {
-            return Err(error(format!("a palette of {count} numbers cannot fit in {} bytes", bytes.len())));
+        let mut reader = Self { bytes, at: 1, palette: Vec::new(), facings: Vec::new() };
+        if bytes[0] == ORIENTED_FORMAT { reader.read_facings()?; }
+        reader.read_palette()?;
+        Ok(reader)
+    }
+
+    fn read_palette(&mut self) -> Result<(), PackError> {
+        let count = self.varint()? as usize;
+        if count > self.bytes.len() {
+            return Err(error(format!("a palette of {count} numbers cannot fit in {} bytes", self.bytes.len())));
         }
         for _ in 0..count {
-            let number = reader.varint()?;
-            reader.palette.push(u16::try_from(number).map_err(|_| error(format!("palette number {number} is too big")))?);
+            let number = self.varint()?;
+            self.palette.push(u16::try_from(number).map_err(|_| error(format!("palette number {number} is too big")))?);
         }
-        Ok(reader)
+        Ok(())
+    }
+
+    fn read_facings(&mut self) -> Result<(), PackError> {
+        let count = self.varint()? as usize;
+        if count > self.bytes.len() / 2 { return Err(error("facing entries do not fit in the packing")); }
+        for _ in 0..count {
+            let cell = u16::try_from(self.varint()?).map_err(|_| error("a facing cell is past 16 bits"))?;
+            let facing = self.varint()?;
+            if !(1..=5).contains(&facing) { return Err(error("a facing number must be from 1 to 5")); }
+            if self.facings.last().is_some_and(|&(previous, _)| cell <= previous) {
+                return Err(error("facing cells must be unique and sorted"));
+            }
+            self.facings.push((cell, facing as u8));
+        }
+        Ok(())
     }
 
     fn run(&mut self) -> Result<(usize, u16), PackError> {

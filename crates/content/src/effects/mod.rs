@@ -5,12 +5,14 @@
 
 mod effect;
 mod emitter;
+mod response;
 mod shape;
 
 use std::collections::BTreeMap;
 
 pub use effect::{Effect, Trigger};
 pub use emitter::{Emitter, EmitterColors, Spawn};
+pub use response::EmitterResponse;
 pub(crate) use shape::ShapeFile;
 
 use crate::content_error::ContentError;

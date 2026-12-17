@@ -2,6 +2,7 @@
   "id": "voxeltech:leaves",
   "name": "Leaves",
   "opaque": false,
+  "connects": true,
   "effects": { "ambient": ["voxeltech:falling_leaves"] },
   "surface": "voxeltech:foliage",
   "model": {

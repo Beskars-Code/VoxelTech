@@ -19,7 +19,7 @@
   "map_color": "#57d3cf",
   "shape": {
     "atolls": {
-      "spacing": 900,
+      "spacing": 750,
       "radius": [
         90,
         240

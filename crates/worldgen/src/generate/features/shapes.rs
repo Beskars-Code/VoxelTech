@@ -1,6 +1,6 @@
 //! Shapes other than trees: boulders (and vein outcrops), spires, fallen logs and bushes.
 
-use content::{BoulderShape, BushShape, FallenLogShape, SpireShape};
+use content::{BlockRotation, BoulderShape, BushShape, Content, Facing, FallenLogShape, SpireShape};
 
 use super::{Drawing, FeatureKind, Part, Put, size};
 use crate::generate::noise::{fractal_3d, noise_3d};
@@ -42,11 +42,13 @@ struct Spire {
 
 pub struct FallenLogKind {
     log: u16,
+    rotation: BlockRotation,
     length: [u32; 2],
 }
 
 struct FallenLog {
     log: u16,
+    rotation: BlockRotation,
     base: i32,
     length: i64,
     along_x: bool,
@@ -117,7 +119,7 @@ impl Drawing for Boulder {
                     let lumps = fractal_3d(seed, LUMPS, (x + dx) as f64 / 3.0, f64::from(y) / 3.0, (z + dz) as f64 / 3.0, 2);
                     let distance = (fx * fx + fz * fz + (fy / 0.85).powi(2)).sqrt() / r;
                     if distance <= 1.0 + 0.3 * lumps {
-                        put(x + dx, y, z + dz, self.block(seed, x + dx, y, z + dz), Part::Solid)?;
+                        put(x + dx, y, z + dz, self.block(seed, x + dx, y, z + dz), Part::Solid, Facing::Up)?;
                     }
                 }
             }
@@ -167,7 +169,7 @@ impl Drawing for Spire {
                 for dx in -reach..=reach {
                     work.step()?;
                     if ((dx * dx + dz * dz) as f64) <= ring * ring {
-                        put(x + dx, y, z + dz, band, Part::Solid)?;
+                        put(x + dx, y, z + dz, band, Part::Solid, Facing::Up)?;
                     }
                 }
             }
@@ -177,14 +179,15 @@ impl Drawing for Spire {
 }
 
 impl FallenLogKind {
-    pub fn new(shape: &FallenLogShape, palette: &Palette) -> Result<Self, String> {
-        Ok(Self { log: palette.number(&shape.log)?, length: shape.length })
+    pub fn new(shape: &FallenLogShape, palette: &Palette, content: &Content) -> Result<Self, String> {
+        let rotation = content.block_of(&shape.log).expect("feature block references are checked").rotation;
+        Ok(Self { log: palette.number(&shape.log)?, rotation, length: shape.length })
     }
 }
 
 impl FeatureKind for FallenLogKind {
     fn place(&self, roll_at: &dyn Fn(i64) -> f64, base: i32, work: &QueryWork<'_>) -> Option<Box<dyn Drawing>> {
-        Some(work.boxed(FallenLog { log: self.log, base, length: i64::from(size(roll_at(0), self.length)), along_x: roll_at(1) < 0.5 })?)
+        Some(work.boxed(FallenLog { log: self.log, rotation: self.rotation, base, length: i64::from(size(roll_at(0), self.length)), along_x: roll_at(1) < 0.5 })?)
     }
 }
 
@@ -198,11 +201,12 @@ impl Drawing for FallenLog {
     }
 
     fn blocks(&self, _seed: u64, x: i64, z: i64, work: &QueryWork<'_>, put: &mut Put) -> Option<()> {
+        let facing = self.rotation.facing_against(if self.along_x { Facing::East } else { Facing::South });
         for step in 0..self.length {
 
             work.step()?;
             let (bx, bz) = if self.along_x { (x + step, z) } else { (x, z + step) };
-            put(bx, self.base, bz, self.log, Part::Solid)?;
+            put(bx, self.base, bz, self.log, Part::Solid, facing)?;
         }
         Some(())
     }
@@ -241,7 +245,7 @@ impl Drawing for Bush {
                     let y = self.base + dy as i32;
                     let edge = self.radius * self.radius * (0.7 + 0.4 * roll(seed, SHAPE, x + dx, i64::from(y), z + dz));
                     if ((dx * dx + dz * dz) as f64) + (dy as f64 * 1.4).powi(2) <= edge {
-                        put(x + dx, y, z + dz, self.leaves, Part::Soft)?;
+                        put(x + dx, y, z + dz, self.leaves, Part::Soft, Facing::Up)?;
                     }
                 }
             }

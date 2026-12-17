@@ -17,8 +17,9 @@ pub struct MeshData {
     pub uvs: Vec<[f32; 2]>,
     /// The face's tile in the tile atlas.
     pub tiles: Vec<u32>,
-    /// Red, green, blue, alpha. Details volumes keep in blue how deep in the
-    /// volume a vertex lies (`set_last_quad_depth`).
+    /// Red, green, blue, alpha. Cutout faces use green for relief depth and blue for contacts
+    /// (+x, -x, +y, -y, +z, -z bits); alpha remains opaque-neighbor openness.
+    /// Details volumes keep in blue how deep in the volume a vertex lies (`set_last_quad_depth`).
     pub colors: Vec<[u8; 4]>,
     /// The atlas tiles of the faces flush beside this one, past its +u, -u, +v
     /// and -v edges, or -1 where none continues the surface.
@@ -60,6 +61,15 @@ impl MeshData {
 }
 
 impl MeshData {
+    /// Gives a cutout quad its relief edge band and touching same-family block directions.
+    pub(crate) fn set_last_quad_connections(&mut self, depth: u8, connections: u8) {
+        let start = self.colors.len() - 4;
+        for color in &mut self.colors[start..] {
+            color[1] = depth;
+            color[2] = connections;
+        }
+    }
+
     /// Marks the quad just added: its block's open sides in the color alpha,
     /// which neighbors blend with it in the color red (bit `i` for neighbor
     /// `i`), whether its texture turns at random in the color green (255 or 0),

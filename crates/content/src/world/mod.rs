@@ -19,7 +19,7 @@ pub use feature::{BoulderShape, BushShape, Crown, FallenLogShape, Feature, PoolS
 pub(crate) use landform::parse_landform;
 pub use landform::{
     ATOLL_REEF, AtollShape, CanyonShape, DuneShape, FjordShape, Landform, LandformClimate, LandformShape, Region, RegionPlace, SeaCliffShape,
-    SinkholeShape, SpireFieldShape, TerraceShape, VolcanoShape,
+    SinkholeShape, SpireFieldShape, TerraceShape, VolcanoLava, VolcanoShape,
 };
 pub use sky::{Moon, WorldSky};
 pub(crate) use vein::parse_vein;

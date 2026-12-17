@@ -14,7 +14,7 @@ mod room;
 mod shapes;
 mod tree;
 
-use content::{Content, FeatureLayer, Shape};
+use content::{Content, Facing, FeatureLayer, Shape};
 
 use super::AIR;
 use super::palette::Palette;
@@ -43,8 +43,8 @@ impl Part {
     }
 }
 
-/// Receives each block of a feature: world `x, y, z`, palette number, part.
-pub type Put<'a> = dyn FnMut(i64, i32, i64, u16, Part) -> Option<()> + 'a;
+/// Receives each block of a feature: world `x, y, z`, palette number, part, facing.
+pub type Put<'a> = dyn FnMut(i64, i32, i64, u16, Part, Facing) -> Option<()> + 'a;
 
 /// One kind of feature, with its blocks as palette numbers.
 trait FeatureKind: Send + Sync {
@@ -133,10 +133,10 @@ impl FeatureEntry {
     fn new(id: &str, content: &Content, palette: &Palette) -> Result<Self, String> {
         let feature = content.feature(id).ok_or_else(|| format!("no feature '{id}'"))?;
         let kind: Box<dyn FeatureKind> = match &feature.shape {
-            Shape::Tree(shape) => Box::new(tree::TreeKind::new(shape, palette)?),
+            Shape::Tree(shape) => Box::new(tree::TreeKind::new(shape, palette, content)?),
             Shape::Boulder(shape) => Box::new(shapes::BoulderKind::new(shape, palette)?),
             Shape::Spire(shape) => Box::new(shapes::SpireKind::new(shape, palette)?),
-            Shape::FallenLog(shape) => Box::new(shapes::FallenLogKind::new(shape, palette)?),
+            Shape::FallenLog(shape) => Box::new(shapes::FallenLogKind::new(shape, palette, content)?),
             Shape::Bush(shape) => Box::new(shapes::BushKind::new(shape, palette)?),
             Shape::Pool(shape) => Box::new(pool::PoolKind::new(shape, palette)?),
         };
@@ -278,23 +278,23 @@ impl PlacedFeature {
     }
 
     /// Calls `put` for every block of the feature, with its world position.
-    pub fn blocks(&self, mut put: impl FnMut(i64, i32, i64, u16, Part)) {
-        self.try_blocks(&super::QueryWork::unlimited(), |x, y, z, number, part| { put(x, y, z, number, part); Some(()) }).expect("unlimited feature drawing");
+    pub fn blocks(&self, mut put: impl FnMut(i64, i32, i64, u16, Part, Facing)) {
+        self.try_blocks(&super::QueryWork::unlimited(), |x, y, z, number, part, facing| { put(x, y, z, number, part, facing); Some(()) }).expect("unlimited feature drawing");
     }
 
-    pub fn try_blocks(&self, work: &super::QueryWork<'_>, mut put: impl FnMut(i64, i32, i64, u16, Part) -> Option<()>) -> Option<()> {
+    pub fn try_blocks(&self, work: &super::QueryWork<'_>, mut put: impl FnMut(i64, i32, i64, u16, Part, Facing) -> Option<()>) -> Option<()> {
         self.drawing.blocks(self.seed, self.x, self.z, work, &mut put)
     }
 }
 
 /// Every block of one feature standing on flat ground whose top is at y = -1,
 /// at `(0, 0)`, sized by rolls from `seed`, in drawing order: for previews.
-pub fn sample_feature(content: &Content, palette: &Palette, id: &str, seed: u64) -> Result<Vec<(i64, i32, i64, u16, Part)>, String> {
+pub fn sample_feature(content: &Content, palette: &Palette, id: &str, seed: u64) -> Result<Vec<(i64, i32, i64, u16, Part, Facing)>, String> {
     let entry = FeatureEntry::new(id, content, palette)?;
     let work = super::QueryWork::unlimited();
     let drawing = entry.kind.place(&|index| roll(seed, FEATURE, 0, 0, index), 0, &work).expect("unlimited sample placement");
     let mut blocks = Vec::new();
-    drawing.blocks(seed, 0, 0, &work, &mut |x, y, z, block, part| { blocks.push((x, y, z, block, part)); Some(()) }).expect("unlimited sample drawing");
+    drawing.blocks(seed, 0, 0, &work, &mut |x, y, z, block, part, facing| { blocks.push((x, y, z, block, part, facing)); Some(()) }).expect("unlimited sample drawing");
     Ok(blocks)
 }
 

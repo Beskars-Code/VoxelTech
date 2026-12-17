@@ -1,0 +1,10 @@
+{
+  "id": "voxeltech:lava_fall", "name": "Falling Lava Spray",
+  "emitters": [{
+    "per_second": 2, "from": [4, 1, 4], "to": [26, 3, 26],
+    "response": { "rate": 6, "size": 3, "velocity": 2 },
+    "lifetime": [0.3, 0.9], "velocity": { "min": [-0.8, 0.5, -0.8], "max": [0.8, 1.5, 0.8] },
+    "gravity": 4, "size": [1.8, 0.4], "colors": ["#ffac35", "#ff6b12"],
+    "fade_to": "#722414", "fade": 0.4, "glow": 1.5
+  }]
+}

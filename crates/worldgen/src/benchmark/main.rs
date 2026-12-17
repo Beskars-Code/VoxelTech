@@ -88,7 +88,7 @@ fn generate(plan: &WorldPlan, positions: &[(i32, i32)], pool: &rayon::ThreadPool
 
 fn canonical(positions: &[(i32, i32)], sections: &mut [GeneratedSection]) -> Vec<u8> {
     sections.sort_unstable_by_key(|section| (section.chunk_x, section.chunk_z, section.level));
-    let mut bytes = b"VWG-BENCH\x01".to_vec();
+    let mut bytes = b"VWG-BENCH\x02".to_vec();
     bytes.extend_from_slice(&(positions.len() as u64).to_le_bytes());
     for &(x, z) in positions { bytes.extend_from_slice(&x.to_le_bytes()); bytes.extend_from_slice(&z.to_le_bytes()); }
     bytes.extend_from_slice(&(sections.len() as u64).to_le_bytes());
@@ -105,6 +105,9 @@ fn encode_section(bytes: &mut Vec<u8>, section: &mut GeneratedSection) {
     section.parts.sort_unstable();
     bytes.extend_from_slice(&(section.parts.len() as u64).to_le_bytes());
     for part in &section.parts { bytes.extend_from_slice(&part.cell.to_le_bytes()); bytes.extend_from_slice(&part.part.to_le_bytes()); }
+    section.facings.sort_unstable_by_key(|entry| entry.cell);
+    bytes.extend_from_slice(&(section.facings.len() as u64).to_le_bytes());
+    for entry in &section.facings { bytes.extend_from_slice(&entry.cell.to_le_bytes()); bytes.push(entry.facing.number()); }
 }
 
 fn run(options: Options) -> Result<(), String> {

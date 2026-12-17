@@ -197,7 +197,8 @@ void UVoxelTerrainSubsystem::InstallGeneratedSection(const FIntPoint& Position, 
 	const FSectionKey Key(Position.X, Section.Level, Position.Y);
 	if (EditedSections.Contains(Key)) { return; }
 	Sections.Add(Key, MoveTemp(Section.Blocks));
-	SectionFacings.Remove(Key);
+	if (Section.Facings.IsEmpty()) { SectionFacings.Remove(Key); }
+	else { SectionFacings.Add(Key, MoveTemp(Section.Facings)); }
 	if (Section.Parts.IsEmpty()) { SectionParts.Remove(Key); }
 	else { SectionParts.Add(Key, MoveTemp(Section.Parts)); }
 	StoredLevelsByColumn.FindOrAdd(Position).Add(Section.Level);
@@ -224,6 +225,7 @@ void UVoxelTerrainSubsystem::RetireGeneratedColumn(const FIntPoint& Column)
 		StoredLevelsByColumn.FindChecked(Column).Remove(Level);
 	}
 	if (StoredLevelsByColumn.FindRef(Column).IsEmpty()) { StoredLevelsByColumn.Remove(Column); }
+	OnColumnsChanged.Broadcast(FIntRect(Column, Column + FIntPoint(1, 1)));
 }
 
 void UVoxelTerrainSubsystem::ResetGeneratedTerrain()

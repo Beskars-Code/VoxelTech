@@ -1,0 +1,48 @@
+// The night's stars: thousands of points on a grid over the six faces of a cube around the turning sky. A cell may
+// hold one star, at a random place in it, with a random brightness (a few bright ones, many faint) and color; each
+// twinkles a little. They turn with the sky about its pole and fade toward the horizon. Include after VoxelSkyCommon.ush.
+
+#pragma once
+
+float StarBrightness;
+float4x4 WorldToSky;
+
+/** Cells across one face of the cube (a quarter of the sky's circle). */
+#define STAR_GRID 420
+/** Chance a cell holds a star, in thousandths. */
+#define STAR_CHANCE 60
+
+/** Which face of a cube around the sky a direction falls on (0 and 1 along x, 2 and 3 along y, 4 and 5 along z), and
+ *  where on it (-1 to 1 across both of its axes). */
+float2 CubeFace(float3 Sky, out uint Face)
+{
+	const float3 Size = abs(Sky);
+	const uint Axis = Size.x >= max(Size.y, Size.z) ? 0u : (Size.y >= Size.z ? 1u : 2u);
+	Face = Axis * 2u + uint(Sky[Axis] < 0);
+	const float3 Across = Axis == 0u ? Sky.yzx : (Axis == 1u ? Sky.xzy : Sky.xyz);
+	return Across.xy / abs(Across.z);
+}
+
+/** A star's light in a direction (Unreal axes, unit) for a pixel seeing PixelAngle radians. */
+float3 StarLight(float3 Way, float PixelAngle, float Seconds)
+{
+	if (StarBrightness <= 0 || Way.z < -0.02) { return 0; }
+	uint Face;
+	const float2 Across = CubeFace(mul(float4(Way, 0), WorldToSky).xyz, Face);
+	const float2 Place = (Across * 0.5 + 0.5) * STAR_GRID;
+	const int2 Cell = int2(floor(Place));
+	const uint Hash = SkyHash2(Cell, 0x5174u + Face * 7919u);
+	if (Hash % 1000u >= STAR_CHANCE) { return 0; }
+	const uint Look = SkyHash(Hash);
+	const float2 Center = float2(Cell) + 0.2 + 0.6 * float2(SkyBits(Look, 0), SkyBits(Look, 16));
+	// Cells per pixel: a face's grid is stretched toward its edges (it is the tangent of the angle).
+	const float CellsPerPixel = PixelAngle * STAR_GRID * 0.5 * (1.0 + dot(Across, Across));
+	const float Pixels = length(Place - Center) / max(CellsPerPixel, 1e-4);
+	const float Disc = exp(-Pixels * Pixels * 1.1);
+	const uint More = SkyHash(Look);
+	const float Bright = 0.12 + 7.0 * pow(SkyBits(More, 0), 7.0);
+	const float3 Color = lerp(float3(0.62, 0.74, 1.0), float3(1.0, 0.82, 0.62), SkyBits(More, 16));
+	const float Twinkle = 0.78 + 0.22 * sin(Seconds * (1.5 + 3.0 * SkyBits(Look, 8)) + 6.2832 * SkyBits(More, 8));
+	const float Horizon = smoothstep(-0.02, 0.22, Way.z);
+	return Color * (Bright * Disc * Twinkle * Horizon * StarBrightness);
+}

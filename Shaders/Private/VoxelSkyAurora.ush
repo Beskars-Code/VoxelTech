@@ -1,0 +1,39 @@
+// The aurora: thin curtains of light hanging high above, along wavy lines that drift slowly. A ray up through their
+// heights gathers their glow: bright at the curtains' bottom edge in one color, fading upward into another, with fine
+// vertical rays. Include after VoxelSkyCommon.ush.
+
+#pragma once
+
+float AuroraBrightness;
+float3 AuroraLow;
+float3 AuroraHigh;
+
+/** Heights of the curtains' bottom and top above the camera, and the width of their pattern (blocks). */
+#define AURORA_BOTTOM 1400.0
+#define AURORA_TOP 3600.0
+#define AURORA_SCALE 1800.0
+#define AURORA_STEPS 20
+
+/** The aurora's light in a direction (Unreal axes, unit). Jitter (0 to 1) moves the samples per pixel and frame. */
+float3 AuroraLight(float3 Way, float Seconds, float Jitter)
+{
+	if (AuroraBrightness <= 0 || Way.z < 0.02) { return 0; }
+	float3 Sum = 0;
+	[loop]
+	for (int Index = 0; Index < AURORA_STEPS; ++Index)
+	{
+		const float Up = (Index + Jitter) / AURORA_STEPS;
+		const float Height = lerp(AURORA_BOTTOM, AURORA_TOP, Up);
+		const float2 Place = Way.xy * (Height / Way.z) / AURORA_SCALE;
+		// Wavy lines: where a slowly drifting noise crosses its middle, bent by a second noise.
+		const float2 Bent = Place + 0.35 * float2(SkyNoise(Place * 1.7 + Seconds * 0.004, 11u), SkyNoise(Place * 1.7 - Seconds * 0.003, 12u));
+		const float Line = 1.0 - abs(SkyNoise(Bent * 1.3 + float2(Seconds * 0.002, 0), 13u) * 2.0 - 1.0);
+		// A bright core along the line in a wider glow.
+		const float Curtain = pow(saturate(Line), 6.0) * 0.5 + pow(saturate(Line), 40.0);
+		const float Rays = 0.55 + 0.45 * SkyNoise(Bent * 40.0, 14u);
+		const float Rise = smoothstep(0.0, 0.06, Up) * exp(-Up * 2.6);
+		Sum += lerp(AuroraLow, AuroraHigh, saturate(Up * 1.5)) * (Curtain * Rays * Rise);
+	}
+	const float Horizon = smoothstep(0.02, 0.2, Way.z);
+	return Sum * (AuroraBrightness * Horizon / AURORA_STEPS);
+}

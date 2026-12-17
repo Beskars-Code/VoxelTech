@@ -6,6 +6,17 @@
 // they call MaterialExpressionSkyAtmosphereViewLuminance, which needs a SkyAtmosphereViewLuminance node in the graph.
 struct VoxelWater
 {
+    // Broken white strands travel down steep faces instead of leaving a motionless blue curtain.
+    float Aeration(float3 worldCm, float3 normal, float time)
+    {
+        float side = 1.0 - smoothstep(0.15, 0.65, abs(normal.z));
+        float across = dot(worldCm.xy / 100.0, float2(0.71, 0.97));
+        float down = worldCm.z / 100.0 + time * 3.5;
+        float strand = sin(across * 13.0 + sin(down * 0.7 + across * 2.3) * 1.7);
+        float broken = sin(down * 4.1 + sin(across * 7.3));
+        return side * smoothstep(0.35, 0.95, strand) * (0.25 + 0.75 * smoothstep(-0.6, 0.8, broken));
+    }
+
     // Wave normals from a few sines moving across the water, in meters, calmed with distance where they would only flicker.
     float3 Waves(float3 worldCm, float time, float3 cameraCm)
     {

@@ -2,18 +2,22 @@
   "id": "voxeltech:lava",
   "name": "Lava",
   "flow": { "drop": 2, "step_ms": 1500 },
-  "light": { "level": 12, "color": "#ff7a2e", "glow": ["crust", "hot", "bright", "core"], "flicker": 0.04 },
+  "light": { "level": 12, "color": "#ff7a2e", "glow": ["hot", "bright", "core"], "flicker": 0.04 },
+  "appearance": { "scroll": [0.024, -0.016], "glow": 0.24, "pulse": 0.18, "molten": true },
+  "effects": { "ambient": ["voxeltech:lava_surface"] },
+  "interactions": { "contact": "voxeltech:lava_contact", "waterfall": "voxeltech:lava_fall", "spacing": 0.8, "interval": 0.4 },
   "model": {
     "colors": {
-      "crust": "#8a1f06",
-      "hot": "#d4420c",
-      "bright": "#f07418",
-      "core": "#ffb340"
+      "crust": "#271a19",
+      "cool": "#51211a",
+      "hot": "#c73b08",
+      "bright": "#f8750c",
+      "core": "#ffc04b"
     },
     "steps": [
       { "box": { "from": [0, 0, 0], "to": [30, 30, 30], "color": "hot" } },
-      { "noise": { "colors": ["crust", "hot", "bright", "hot", "crust"], "scale": 6, "seed": 6101 } },
-      { "spots": { "colors": ["core"], "amount": 0.25, "scale": 2, "seed": 6102, "only": ["bright"] } }
+      { "noise": { "colors": ["crust", "cool", "hot", "bright", "hot", "crust"], "scale": 7, "seed": 6101 } },
+      { "spots": { "colors": ["core"], "amount": 0.3, "scale": 2, "seed": 6102, "only": ["bright"] } }
     ]
   }
 }

@@ -8,16 +8,25 @@ namespace
 	constexpr int32 Side = FVoxelTerrainCore::SectionBlocks;
 	constexpr int32 Blocks = Side * Side * Side;
 
-	void TakeBlock(FVoxelColumnSurface& Out, const FVoxelTerrainCore& Core, uint16 Block, int32 Height)
+	void TakeBlock(FVoxelColumnSurface& Out, const FVoxelTerrainCore& Core, uint16 Block, int32 Height, EFacingType Facing)
 	{
 		if (Block == 0 || Core.IsPlant(Block)) { return; }
-		if (Core.IsLiquid(Block))
+		Out.Record(Block, Height, Core.IsLiquid(Block), Core.IsSeeThrough(Block), Facing);
+	}
+
+	FVoxelGeneratedSection CopySection(const VtGeneratedSection& From)
+	{
+		FVoxelGeneratedSection Section;
+		Section.Level = From.level;
+		Section.Blocks.Append(From.blocks, Blocks);
+		if (From.part_count > 0) { Section.Parts.SetNumZeroed(Blocks); }
+		for (size_t Part = 0; Part < From.part_count; ++Part) { Section.Parts[From.parts[Part].cell] = From.parts[Part].part; }
+		if (From.facing_count > 0) { Section.Facings.Init(EFacingType::Up, Blocks); }
+		for (size_t Facing = 0; Facing < From.facing_count; ++Facing)
 		{
-			if (Out.LiquidHeight == 0) { Out.LiquidHeight = Height; Out.Liquid = Block; }
-			return;
+			Section.Facings[From.facings[Facing].cell] = static_cast<EFacingType>(From.facings[Facing].facing);
 		}
-		if (Out.SolidHeight == 0) { Out.SolidHeight = Height; Out.Solid = Block; }
-		if (!Core.IsSeeThrough(Block)) { Out.GroundHeight = Height; }
+		return Section;
 	}
 
 	FVoxelColumnSurface ReadSurface(const FVoxelGeneratedColumn& Column, const FVoxelTerrainCore& Core, int32 Index)
@@ -29,7 +38,8 @@ namespace
 			const auto& Source = Column.Sections[Section];
 			for (int32 Y = Side - 1; Y >= 0 && Out.GroundHeight == 0; --Y)
 			{
-				TakeBlock(Out, Core, Source.Blocks[Index + Side * Side * Y], Source.Level * Side + Y + 1);
+				const int32 Cell = Index + Side * Side * Y;
+				TakeBlock(Out, Core, Source.Blocks[Cell], Source.Level * Side + Y + 1, Source.Facings.IsEmpty() ? EFacingType::Up : Source.Facings[Cell]);
 			}
 		}
 		return Out;
@@ -69,13 +79,7 @@ TOptional<FVoxelGeneratedColumn> FVoxelWorldGenerator::GenerateColumn(const FInt
 	Column.Sections.Reserve(static_cast<int32>(Raw.section_count));
 	for (size_t Index = 0; Index < Raw.section_count; ++Index)
 	{
-		const VtGeneratedSection& From = Raw.sections[Index];
-		auto& Section = Column.Sections.AddDefaulted_GetRef();
-		Section.Level = From.level;
-		Section.Blocks.Append(From.blocks, Blocks);
-		if (From.part_count == 0) { continue; }
-		Section.Parts.SetNumZeroed(Blocks);
-		for (size_t Part = 0; Part < From.part_count; ++Part) { Section.Parts[From.parts[Part].cell] = From.parts[Part].part; }
+		Column.Sections.Add(CopySection(Raw.sections[Index]));
 	}
 	vt_generated_column_free(Raw);
 	Column.Surfaces.Reserve(Side * Side);

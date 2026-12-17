@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
 #include "Gameplay/VoxelGameplayCore.h"
+#include "Liquids/VoxelLiquidContact.h"
 #include "VoxelBodyComponent.generated.h"
 
 class UMaterialInstanceDynamic;
@@ -83,4 +84,5 @@ private:
 	/** Seconds left of its red flash. */
 	float HurtLeft = 0.f;
 	float Tip = 0.f;
+	FVoxelLiquidContact LiquidContact;
 };

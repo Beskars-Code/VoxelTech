@@ -44,11 +44,16 @@ pub struct VtWorldGeneratorInfo { half_size: i32, height: i32, sea_level: i32 }
 pub struct VtGeneratedPart { cell: u16, part: u16 }
 
 #[repr(C)]
+pub struct VtGeneratedFacing { cell: u16, facing: u8 }
+
+#[repr(C)]
 pub struct VtGeneratedSection {
     level: u8,
     blocks: *const u16,
     parts: *const VtGeneratedPart,
     part_count: usize,
+    facings: *const VtGeneratedFacing,
+    facing_count: usize,
 }
 
 #[repr(C)]
@@ -61,15 +66,18 @@ pub struct VtGeneratedColumn {
 struct Column {
     sections: Vec<GeneratedSection>,
     parts: Vec<Vec<VtGeneratedPart>>,
+    facings: Vec<Vec<VtGeneratedFacing>>,
     raw: Vec<VtGeneratedSection>,
 }
 
 impl Column {
     fn new(sections: Vec<GeneratedSection>) -> Box<Self> {
         let parts: Vec<Vec<_>> = sections.iter().map(|section| section.parts.iter().map(|part| VtGeneratedPart { cell: part.cell, part: part.part }).collect()).collect();
-        let mut column = Box::new(Self { sections, parts, raw: Vec::new() });
-        column.raw = column.sections.iter().zip(&column.parts).map(|(section, parts)| VtGeneratedSection {
+        let facings: Vec<Vec<_>> = sections.iter().map(|section| section.facings.iter().map(|entry| VtGeneratedFacing { cell: entry.cell, facing: entry.facing.number() }).collect()).collect();
+        let mut column = Box::new(Self { sections, parts, facings, raw: Vec::new() });
+        column.raw = column.sections.iter().zip(&column.parts).zip(&column.facings).map(|((section, parts), facings)| VtGeneratedSection {
             level: section.level, blocks: section.blocks.as_ptr(), parts: parts.as_ptr(), part_count: parts.len(),
+            facings: facings.as_ptr(), facing_count: facings.len(),
         }).collect();
         column
     }

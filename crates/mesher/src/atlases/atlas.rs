@@ -32,6 +32,8 @@ pub struct TileAtlas {
     /// How each texel takes light, laid out like `mips`: roughness (varied per voxel), specular, metallic and facets
     /// (0 to 255).
     pub surfaces: Vec<Vec<u8>>,
+    /// One linear RGBA texel per tile: fluid scroll, glow and pulse (default for other tiles).
+    pub appearance: Vec<u8>,
 }
 
 impl TileAtlas {
@@ -43,18 +45,14 @@ impl TileAtlas {
         let width = TILES_PER_ROW * TILE_TEXELS;
         let mut top = vec![0u8; width * tile_rows * TILE_TEXELS * 4];
         let mut surface_top = vec![0u8; top.len()];
+        let mut appearance = content::FluidAppearance::default().texel().repeat(TILES_PER_ROW * tile_rows);
         for (shape_index, shape) in shapes.iter().enumerate() {
             for direction in DIRECTIONS {
                 let tile = shape_index * DIRECTIONS.len() + direction.index();
-                let origin = ((tile % TILES_PER_ROW) * TILE_TEXELS, (tile / TILES_PER_ROW) * TILE_TEXELS);
-                for row in 0..TILE_TEXELS {
-                    for col in 0..TILE_TEXELS {
-                        let at = ((origin.1 + row) * width + origin.0 + col) * 4;
-                        let (u, v) = (col.min(LAST), row.min(LAST));
-                        top[at..at + 4].copy_from_slice(&face_texel(shape, direction, u, v));
-                        surface_top[at..at + 4].copy_from_slice(&face_surface(shape, direction, u, v));
-                    }
+                if let Some(fluid) = shape.fluid {
+                    appearance[tile * 4..tile * 4 + 4].copy_from_slice(&fluid.appearance.texel());
                 }
+                fill_face(shape, direction, tile, &mut top, &mut surface_top);
             }
         }
         let tall = tile_rows * TILE_TEXELS;
@@ -69,7 +67,20 @@ impl TileAtlas {
                 put_tile(&mut surfaces[level], width >> level, base_tiles + index, TILE_TEXELS >> level, &plain);
             }
         }
-        Self { tiles_per_row: TILES_PER_ROW as u32, tile_rows: tile_rows as u32, mips, surfaces }
+        Self { tiles_per_row: TILES_PER_ROW as u32, tile_rows: tile_rows as u32, mips, surfaces, appearance }
+    }
+}
+
+fn fill_face(shape: &BlockShape, direction: Direction, tile: usize, colors: &mut [u8], surfaces: &mut [u8]) {
+    let width = TILES_PER_ROW * TILE_TEXELS;
+    let origin = ((tile % TILES_PER_ROW) * TILE_TEXELS, (tile / TILES_PER_ROW) * TILE_TEXELS);
+    for row in 0..TILE_TEXELS {
+        for col in 0..TILE_TEXELS {
+            let at = ((origin.1 + row) * width + origin.0 + col) * 4;
+            let (u, v) = (col.min(LAST), row.min(LAST));
+            colors[at..at + 4].copy_from_slice(&face_texel(shape, direction, u, v));
+            surfaces[at..at + 4].copy_from_slice(&face_surface(shape, direction, u, v));
+        }
     }
 }
 

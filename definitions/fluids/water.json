@@ -3,6 +3,7 @@
   "name": "Water",
   "flow": { "drop": 1, "step_ms": 250, "renews": true },
   "see_through": true,
+  "interactions": { "contact": "voxeltech:water_contact", "waterfall": "voxeltech:waterfall_mist", "spacing": 0.55, "interval": 0.22 },
   "model": {
     "colors": {
       "deep": "#1f4f8a",

@@ -754,6 +754,52 @@ bool URemoteReducers::InvokeMoveStackWithArgs(const FReducerEventContext& Contex
     return true;
 }
 
+void URemoteReducers::OrientGenerated(const uint32 WorldId, const uint64 Seed, const TArray<FGeneratedOrientationType>& Patches, const bool CheckOnly)
+{
+    if (!Conn)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SpacetimeDB connection is null"));
+        return;
+    }
+
+	FOrientGeneratedArgs ReducerArgs(WorldId, Seed, Patches, CheckOnly);
+	const uint32 RequestId = Conn->CallReducerTyped(TEXT("orient_generated"), ReducerArgs);
+	if (RequestId != 0) { Conn->RegisterPendingTypedReducer(RequestId, FReducer::OrientGenerated(ReducerArgs)); }
+}
+
+bool URemoteReducers::InvokeOrientGenerated(const FReducerEventContext& Context, const UOrientGeneratedReducer* Args)
+{
+    if (!OnOrientGenerated.IsBound())
+    {
+        // Handle unhandled reducer error
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            // TODO: Check Context.Event.Status for Failed/OutOfEnergy cases
+            // For now, just broadcast any error
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for OrientGenerated"));
+        }
+        return false;
+    }
+
+    OnOrientGenerated.Broadcast(Context, Args->WorldId, Args->Seed, Args->Patches, Args->CheckOnly);
+    return true;
+}
+
+bool URemoteReducers::InvokeOrientGeneratedWithArgs(const FReducerEventContext& Context, const FOrientGeneratedArgs& Args)
+{
+    if (!OnOrientGenerated.IsBound())
+    {
+        if (InternalOnUnhandledReducerError.IsBound())
+        {
+            InternalOnUnhandledReducerError.Broadcast(Context, TEXT("No handler registered for OrientGenerated"));
+        }
+        return false;
+    }
+
+    OnOrientGenerated.Broadcast(Context, Args.WorldId, Args.Seed, Args.Patches, Args.CheckOnly);
+    return true;
+}
+
 void URemoteReducers::PlaceBlock(const int64 X, const int64 Y, const int64 Z, const EFacingType& Face, const uint32 HotbarSlot)
 {
     if (!Conn)
@@ -1469,6 +1515,12 @@ void UDbConnection::ReducerEvent(const FReducerEvent& Event)
     {
         FMoveStackArgs Args = ReducerEvent.Reducer.GetAsMoveStack();
         Reducers->InvokeMoveStackWithArgs(Context, Args);
+        return;
+    }
+    if (ReducerName == TEXT("orient_generated"))
+    {
+        FOrientGeneratedArgs Args = ReducerEvent.Reducer.GetAsOrientGenerated();
+        Reducers->InvokeOrientGeneratedWithArgs(Context, Args);
         return;
     }
     if (ReducerName == TEXT("place_block"))
